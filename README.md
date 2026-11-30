@@ -139,16 +139,16 @@
 | src/glossogen/llm/judge\_cost.py                                                                       |       16 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/llm/provider.py                                                                          |       19 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/llm/pydantic\_ai\_judge\_provider.py                                                     |       63 |        4 |       18 |        1 |     91% |47-49, 163 |
-| src/glossogen/llm/pydantic\_ai\_model\_factory.py                                                      |       66 |        1 |       20 |        1 |     98% |        66 |
+| src/glossogen/llm/pydantic\_ai\_model\_factory.py                                                      |       66 |        1 |       20 |        1 |     98% |        70 |
 | src/glossogen/llm/run\_usage\_projection.py                                                            |        8 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/llm/self\_hosted\_chat\_model.py                                                         |       59 |        2 |       20 |        3 |     94% |73-\>75, 127, 130 |
+| src/glossogen/llm/self\_hosted\_chat\_model.py                                                         |       59 |        2 |       20 |        3 |     94% |78-\>80, 132, 135 |
 | src/glossogen/llm/token\_counter.py                                                                    |       46 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/model\_catalog/\_\_init\_\_.py                                                           |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/model\_catalog/provider\_catalog.py                                                      |       59 |        6 |        8 |        2 |     88% |223-229, 246 |
 | src/glossogen/model\_catalog/self\_hosted\_config.py                                                   |       10 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/model\_catalog/token\_pricing.py                                                         |       55 |        2 |       18 |        2 |     95% |  103, 106 |
 | src/glossogen/models/\_\_init\_\_.py                                                                   |        0 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/models/agent\_config.py                                                                  |       12 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/models/agent\_config.py                                                                  |       13 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/models/agent\_model\_settings.py                                                         |       27 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/models/canvas.py                                                                         |       35 |        0 |        6 |        0 |    100% |           |
 | src/glossogen/models/channel.py                                                                        |        7 |        0 |        0 |        0 |    100% |           |
@@ -275,16 +275,16 @@
 | src/glossogen/runners/history\_cleanup\_processor.py                                                   |      153 |        7 |       64 |        9 |     93% |84, 97, 121, 123-\>119, 144, 164, 166, 224, 265-\>261 |
 | src/glossogen/runners/open\_model\_anti\_corruption\_layer.py                                          |       42 |        3 |       12 |        3 |     89% |52, 66, 79 |
 | src/glossogen/runners/pydantic\_ai\_banner.py                                                          |        3 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/runners/pydantic\_ai\_runner.py                                                          |      457 |       38 |      152 |       25 |     88% |105-106, 197, 202, 206, 283, 287, 327-\>326, 330-336, 398, 476-485, 532, 562, 592-593, 823-824, 996-997, 1063-1066, 1215-\>exit, 1231-\>1234, 1235, 1236-\>1245, 1240, 1245-\>1247, 1247-\>exit, 1252, 1253-\>exit, 1260, 1310-\>exit |
+| src/glossogen/runners/pydantic\_ai\_runner.py                                                          |      457 |       38 |      152 |       25 |     88% |105-106, 197, 202, 206, 283, 287, 327-\>326, 330-336, 398, 476-485, 532, 562, 592-593, 827-828, 1000-1001, 1067-1070, 1219-\>exit, 1235-\>1238, 1239, 1240-\>1249, 1244, 1249-\>1251, 1251-\>exit, 1256, 1257-\>exit, 1264, 1314-\>exit |
 | src/glossogen/runners/read\_notifications\_tool.py                                                     |       63 |        1 |       10 |        2 |     96% |65-\>64, 68 |
 | src/glossogen/runners/token\_id\_log.py                                                                |       19 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/runtime/\_\_init\_\_.py                                                                  |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runtime/agent\_run\_result.py                                                            |        2 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runtime/agent\_runner.py                                                                 |        7 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runtime/agent\_session.py                                                                |       61 |        0 |        6 |        0 |    100% |           |
-| src/glossogen/runtime/agent\_swap.py                                                                   |       96 |       20 |       10 |        4 |     77% |83, 86, 100, 207-225, 261, 294-295 |
+| src/glossogen/runtime/agent\_swap.py                                                                   |       96 |       20 |       10 |        4 |     77% |83, 86, 100, 208-226, 262, 295-296 |
 | src/glossogen/runtime/agent\_tool\_specs.py                                                            |       28 |        0 |       10 |        0 |    100% |           |
-| src/glossogen/runtime/autonomous\_supervisor.py                                                        |      220 |       20 |       64 |        7 |     90% |121, 127, 171-176, 187-191, 238, 254, 262-263, 280, 374-\>366, 461-\>459, 547-550, 575-576 |
+| src/glossogen/runtime/autonomous\_supervisor.py                                                        |      221 |       20 |       64 |        7 |     90% |122, 128, 172-177, 188-192, 239, 255, 263-264, 281, 375-\>367, 462-\>460, 548-551, 576-577 |
 | src/glossogen/runtime/canvas\_rendering.py                                                             |       29 |        0 |        6 |        0 |    100% |           |
 | src/glossogen/runtime/channel\_message\_views.py                                                       |       19 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/runtime/channel\_router.py                                                               |       98 |        1 |       34 |        1 |     98% |        89 |
@@ -313,7 +313,7 @@
 | src/glossogen/scenario\_authoring/scenario\_target.py                                                  |       24 |        0 |        8 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/\_\_init\_\_.py                                                       |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/activity\_notification.py                                             |       18 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/scenario\_contract/base\_knobs.py                                                        |       51 |        1 |       12 |        1 |     97% |       143 |
+| src/glossogen/scenario\_contract/base\_knobs.py                                                        |       52 |        1 |       12 |        1 |     97% |       156 |
 | src/glossogen/scenario\_contract/catalog.py                                                            |      222 |       10 |       82 |        7 |     94% |201-\>200, 343-344, 359, 437, 472-474, 502, 568, 574 |
 | src/glossogen/scenario\_contract/channel\_noise.py                                                     |       20 |        3 |        6 |        1 |     85% | 61, 67-68 |
 | src/glossogen/scenario\_contract/communication\_round\_view.py                                         |        3 |        0 |        0 |        0 |    100% |           |
@@ -625,7 +625,7 @@
 | src/glossogen/server/scenarios/filterable\_knobs.py                                                    |       72 |        2 |       30 |        3 |     95% |61, 141-\>144, 147 |
 | src/glossogen/server/scenarios/models.py                                                               |        8 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/scenarios/router.py                                                               |       39 |       12 |        6 |        0 |     69% |     80-98 |
-| src/glossogen/server/server\_runtime\_config.py                                                        |       17 |        0 |        4 |        0 |    100% |           |
+| src/glossogen/server/server\_runtime\_config.py                                                        |       17 |        1 |        4 |        1 |     90% |        28 |
 | src/glossogen/telemetry/\_\_init\_\_.py                                                                |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/telemetry/telemetry\_bootstrap.py                                                        |       48 |       33 |        6 |        0 |     28% |47-87, 97-101, 109-112 |
 | src/glossogen/telemetry/telemetry\_round\_processor.py                                                 |       29 |       13 |        6 |        0 |     46% |34, 38-40, 50, 54-60, 70 |
@@ -643,7 +643,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       57 |        1 |       18 |        1 |     97% |        73 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **31898** | **3941** | **9214** | **1216** | **85%** |           |
+| **TOTAL**                                                                                              | **31901** | **3942** | **9214** | **1217** | **85%** |           |
 
 
 ## Setup coverage badge

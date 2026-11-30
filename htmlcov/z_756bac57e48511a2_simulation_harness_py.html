@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_756bac57e48511a2_smoke_scenario_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-11-30 14:44 +0000
+            created at 2026-11-30 18:39 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -587,14 +587,14 @@
     <p class="pln"><span class="n"><a id="t503" href="#t503">503</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t504" href="#t504">504</a></span><span class="t">    <span class="nam">logged_events</span> <span class="op">=</span> <span class="nam">_LoggedEvents</span><span class="op">(</span><span class="nam">event_bus</span><span class="op">=</span><span class="nam">event_bus</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t505" href="#t505">505</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t506" href="#t506">506</a></span><span class="t">    <span class="key">def</span> <span class="nam">model_for_agent</span><span class="op">(</span><span class="nam">model</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">provider</span><span class="op">:</span> <span class="nam">str</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">object</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t506" href="#t506">506</a></span><span class="t">    <span class="key">def</span> <span class="nam">model_for_agent</span><span class="op">(</span><span class="nam">model</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">provider</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">self_hosted_strict_tools</span><span class="op">:</span> <span class="nam">bool</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">object</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t507" href="#t507">507</a></span><span class="t">        <span class="str">&quot;&quot;&quot;Route the runner&#x27;s model request to that agent&#x27;s scripted model.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t508" href="#t508">508</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t509" href="#t509">509</a></span><span class="t"><span class="str">        Models are built while :meth:`AutonomousSupervisor.run` is launching</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t510" href="#t510">510</a></span><span class="t"><span class="str">        runners, which is after it has built the runtime, so the round reader</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t511" href="#t511">511</a></span><span class="t"><span class="str">        handed to the builder is live by the time anything calls it.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t512" href="#t512">512</a></span><span class="t"><span class="str">        &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t513" href="#t513">513</a></span><span class="t">        <span class="nam">_</span> <span class="op">=</span> <span class="nam">provider</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t513" href="#t513">513</a></span><span class="t">        <span class="nam">_</span> <span class="op">=</span> <span class="nam">provider</span><span class="op">,</span> <span class="nam">self_hosted_strict_tools</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t514" href="#t514">514</a></span><span class="t">        <span class="nam">agent_id</span> <span class="op">=</span> <span class="nam">model</span><span class="op">.</span><span class="nam">removeprefix</span><span class="op">(</span><span class="str">&quot;scripted::&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t515" href="#t515">515</a></span><span class="t">        <span class="key">return</span> <span class="nam">scripted_model_for</span><span class="op">(</span><span class="nam">agent_id</span><span class="op">,</span> <span class="nam">supervisor</span><span class="op">.</span><span class="nam">current_round</span><span class="op">,</span> <span class="nam">logged_events</span><span class="op">.</span><span class="nam">wait_for</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t516" href="#t516">516</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -625,7 +625,7 @@
             <a class="nav" href="z_756bac57e48511a2_smoke_scenario_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-11-30 14:44 +0000
+            created at 2026-11-30 18:39 +0000
         </p>
     </div>
 </footer>
