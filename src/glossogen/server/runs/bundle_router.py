@@ -4,7 +4,8 @@ A bundle is a tar.gz archive of the entire run directory, enabling full
 run portability between machines. A separate zip export produces a
 human-extractable archive: ``{run_dir_name}.zip`` containing a single
 top-level ``{run_dir_name}/`` folder, so it drops straight into a
-scenario's runs directory.
+scenario's runs directory. The Inspect export writes the run's agents as one
+Inspect-format log for Docent.
 """
 
 import asyncio
@@ -17,13 +18,21 @@ from typing import IO, NamedTuple
 
 import orjson
 from fastapi import APIRouter, HTTPException, Request, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
+from glossogen.atif_export.inspect_log_builder import (
+    INSPECT_LOG_FILE_NAME,
+    InspectLog,
+    build_inspect_samples,
+    serialize_inspect_log,
+)
 from glossogen.models.event import RunStatus, SimulationStarted
 from glossogen.run_export.export_limits import ExportTooLargeError, check_raw_bytes
+from glossogen.run_export.run_trajectory_loader import load_run_trajectories
 from glossogen.run_export.runs_zip_archive import write_single_run_zip
 from glossogen.run_storage.archive_member_filter import is_always_excluded
 from glossogen.run_storage.event_parsing import parse_event_bytes
+from glossogen.run_storage.history_transfer_manifest import read_history_transfer_manifest
 from glossogen.run_storage.jsonl_lines import first_nonblank_line
 from glossogen.run_storage.run_archive import claim_run_dir
 from glossogen.run_storage.run_bundle import (
@@ -34,7 +43,7 @@ from glossogen.run_storage.run_bundle import (
 from glossogen.run_storage.run_file_paths import event_log_path
 from glossogen.run_storage.run_identity import compose_run_id
 from glossogen.run_storage.run_labels_file import read_run_labels
-from glossogen.run_storage.run_lineage import read_timeline_parent
+from glossogen.run_storage.run_lineage import TimelineParent, read_timeline_parent
 from glossogen.run_storage.run_summary_models import RunSummary
 from glossogen.scenario_contract.scenario_name import is_valid_scenario_name
 from glossogen.server.runs.archive_streaming_response import (
@@ -165,6 +174,53 @@ async def export_run_zip(
     )
 
 
+def _build_run_inspect_log(run_dir: Path, scenario_name: str) -> bytes | None:
+    """The run's Inspect log, or None when the run has no trajectories to put in it."""
+    trajectories = load_run_trajectories(run_dir=run_dir, scenario_name=scenario_name)
+    if not trajectories:
+        return None
+    log = InspectLog(samples=build_inspect_samples(trajectories=trajectories))
+    return serialize_inspect_log(log=log).encode("utf-8")
+
+
+@router.get(
+    "/runs/{scenario}/{run_dir_name}/export/inspect",
+    responses={
+        200: {
+            "description": "The run's agents as one Inspect-format log, for Docent.",
+            "content": {"application/json": {}},
+        },
+    },
+)
+async def export_run_inspect_log(
+    scenario: str,
+    run_dir_name: str,
+    request: Request,
+) -> Response:
+    """Export every agent of a run as one Inspect-format log file."""
+    resolved = await resolve_run_or_404(
+        request=request,
+        scenario=scenario,
+        run_dir_name=run_dir_name,
+    )
+    payload = await asyncio.to_thread(
+        _build_run_inspect_log,
+        resolved.run_dir,
+        resolved.scenario_name,
+    )
+    if payload is None:
+        raise HTTPException(
+            status_code=422,
+            detail="This run has no agent trajectories: its event log is missing or unreadable.",
+        )
+    filename = f"{resolved.scenario_name}_{resolved.run_dir.name}_{INSPECT_LOG_FILE_NAME}"
+    return Response(
+        content=payload,
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 def _validate_tar_members(tar: tarfile.TarFile) -> None:
     """Reject unsafe paths, archives over the raw-export size ceiling, and archives
     with more than :data:`MAX_BUNDLE_MEMBER_COUNT` members.
@@ -276,11 +332,25 @@ class _BundleImportOutcome(NamedTuple):
 
     ``freshly_extracted`` is ``False`` when the run was already present on
     disk and the call short-circuited; the caller skips the ``runs`` row
-    insert in that case, since a row already exists.
+    insert in that case, since a row already exists. ``timeline_parent`` is
+    the extracted run's, read from its manifests, and ``None`` when it was not
+    extracted or is not derived.
     """
 
     response: ImportBundleResponse
     freshly_extracted: bool
+    timeline_parent: TimelineParent | None
+
+
+def _read_derivation_manifests(run_dir: Path) -> TimelineParent | None:
+    """Parse every derivation manifest that names a file to read, returning the lineage.
+
+    Those manifests name files that resume, the trajectory exports and the probes
+    later read from the run directory, and the model refuses a name that leaves it.
+    Parsing them here refuses such a bundle at upload instead of at first read.
+    """
+    read_history_transfer_manifest(run_dir=run_dir)
+    return read_timeline_parent(run_dir=run_dir)
 
 
 def _index_existing_run_dirs(summaries: list[RunSummary]) -> dict[str, str]:
@@ -359,6 +429,7 @@ def _extract_and_validate_bundle(
                     run_dir=existing_dir,
                 ),
                 freshly_extracted=False,
+                timeline_parent=None,
             )
 
         run_dir = claim_run_dir(
@@ -380,6 +451,17 @@ def _extract_and_validate_bundle(
                 detail="Failed to extract bundle",
             )
 
+        try:
+            timeline_parent = _read_derivation_manifests(run_dir=run_dir)
+        except ValueError as exc:
+            # A ValidationError, or a lineage run id with no scenario part.
+            logger.exception("Bundle extracted to %s carries an invalid manifest", run_dir)
+            shutil.rmtree(run_dir, ignore_errors=True)
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid bundle: a derivation manifest does not parse: {exc}",
+            ) from exc
+
     # Rename directory to preserve the original timestamp so the run list
     # shows the execution time rather than the import time.
     target_dir = _rename_to_original_timestamp(
@@ -394,6 +476,7 @@ def _extract_and_validate_bundle(
             run_dir=str(target_dir),
         ),
         freshly_extracted=True,
+        timeline_parent=timeline_parent,
     )
 
 
@@ -449,7 +532,7 @@ async def import_run_bundle(
 
     if outcome.freshly_extracted:
         run_dir = Path(outcome.response.run_dir)
-        timeline_parent = read_timeline_parent(run_dir=run_dir)
+        timeline_parent = outcome.timeline_parent
         source_run_scenario: str | None = None
         source_run_dir_name: str | None = None
         if timeline_parent is not None:

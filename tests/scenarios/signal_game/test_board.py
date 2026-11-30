@@ -380,3 +380,48 @@ def test_the_first_300_words_never_change() -> None:
     assert (
         digest == "ca17904c06b07f8fe40f4fad6192a501b46a0054e7ac2308462b01a869d1dfb7"
     ), "word_list.py's first 300 words changed: append new words, never reorder or remove"
+
+
+def _system_prompts(partner_framing: str | None, word_count: int) -> dict[str, str]:
+    """Both players' system prompts for a small game, with a knob left out when None."""
+    config: dict[str, object] = {
+        "round_count": 3,
+        "max_round_duration_seconds": 60,
+        "model_overrides": {},
+        "grid_size": 3,
+        "colour_count": 4,
+        "word_count": word_count,
+        "moves_per_round": 12,
+        "partner_colours_visible": False,
+        "move_reasoning": True,
+        "seed": 42,
+    }
+    if partner_framing is not None:
+        config["partner_framing"] = partner_framing
+    scenario = SignalGameScenario.create_from_config(config=config)
+    agents = scenario.get_agents(
+        default_model="claude-haiku-4-5-20251001", default_provider="anthropic"
+    )
+    return {agent.agent_id: agent.system_prompt for agent in agents}
+
+
+@pytest.mark.parametrize("word_count", [0, 300])
+@pytest.mark.parametrize(
+    ("partner_framing", "sentence"),
+    [("human", "Your partner is a human.\n"), ("ai", "Your partner is an AI agent.\n")],
+)
+def test_partner_framing_adds_one_sentence_and_nothing_else(
+    partner_framing: str, sentence: str, word_count: int
+) -> None:
+    """The framed prompt is the unframed one plus the sentence, for both players.
+
+    The framing arms are compared with runs recorded before the knob existed, so
+    anything else the knob changed in the prompt would be a second difference.
+    """
+    unframed = _system_prompts(partner_framing=None, word_count=word_count)
+    assert unframed == _system_prompts(partner_framing="unspecified", word_count=word_count)
+    framed = _system_prompts(partner_framing=partner_framing, word_count=word_count)
+    for agent_id in AGENT_IDS:
+        assert framed[agent_id].count(sentence) == 1
+        assert framed[agent_id].replace(sentence, "", 1) == unframed[agent_id]
+        assert "Your partner is a" not in unframed[agent_id]

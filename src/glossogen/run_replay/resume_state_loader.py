@@ -258,18 +258,6 @@ def apply_fork_boundary(state: RewindState, entry_round: int) -> RewindState:
     )
 
 
-def _mark_replaced(
-    state: RewindState,
-    agent_id: str,
-    channel_visibility: dict[str, ChannelVisibility],
-) -> RewindState:
-    """Record which agent was replaced and how its channel view is reconfigured."""
-    return state._replace(
-        replaced_agent_ids=frozenset({agent_id}),
-        replaced_agent_channel_visibility={agent_id: channel_visibility},
-    )
-
-
 def _boundary_anchored_visibility(
     channel_visibility: dict[str, ChannelVisibility],
     entry_round: int,
@@ -289,23 +277,6 @@ def _boundary_anchored_visibility(
         else:
             result[channel_id] = visibility
     return result
-
-
-def _resume_anchor_event_id(
-    events: list[SimulationEvent],
-    target_event_id: str,
-    progress: ForkProgress,
-) -> str:
-    """Pick where the rebuilt state anchors: the boundary, or the log's end.
-
-    A pristine clone anchors at the manifest's boundary event. A clone that
-    grew past it anchors at its own last event, so the state walk carries every
-    advance and verdict the previous launch already logged. An injection remains
-    eligible for redelivery until a tool result shows that the agent received it.
-    """
-    if progress is ForkProgress.PRISTINE:
-        return target_event_id
-    return events[-1].event_id
 
 
 async def imported_seat_history_filter(cross_run_info: CrossRunManifestInfo) -> AgentHistoryFilter:
@@ -341,108 +312,6 @@ async def imported_seat_history_filter(cross_run_info: CrossRunManifestInfo) -> 
     )
 
 
-async def _build_cross_run_resume_state(
-    events: list[SimulationEvent],
-    cross_run_info: CrossRunManifestInfo,
-    anchor_event_id: str,
-    cutoff_round: int | None,
-) -> RewindState:
-    """Build the rewind state for a cross-run replace-agent resume.
-
-    Loads source B's events from ``imported_history_path``, computes
-    the cutoff timestamp (Sim B's ``RoundAdvanced(source_b_round_end +
-    1)`` event, or Sim B's last event when Sim B did not advance
-    further), and constructs an ``AgentHistoryFilter`` that redirects
-    the imported agent's history reconstruction to source B's events.
-    """
-    agent_filters = {
-        cross_run_info.replaced_agent_id: await imported_seat_history_filter(
-            cross_run_info=cross_run_info
-        )
-    }
-    base_state = build_rewind_state_at_event(
-        events=events,
-        target_event_id=anchor_event_id,
-        cutoff_round=cutoff_round,
-        agent_filters=agent_filters,
-    )
-    return _mark_replaced(
-        state=base_state,
-        agent_id=cross_run_info.replaced_agent_id,
-        channel_visibility=cross_run_info.channel_visibility,
-    )
-
-
-async def _load_cross_run_state(
-    events: list[SimulationEvent],
-    cross_run_info: CrossRunManifestInfo,
-) -> RewindState:
-    """Resume a cross-run replace-agent run, refusing the unrecoverable shape."""
-    progress = classify_fork_progress(
-        events=events,
-        target_event_id=cross_run_info.target_event_id,
-    )
-    if progress is ForkProgress.PLAYED:
-        raise ValueError(
-            "this cross-run fork already played past its boundary; crash "
-            "recovery cannot re-seed the imported agent's post-boundary "
-            "turns, so re-create the fork with cross-run-replace-agent"
-        )
-    if progress is ForkProgress.PRISTINE:
-        cutoff_round: int | None = cross_run_info.entry_round
-    else:
-        cutoff_round = None
-        logger.info("Cross-run fork crashed after clock bookkeeping; recovering at the log's end")
-    state = await _build_cross_run_resume_state(
-        events=events,
-        cross_run_info=cross_run_info,
-        anchor_event_id=_resume_anchor_event_id(
-            events=events,
-            target_event_id=cross_run_info.target_event_id,
-            progress=progress,
-        ),
-        cutoff_round=cutoff_round,
-    )
-    logger.info(
-        "Cross-run replace-agent run detected: %s resuming with full Sim B "
-        "history (cutoff round=%d), channel_visibility=%s",
-        cross_run_info.replaced_agent_id,
-        cross_run_info.source_b_round_end,
-        cross_run_info.channel_visibility,
-    )
-    return apply_fork_boundary(state=state, entry_round=cross_run_info.entry_round)
-
-
-def _load_fork_at_round_state(
-    events: list[SimulationEvent],
-    replace_info: ReplaceManifestInfo,
-) -> RewindState:
-    """Resume a fork-at-round run, from its boundary or from where it crashed."""
-    progress = classify_fork_progress(
-        events=events,
-        target_event_id=replace_info.target_event_id,
-    )
-    if progress is ForkProgress.PRISTINE:
-        logger.info(
-            "Fork-at-round run detected: entering round %d "
-            "with full reconstructed history for every agent",
-            replace_info.entry_round,
-        )
-    else:
-        logger.info("Fork-at-round run grew past its boundary; recovering at the log's end")
-    state = build_rewind_state_at_event(
-        events=events,
-        target_event_id=_resume_anchor_event_id(
-            events=events,
-            target_event_id=replace_info.target_event_id,
-            progress=progress,
-        ),
-        cutoff_round=None,
-        agent_filters={},
-    )
-    return apply_fork_boundary(state=state, entry_round=replace_info.entry_round)
-
-
 def replaced_seat_history_filter(replace_info: ReplaceManifestInfo) -> AgentHistoryFilter:
     """The filter that seeds a replace-agent run's replaced seat from its predecessor.
 
@@ -460,63 +329,132 @@ def replaced_seat_history_filter(replace_info: ReplaceManifestInfo) -> AgentHist
     )
 
 
-def _load_replace_agent_state(
-    events: list[SimulationEvent],
-    replace_info: ReplaceManifestInfo,
-    replaced_agent_id: str,
-) -> RewindState:
-    """Resume a replace-agent run, keeping the replaced seat's seeding filters.
+type ForkManifestInfo = ReplaceManifestInfo | CrossRunManifestInfo
 
-    The filters are bounded to the rounds before the fork's entry round, so
-    crash recovery strips only the predecessor's turns: the replacement's own
-    post-boundary text, thinking, and channel traffic stay in its history.
+
+def read_fork_manifest_info(run_dir: Path) -> ForkManifestInfo | None:
+    """Read the derived run's manifest, or ``None`` for a run that was not derived.
+
+    Each derivation writes its own manifest and a clone does not copy its
+    source's, so a run holds at most one. The cross-run manifest is read first.
     """
-    progress = classify_fork_progress(
-        events=events,
-        target_event_id=replace_info.target_event_id,
-    )
-    agent_filters = {
-        replaced_agent_id: replaced_seat_history_filter(replace_info=replace_info),
-    }
-    if progress is ForkProgress.PRISTINE:
-        cutoff_round: int | None = replace_info.entry_round
-        live_visibility = replace_info.channel_visibility
-        logger.info(
-            "Replace-agent run detected: %s resuming with channel_visibility=%s",
-            replaced_agent_id,
-            replace_info.channel_visibility,
-        )
-    else:
-        cutoff_round = None
-        # The live channel view must stay anchored at the boundary: recovery
-        # anchors the state walk at the log's end, and a ``None`` visibility
-        # resolved there would hide the post-boundary messages the replacement
-        # had already seen. The history filter keeps the manifest's original
-        # visibility, whose window is ``filter_below_round``.
-        live_visibility = _boundary_anchored_visibility(
-            channel_visibility=replace_info.channel_visibility,
-            entry_round=replace_info.entry_round,
-        )
-        logger.info(
-            "Replace-agent run grew past its boundary; recovering at the "
-            "log's end with the replaced agent's predecessor still filtered"
-        )
-    state = build_rewind_state_at_event(
-        events=events,
-        target_event_id=_resume_anchor_event_id(
+    cross_run_info = read_cross_run_manifest_info(run_dir=run_dir)
+    if cross_run_info is not None:
+        return cross_run_info
+    return read_replace_manifest_info(run_dir=run_dir)
+
+
+def _fork_kind(manifest_info: ForkManifestInfo) -> str:
+    """The derivation's name, for log lines."""
+    if isinstance(manifest_info, CrossRunManifestInfo):
+        return "Cross-run replace-agent"
+    if manifest_info.replaced_agent_id is None:
+        return "Fork-at-round"
+    return "Replace-agent"
+
+
+async def seeded_seat_filters(manifest_info: ForkManifestInfo) -> dict[str, AgentHistoryFilter]:
+    """The history filter of the seat the manifest seeds, keyed by its agent id.
+
+    A cross-run run seeds its imported seat from source B's log, a replace-agent
+    run its replaced seat from the predecessor's turns. A fork-at-round run seeds
+    no seat and gets an empty dict.
+    """
+    agent_id = manifest_info.replaced_agent_id
+    if agent_id is None:
+        return {}
+    if isinstance(manifest_info, CrossRunManifestInfo):
+        return {agent_id: await imported_seat_history_filter(cross_run_info=manifest_info)}
+    return {agent_id: replaced_seat_history_filter(replace_info=manifest_info)}
+
+
+def rebuild_fork_state(
+    events: list[SimulationEvent],
+    manifest_info: ForkManifestInfo,
+    progress: ForkProgress,
+    agent_filters: dict[str, AgentHistoryFilter],
+) -> RewindState:
+    """Rebuild a derived run's state from its log, before its seat and entry round apply.
+
+    A pristine clone is rebuilt at the manifest's boundary event. When a seat is
+    seeded, every agent's tool calls are then cut by round at the entry round,
+    which keeps a call whose LLM cycle straddled the boundary. A clone that grew
+    past the boundary is rebuilt at its own last event and cut by time, so the
+    state walk carries every advance and verdict the previous launch logged. An
+    injection stays eligible for redelivery until a tool result shows that the
+    agent received it.
+    """
+    if progress is not ForkProgress.PRISTINE:
+        return build_rewind_state_at_event(
             events=events,
-            target_event_id=replace_info.target_event_id,
-            progress=progress,
-        ),
+            target_event_id=events[-1].event_id,
+            cutoff_round=None,
+            agent_filters=agent_filters,
+        )
+    cutoff_round: int | None = None
+    if manifest_info.replaced_agent_id is not None:
+        cutoff_round = manifest_info.entry_round
+    return build_rewind_state_at_event(
+        events=events,
+        target_event_id=manifest_info.target_event_id,
         cutoff_round=cutoff_round,
         agent_filters=agent_filters,
     )
-    state = _mark_replaced(
-        state=state,
-        agent_id=replaced_agent_id,
-        channel_visibility=live_visibility,
+
+
+async def _load_fork_state(
+    events: list[SimulationEvent],
+    manifest_info: ForkManifestInfo,
+) -> RewindState:
+    """Resume a derived run, from its boundary or from where it crashed.
+
+    A cross-run run whose imported seat already played is refused before source
+    B's log is read. On recovery, the seeded seat's hidden channels stay anchored
+    at the boundary: the state walk ends at the log's end, and a ``None``
+    visibility resolved there would hide the post-boundary messages the seat had
+    already seen. Its history filter keeps the manifest's visibility, windowed by
+    ``filter_below_round`` for a replace-agent run.
+    """
+    progress = classify_fork_progress(
+        events=events,
+        target_event_id=manifest_info.target_event_id,
     )
-    return apply_fork_boundary(state=state, entry_round=replace_info.entry_round)
+    if progress is ForkProgress.PLAYED and isinstance(manifest_info, CrossRunManifestInfo):
+        raise ValueError(
+            "this cross-run fork already played past its boundary; crash "
+            "recovery cannot re-seed the imported agent's post-boundary "
+            "turns, so re-create the fork with cross-run-replace-agent"
+        )
+    kind = _fork_kind(manifest_info=manifest_info)
+    if progress is ForkProgress.PRISTINE:
+        logger.info(
+            "%s run detected: entering round %d, seeded seat %s, channel_visibility=%s",
+            kind,
+            manifest_info.entry_round,
+            manifest_info.replaced_agent_id,
+            manifest_info.channel_visibility,
+        )
+    else:
+        logger.info("%s run grew past its boundary; recovering at the log's end", kind)
+    state = rebuild_fork_state(
+        events=events,
+        manifest_info=manifest_info,
+        progress=progress,
+        agent_filters=await seeded_seat_filters(manifest_info=manifest_info),
+    )
+    agent_id = manifest_info.replaced_agent_id
+    if agent_id is not None:
+        live_visibility = manifest_info.channel_visibility
+        if progress is not ForkProgress.PRISTINE:
+            live_visibility = _boundary_anchored_visibility(
+                channel_visibility=manifest_info.channel_visibility,
+                entry_round=manifest_info.entry_round,
+            )
+        state = state._replace(
+            replaced_agent_ids=frozenset({agent_id}),
+            replaced_agent_channel_visibility={agent_id: live_visibility},
+        )
+    return apply_fork_boundary(state=state, entry_round=manifest_info.entry_round)
 
 
 async def load_resume_state(
@@ -525,30 +463,18 @@ async def load_resume_state(
 ) -> RewindState:
     """Build the rewind state for a resumed run from its directory and events.
 
-    Dispatches on the manifests in ``run_dir``: cross-run replace-agent, then
-    replace-agent / fork-at-round, then plain ``--resume`` with no manifest. A
-    plain resume of a history-transfer run puts each transferred seat's saved
+    A derived run resumes from its manifest. A plain ``--resume`` has none, and
+    a plain resume of a history-transfer run puts each transferred seat's saved
     history in front of its turns in the run.
     """
-    cross_run_info = read_cross_run_manifest_info(run_dir=run_dir)
-    if cross_run_info is not None:
-        return await _load_cross_run_state(events=events, cross_run_info=cross_run_info)
-
-    replace_info = read_replace_manifest_info(run_dir=run_dir)
-    if replace_info is None:
+    manifest_info = read_fork_manifest_info(run_dir=run_dir)
+    if manifest_info is None:
         return await splice_transferred_histories(
             run_dir=run_dir,
             events=events,
             state=build_rewind_state_from_log_end(events=events, agent_filters={}),
         )
-
-    if replace_info.replaced_agent_id is None:
-        return _load_fork_at_round_state(events=events, replace_info=replace_info)
-    return _load_replace_agent_state(
-        events=events,
-        replace_info=replace_info,
-        replaced_agent_id=replace_info.replaced_agent_id,
-    )
+    return await _load_fork_state(events=events, manifest_info=manifest_info)
 
 
 def resume_first_round(resume_dir: Path | None, scenario_name: str) -> int:
@@ -567,10 +493,7 @@ def resume_first_round(resume_dir: Path | None, scenario_name: str) -> int:
     first_round = resume_round_from_log(
         log_path=event_log_path(run_dir=resume_dir, scenario_name=scenario_name)
     )
-    replace_info = read_replace_manifest_info(run_dir=resume_dir)
-    if replace_info is not None:
-        first_round = max(first_round, replace_info.entry_round)
-    cross_info = read_cross_run_manifest_info(run_dir=resume_dir)
-    if cross_info is not None:
-        first_round = max(first_round, cross_info.entry_round)
-    return first_round
+    manifest_info = read_fork_manifest_info(run_dir=resume_dir)
+    if manifest_info is None:
+        return first_round
+    return max(first_round, manifest_info.entry_round)

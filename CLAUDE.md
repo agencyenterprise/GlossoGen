@@ -51,7 +51,7 @@ make check-frontend    # frontend CI mode (prettier --check, no auto-fix)
 - `src/glossogen/cli/` — one module per subcommand, each with `add_<command>_parser` beside `handle_<command>`
 - `src/glossogen/testing/` — scripted-agent harnesses for testing a scenario or a metric
 - `frontend/` — Next.js app; `src/features/` per surface, scenario plug-ins in `src/features/runs/`
-- `modal/` — self-hosted vLLM endpoints; see `modal/README.md`. `modal/platoon/` holds the code that trains Qwen3.8-27B with RL on signal_game through platoon, as a uv project with its own environment; see [docs/rl-training.md](docs/rl-training.md)
+- `modal/` — self-hosted vLLM endpoints; see `modal/README.md`. `modal/grpo/` holds the code that trains Qwen3.8-27B with RL on signal_game; see [docs/rl-training.md](docs/rl-training.md). `modal/platoon/` trains it through platoon instead, as a uv project with its own environment; see [docs/rl-training-platoon.md](docs/rl-training-platoon.md)
 
 ### Invariants spread across modules
 
@@ -63,7 +63,7 @@ make check-frontend    # frontend CI mode (prettier --check, no auto-fix)
 - No platform module names a scenario's metrics or extension; a scenario declares them through `scenario_metrics()` / `run_detail_extension()`. A metric meaningful for one scenario lives in that scenario's `evaluation/`.
 - Prompts (agent system prompts, injections) are Jinja2 templates in the scenario's `prompts/`. Never hardcode prompt text in Python.
 - `run_export/` and `run_analysis/` name no scenario and no metric; columns come from each run's recorded config and report.
-- **Package boundaries.** [Architecture.md](Architecture.md#package-layers) lists the package groups, the boundaries between them and the known exceptions (the runner's database write, `testing/`). Read it before moving an import across packages. Nothing enforces them with a linter; a review does. In short: the runner and `models/` do not import `server/`, `db/` or `cli/`; nothing imports `server/`; nothing but `__main__` imports `cli/`; `run_storage/` and `models/` import no web framework and no scenario code; platform code reaches a scenario only through `scenario_contract.catalog`, `scenario_contract.loader` and `scenario_contract.scenario_sources`; `scenario_contract/` imports nothing from `runtime/`, `runners/`, `evaluation/` or `scenarios/`; `runtime/` imports nothing from `runners/` or `evaluation/`.
+- **Package boundaries.** [Architecture.md](Architecture.md#package-layers) lists the package groups, the boundaries between them and the known exceptions (the runner's database write, `testing/`). Read it before moving an import across packages. Nothing enforces them with a linter; a review does. In short: the runner and `models/` do not import `server/`, `db/` or `cli/`; nothing imports `server/`; nothing but `__main__` imports `cli/`; `run_storage/` and `models/` import no web framework and no scenario code; the stores (`dashboards/`, `label_descriptions/`) import no web framework, and `server/` picks one per request; platform code reaches a scenario only through `scenario_contract.catalog`, `scenario_contract.loader` and `scenario_contract.scenario_sources`; `scenario_contract/` imports nothing from `runtime/`, `runners/`, `evaluation/` or `scenarios/`; `runtime/` imports nothing from `runners/` or `evaluation/`.
 
 ## Running simulations and evaluations
 

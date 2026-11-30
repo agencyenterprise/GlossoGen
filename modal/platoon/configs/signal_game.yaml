@@ -1,4 +1,4 @@
-# Train Qwen3.8-27B on signal_game with platoon. docs/rl-training.md explains each setting.
+# Train Qwen3.8-27B on signal_game with platoon. docs/rl-training-platoon.md explains each setting.
 # Run from modal/platoon, with TINKER_BASE_URL and TINKER_API_KEY set for the Tinker-API service.
 log_path: ../../runs/rl_training/platoon
 
@@ -34,7 +34,7 @@ train:
   max_training_steps: 10
   # A group's games span up to about 1,000 s: up to one median game (308 s) waiting for a free slot, then
   # the slowest game (about 700 s). Steps took about 500 s on average, so a group sees about 2 new policy
-  # versions while it plays and waits up to one more step to train. docs/rl-training.md explains it.
+  # versions while it plays and waits up to one more step to train. docs/rl-training-platoon.md explains it.
   max_staleness: 3
   max_concurrent_rollouts: 12
   permit_release: rollout

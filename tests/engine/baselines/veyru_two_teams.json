@@ -35,6 +35,7 @@
     },
     "wait_reasoning": false,
     "record_token_ids": false,
+    "self_hosted_strict_tools": true,
     "judge_model": "claude-haiku-4-5-20251001",
     "judge_provider": "anthropic",
     "judge_model_settings": {},
@@ -47,7 +48,10 @@
     "intern_enabled": false,
     "intern_join_round": null,
     "intern_takeover_round": null,
-    "easy_round_numbers": []
+    "easy_round_numbers": [],
+    "link_medium": "text",
+    "canvas_width": 16,
+    "canvas_height": 16
    },
    "provider": "anthropic"
   },

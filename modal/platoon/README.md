@@ -3,7 +3,7 @@
 The code in this folder trains Qwen3.8-27B on signal_game by reinforcement learning, with
 [platoon](https://github.com/ApGa/platoon) 0.6.0. Platoon plays the games and computes the
 advantages on your machine. It sends each batch to a training service that implements the Tinker
-API. The service in `tinker_service/` runs on Modal. [Training a model with RL](../../docs/rl-training.md)
+API. The service in `tinker_service/` runs on Modal. [Training a model with RL through platoon](../../docs/rl-training-platoon.md)
 gives the commands and explains how the parts fit together.
 
 This folder is a uv project of its own. Platoon pins tinker-cookbook below 0.4. That

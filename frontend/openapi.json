@@ -1242,6 +1242,53 @@
         }
       }
     },
+    "/api/g/{group_slug}/runs/{scenario}/{run_dir_name}/export/inspect": {
+      "get": {
+        "summary": "Export Run Inspect Log",
+        "description": "Export every agent of a run as one Inspect-format log file.",
+        "operationId": "export_run_inspect_log_api_g__group_slug__runs__scenario___run_dir_name__export_inspect_get",
+        "parameters": [
+          {
+            "name": "scenario",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scenario"
+            }
+          },
+          {
+            "name": "run_dir_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Dir Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run's agents as one Inspect-format log, for Docent.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/g/{group_slug}/runs/import": {
       "post": {
         "summary": "Import Run Bundle",
@@ -2438,6 +2485,51 @@
         "title": "AggregateCell",
         "description": "One measure's aggregate within one group, with what it was computed over."
       },
+      "AgreementStage": {
+        "type": "string",
+        "enum": [
+          "proposed",
+          "understood"
+        ],
+        "title": "AgreementStage",
+        "description": "One step in how a convention spread: an agent first used it, or another agent\nshowed that it understood it."
+      },
+      "AgreementStep": {
+        "properties": {
+          "stage": {
+            "$ref": "#/components/schemas/AgreementStage"
+          },
+          "round_number": {
+            "type": "integer",
+            "title": "Round Number"
+          },
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceMessage"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage",
+          "round_number",
+          "agent_id",
+          "explanation",
+          "evidence"
+        ],
+        "title": "AgreementStep",
+        "description": "One stage of a convention, with the judge's reading of it and its evidence.\n\n``round_number`` and ``agent_id`` are those of the first evidence entry."
+      },
       "AllLabelsResponse": {
         "properties": {
           "labels": {
@@ -3465,6 +3557,57 @@
         "title": "BranchSourceSummary",
         "description": "One source run that has been used as a derivation parent.\n\n``source_run`` is the parent's full summary; ``derived_count`` is how many\nruns (replace-agent, fork-at-round, cross-run-replace-agent source A)\nbranch from it."
       },
+      "CanvasDrawing": {
+        "properties": {
+          "width": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Height"
+          },
+          "pixels": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasPixel"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Pixels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "width",
+          "height",
+          "pixels"
+        ],
+        "title": "CanvasDrawing",
+        "description": "The pixels one message paints on a ``width`` x ``height`` canvas.\n\nA drawing paints at least one pixel, each pixel inside the canvas, and no\npixel twice."
+      },
+      "CanvasPixel": {
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Y"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "CanvasPixel",
+        "description": "One painted pixel: its column ``x`` and row ``y``, from 0 at the top left."
+      },
       "ChannelMessage": {
         "properties": {
           "message_id": {
@@ -3499,6 +3642,16 @@
           "token_count": {
             "type": "integer",
             "title": "Token Count"
+          },
+          "drawing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CanvasDrawing"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -3510,10 +3663,11 @@
           "text",
           "timestamp",
           "round_number",
-          "token_count"
+          "token_count",
+          "drawing"
         ],
         "title": "ChannelMessage",
-        "description": "A message sent by an agent to a channel."
+        "description": "A message sent by an agent to a channel.\n\n``drawing`` holds the pixels of a message sent as a canvas drawing, whose\n``text`` is empty, and is ``None`` for a text message."
       },
       "ChartEncoding": {
         "properties": {
@@ -4927,6 +5081,35 @@
         ],
         "title": "EvaluationTokenUsage",
         "description": "Accumulated token counts across all LLM calls during an evaluation run.\n\n``input_tokens`` counts only the input that was neither read from nor written\nto the cache, the way the Anthropic API reports it."
+      },
+      "EvidenceMessage": {
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "title": "Message Id"
+          },
+          "round_number": {
+            "type": "integer",
+            "title": "Round Number"
+          },
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message_id",
+          "round_number",
+          "agent_id",
+          "text"
+        ],
+        "title": "EvidenceMessage",
+        "description": "One channel message or tool call cited as evidence.\n\n``message_id`` is the id the run page uses for the entry: the message's own id,\nor ``{event_id}-{call_id}`` for a tool call. ``text`` is the entry as the judge\nread it, copied from the event log rather than written by the judge."
       },
       "ExplicitRunSelection": {
         "properties": {
@@ -7020,6 +7203,72 @@
         "title": "PlayedModel",
         "description": "A model an agent played, from the round it started playing it.\n\n``thinking`` is the reasoning effort its requests were sent with, ``None``\nwhen they left it to the provider's default or the swap that started it\npredates recorded settings."
       },
+      "ProtocolAgreementReport": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "conventions": {
+            "items": {
+              "$ref": "#/components/schemas/ProtocolConvention"
+            },
+            "type": "array",
+            "title": "Conventions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "conventions"
+        ],
+        "title": "ProtocolAgreementReport",
+        "description": "The ``protocol_agreement`` sidecar: the judge's summary and each convention it found."
+      },
+      "ProtocolConvention": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "meaning": {
+            "type": "string",
+            "title": "Meaning"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/AgreementStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "adopted_by_all": {
+            "type": "boolean",
+            "title": "Adopted By All"
+          },
+          "first_shared_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shared Round"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "meaning",
+          "steps",
+          "adopted_by_all",
+          "first_shared_round"
+        ],
+        "title": "ProtocolConvention",
+        "description": "One rule the agents used to read or write their signals, and how it spread.\n\n``first_shared_round`` is the first round in which every agent used the\nconvention, or ``None`` when not every agent did."
+      },
       "RawExportRequest": {
         "properties": {
           "selection": {
@@ -7044,19 +7293,25 @@
             "type": "boolean",
             "title": "Include Logs"
           },
-          "include_atif": {
-            "type": "boolean",
-            "title": "Include Atif"
+          "trajectory_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrajectoryFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "selection",
           "include_logs",
-          "include_atif"
+          "trajectory_format"
         ],
         "title": "RawExportRequest",
-        "description": "Body for the raw run-folder zip.\n\n``include_atif`` adds each agent's ATIF trajectory, generated from the run's\nevent log, under ``atif/`` in every run's folder."
+        "description": "Body for the raw run-folder zip.\n\n``trajectory_format`` adds the agents' trajectories, generated from each run's\nevent log. ``atif`` writes each agent's ATIF trajectory under ``atif/`` in\nevery run's folder. ``inspect`` writes one ``inspect_log.json`` at the archive\nroot, with one sample per agent of every run. None adds no trajectories."
       },
       "ReasoningEntry": {
         "properties": {
@@ -7473,6 +7728,16 @@
               }
             ]
           },
+          "protocol_agreement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolAgreementReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "evaluation_in_progress": {
             "type": "boolean",
             "title": "Evaluation In Progress"
@@ -7648,6 +7913,7 @@
           "run_cycle_failures",
           "closing_exchanges",
           "evaluation",
+          "protocol_agreement",
           "evaluation_in_progress",
           "has_eval_log_file",
           "fork_source",
@@ -8494,6 +8760,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Timestamp"
+          },
+          "drawing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CanvasDrawing"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -8505,7 +8781,7 @@
           "timestamp"
         ],
         "title": "SSESimulationMessagePayload",
-        "description": "Nested message payload inside an SSE message_sent event."
+        "description": "Nested message payload inside an SSE message_sent event.\n\n``drawing`` is present only on a message sent as a canvas drawing."
       },
       "SSESimulationStarted": {
         "properties": {
@@ -9714,6 +9990,15 @@
         ],
         "title": "ToolUseEntry",
         "description": "A scenario-specific tool invocation with its result.\n\nEach entry represents one tool call made by an agent. The ``result``\nfield is filled once the tool execution completes. ``timestamp``\nanchors to ``tool_call_invoked``; ``result_timestamp`` anchors to\n``tool_result_received`` so the UI can render call and result at\ntheir true chronological positions. ``round_number`` is the round\nthe call was issued in; ``result_round_number`` is the round the\nresult was received in. They differ for tool calls that hang across\na round boundary (e.g. ``read_notifications`` blocking until the\nnext round's injection arrives)."
+      },
+      "TrajectoryFormat": {
+        "type": "string",
+        "enum": [
+          "atif",
+          "inspect"
+        ],
+        "title": "TrajectoryFormat",
+        "description": "The file format of an agent trajectory export.\n\n``ATIF`` writes one ATIF document per agent. ``INSPECT`` writes one Inspect-format\nlog with one sample per agent, the file that Docent imports\nwith Add Data > Upload Inspect Log."
       },
       "UnrecognizedEventEntry": {
         "properties": {
