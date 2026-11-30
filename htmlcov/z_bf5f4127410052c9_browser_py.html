@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_bf5f4127410052c9_consent_request_router_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-11-30 14:12 +0000
+            created at 2026-11-30 14:44 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -107,7 +107,7 @@
     <p class="pln"><span class="n"><a id="t23" href="#t23">23</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t24" href="#t24">24</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">atif_export</span><span class="op">.</span><span class="nam">atif_models</span> <span class="key">import</span> <span class="nam">AtifAgentExport</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t25" href="#t25">25</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">atif_export</span><span class="op">.</span><span class="nam">atif_trajectory_builder</span> <span class="key">import</span> <span class="nam">build_agent_trajectories_from_run_dir</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t26" href="#t26">26</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">evaluation</span><span class="op">.</span><span class="nam">metric_core</span><span class="op">.</span><span class="nam">scenario_metric_names</span> <span class="key">import</span> <span class="nam">available_metric_names</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t26" href="#t26">26</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">evaluation</span><span class="op">.</span><span class="nam">metric_core</span><span class="op">.</span><span class="nam">metric_registry</span> <span class="key">import</span> <span class="nam">available_metrics</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t27" href="#t27">27</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">model_catalog</span><span class="op">.</span><span class="nam">provider_catalog</span> <span class="key">import</span> <span class="nam">list_models</span><span class="op">,</span> <span class="nam">list_providers</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t28" href="#t28">28</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">run_export</span><span class="op">.</span><span class="nam">export_run_record</span> <span class="key">import</span> <span class="nam">load_export_run_record</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t29" href="#t29">29</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">run_storage</span><span class="op">.</span><span class="nam">run_file_paths</span> <span class="key">import</span> <span class="nam">debug_log_path</span><span class="op">,</span> <span class="nam">event_log_path</span>&nbsp;</span><span class="r"></span></p>
@@ -424,7 +424,7 @@
     <p class="run run2"><span class="n"><a id="t340" href="#t340">340</a></span><span class="t">            <span class="nam">McpScenario</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t341" href="#t341">341</a></span><span class="t">                <span class="nam">name</span><span class="op">=</span><span class="nam">name</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t342" href="#t342">342</a></span><span class="t">                <span class="nam">knobs_files</span><span class="op">=</span><span class="nam">scenario_cls</span><span class="op">.</span><span class="nam">knobs_preset_names</span><span class="op">(</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t343" href="#t343">343</a></span><span class="t">                <span class="nam">metrics</span><span class="op">=</span><span class="nam">available_metric_names</span><span class="op">(</span><span class="nam">scenario_cls</span><span class="op">=</span><span class="nam">scenario_cls</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t343" href="#t343">343</a></span><span class="t">                <span class="nam">metrics</span><span class="op">=</span><span class="nam">sorted</span><span class="op">(</span><span class="nam">available_metrics</span><span class="op">(</span><span class="nam">scenario_cls</span><span class="op">=</span><span class="nam">scenario_cls</span><span class="op">)</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t344" href="#t344">344</a></span><span class="t">            <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t345" href="#t345">345</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t346" href="#t346">346</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -999,7 +999,7 @@
             <a class="nav" href="z_bf5f4127410052c9_consent_request_router_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-11-30 14:12 +0000
+            created at 2026-11-30 14:44 +0000
         </p>
     </div>
 </footer>

@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_256490bedb0b19fd_server_runtime_config_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-11-30 14:12 +0000
+            created at 2026-11-30 14:44 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -93,7 +93,7 @@
     <p class="run"><span class="n"><a id="t9" href="#t9">9</a></span><span class="t"><span class="key">import</span> <span class="nam">orjson</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t10" href="#t10">10</a></span><span class="t"><span class="key">from</span> <span class="nam">fastapi</span> <span class="key">import</span> <span class="nam">APIRouter</span><span class="op">,</span> <span class="nam">HTTPException</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t11" href="#t11">11</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t12" href="#t12">12</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">evaluation</span><span class="op">.</span><span class="nam">metric_core</span><span class="op">.</span><span class="nam">scenario_metric_names</span> <span class="key">import</span> <span class="nam">available_metric_names</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t12" href="#t12">12</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">evaluation</span><span class="op">.</span><span class="nam">metric_core</span><span class="op">.</span><span class="nam">metric_registry</span> <span class="key">import</span> <span class="nam">available_metrics</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t13" href="#t13">13</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">model_catalog</span><span class="op">.</span><span class="nam">provider_catalog</span> <span class="key">import</span> <span class="nam">list_judge_models</span><span class="op">,</span> <span class="nam">list_models</span><span class="op">,</span> <span class="nam">list_providers</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t14" href="#t14">14</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">scenario_contract</span><span class="op">.</span><span class="nam">loader</span> <span class="key">import</span> <span class="nam">find_scenario_class</span><span class="op">,</span> <span class="nam">iter_scenario_classes</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t15" href="#t15">15</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">server</span><span class="op">.</span><span class="nam">scenarios</span><span class="op">.</span><span class="nam">filterable_knobs</span> <span class="key">import</span> <span class="nam">filterable_knobs_from_schema</span>&nbsp;</span><span class="r"></span></p>
@@ -119,7 +119,7 @@
     <p class="run run2"><span class="n"><a id="t35" href="#t35">35</a></span><span class="t">            <span class="nam">ScenarioInfo</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t36" href="#t36">36</a></span><span class="t">                <span class="nam">scenario_name</span><span class="op">=</span><span class="nam">name</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t37" href="#t37">37</a></span><span class="t">                <span class="nam">knobs_files</span><span class="op">=</span><span class="nam">scenario_cls</span><span class="op">.</span><span class="nam">knobs_preset_names</span><span class="op">(</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t38" href="#t38">38</a></span><span class="t">                <span class="nam">available_metrics</span><span class="op">=</span><span class="nam">available_metric_names</span><span class="op">(</span><span class="nam">scenario_cls</span><span class="op">=</span><span class="nam">scenario_cls</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t38" href="#t38">38</a></span><span class="t">                <span class="nam">available_metrics</span><span class="op">=</span><span class="nam">sorted</span><span class="op">(</span><span class="nam">available_metrics</span><span class="op">(</span><span class="nam">scenario_cls</span><span class="op">=</span><span class="nam">scenario_cls</span><span class="op">)</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t39" href="#t39">39</a></span><span class="t">            <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t40" href="#t40">40</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t41" href="#t41">41</a></span><span class="t">    <span class="nam">models</span> <span class="op">=</span> <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
@@ -189,7 +189,7 @@
             <a class="nav" href="z_256490bedb0b19fd_server_runtime_config_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-11-30 14:12 +0000
+            created at 2026-11-30 14:44 +0000
         </p>
     </div>
 </footer>

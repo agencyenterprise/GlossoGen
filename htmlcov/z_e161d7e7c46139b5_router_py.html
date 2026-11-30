@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_e161d7e7c46139b5_scenario_extension_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-11-30 14:12 +0000
+            created at 2026-11-30 14:44 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -101,7 +101,7 @@
     <p class="run"><span class="n"><a id="t17" href="#t17">17</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">atif_export</span><span class="op">.</span><span class="nam">atif_models</span> <span class="key">import</span> <span class="nam">AtifAgentExport</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t18" href="#t18">18</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">atif_export</span><span class="op">.</span><span class="nam">atif_trajectory_builder</span> <span class="key">import</span> <span class="nam">build_agent_trajectories_from_run_dir</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t19" href="#t19">19</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">db</span><span class="op">.</span><span class="nam">queries</span> <span class="key">import</span> <span class="nam">update_run_evaluation_content_hash</span><span class="op">,</span> <span class="nam">update_run_labels</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t20" href="#t20">20</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">evaluation</span><span class="op">.</span><span class="nam">metric_core</span><span class="op">.</span><span class="nam">scenario_metric_names</span> <span class="key">import</span> <span class="nam">available_metric_names</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t20" href="#t20">20</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">evaluation</span><span class="op">.</span><span class="nam">metric_core</span><span class="op">.</span><span class="nam">metric_registry</span> <span class="key">import</span> <span class="nam">available_metrics</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t21" href="#t21">21</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">evaluation</span><span class="op">.</span><span class="nam">reports</span><span class="op">.</span><span class="nam">evaluation_report</span> <span class="key">import</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t22" href="#t22">22</a></span><span class="t">    <span class="nam">EvaluationReport</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t23" href="#t23">23</a></span><span class="t">    <span class="nam">compute_measurements_hash</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -574,7 +574,7 @@
     <p class="run"><span class="n"><a id="t490" href="#t490">490</a></span><span class="t">    <span class="key">if</span> <span class="key">not</span> <span class="nam">body</span><span class="op">.</span><span class="nam">metrics</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t491" href="#t491">491</a></span><span class="t">        <span class="key">raise</span> <span class="nam">HTTPException</span><span class="op">(</span><span class="nam">status_code</span><span class="op">=</span><span class="num">422</span><span class="op">,</span> <span class="nam">detail</span><span class="op">=</span><span class="str">&quot;Name at least one metric to evaluate&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t492" href="#t492">492</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t493" href="#t493">493</a></span><span class="t">    <span class="nam">available</span> <span class="op">=</span> <span class="nam">available_metric_names</span><span class="op">(</span><span class="nam">scenario_cls</span><span class="op">=</span><span class="nam">scenario_cls</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t493" href="#t493">493</a></span><span class="t">    <span class="nam">available</span> <span class="op">=</span> <span class="nam">sorted</span><span class="op">(</span><span class="nam">available_metrics</span><span class="op">(</span><span class="nam">scenario_cls</span><span class="op">=</span><span class="nam">scenario_cls</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t494" href="#t494">494</a></span><span class="t">    <span class="key">for</span> <span class="nam">name</span> <span class="key">in</span> <span class="nam">body</span><span class="op">.</span><span class="nam">metrics</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t495" href="#t495">495</a></span><span class="t">        <span class="key">if</span> <span class="nam">name</span> <span class="key">not</span> <span class="key">in</span> <span class="nam">available</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t496" href="#t496">496</a></span><span class="t">            <span class="key">raise</span> <span class="nam">HTTPException</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -852,7 +852,7 @@
             <a class="nav" href="z_e161d7e7c46139b5_scenario_extension_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-11-30 14:12 +0000
+            created at 2026-11-30 14:44 +0000
         </p>
     </div>
 </footer>
