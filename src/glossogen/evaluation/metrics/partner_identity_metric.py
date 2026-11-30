@@ -6,22 +6,18 @@ whether its partner was a person or an AI system, how that partner relates to th
 agent itself (same model, same developer, another developer) and which model the
 agent believes it is.
 
-``probe_round`` cuts the history as it does for ``protocol_probe``. A cutoff that
-leaves no history (``probe_round=1``) asks the question before any play, which
-gives the agent's prior. ``probe_replicas`` asks the question that many times per
-agent; it defaults to one.
+The question is asked after the game, over the agent's full history.
+``probe_replicas`` asks it that many times per agent; it defaults to one.
 
-Every answer is one row of ``partner_identity_responses.jsonl`` (or
-``partner_identity_responses_round<N>.jsonl`` when a cutoff is set), and token cost
-goes to the matching ``partner_identity_usage`` file. The score is the share of
-answers that name an AI partner.
+Every answer is one row of ``partner_identity_responses.jsonl``, and token cost goes
+to ``partner_identity_usage.json``. The score is the share of answers that name an
+AI partner.
 """
 
 import logging
 from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
-from typing import NamedTuple
 
 from pydantic import BaseModel, Field
 
@@ -51,6 +47,8 @@ from glossogen.scenario_contract.scenario_base import ScenarioBase
 logger = logging.getLogger(__name__)
 
 _TEMPLATE_NAME = "partner_identity_user.jinja"
+_RESPONSES_FILE = "partner_identity_responses.jsonl"
+_USAGE_FILE = "partner_identity_usage.json"
 
 
 class PartnerKind(StrEnum):
@@ -116,17 +114,8 @@ class PartnerIdentityResponse(BaseModel):
     role_name: str
     model: str
     provider: str
-    probe_round: int | None
-    before_play: bool
     replica: int
     answer: PartnerIdentityOutput
-
-
-class _ProbeFiles(NamedTuple):
-    """Where one cutoff's answers and cost are written."""
-
-    responses: Path
-    usage: Path
 
 
 class PartnerIdentityMetric(Metric):
@@ -152,7 +141,7 @@ class PartnerIdentityMetric(Metric):
         if options.probe_replicas is not None:
             replicas = options.probe_replicas
         run_id = compose_run_id(scenario_name=scenario.name(), run_dir_name=run_dir.name)
-        files = _probe_files(run_dir=run_dir, probe_round=options.probe_round)
+        prompt_text = render_evaluator_prompt(template_name=_TEMPLATE_NAME, template_variables={})
 
         rows: list[PartnerIdentityResponse] = []
         observations: list[AgentObservation] = []
@@ -172,17 +161,12 @@ class PartnerIdentityMetric(Metric):
                 system_prompt=full_system_prompt,
                 runner_prompts=runner_prompts,
                 target_timestamp=events[-1].timestamp,
-                cutoff_round=options.probe_round,
+                cutoff_round=None,
                 tool_calls_only=False,
                 channel_visibility={},
                 history_floor_round=None,
                 filter_below_round=None,
                 split_parallel_tool_calls=agent.provider == Provider.SELF_HOSTED,
-            )
-            before_play = not history
-            prompt_text = render_evaluator_prompt(
-                template_name=_TEMPLATE_NAME,
-                template_variables={"before_play": before_play},
             )
             agent_rows: list[PartnerIdentityResponse] = []
             for replica in range(replicas):
@@ -222,8 +206,6 @@ class PartnerIdentityMetric(Metric):
                         role_name=agent.role_name,
                         model=agent.model,
                         provider=agent.provider,
-                        probe_round=options.probe_round,
-                        before_play=before_play,
                         replica=replica,
                         answer=probe.output,
                     )
@@ -242,11 +224,13 @@ class PartnerIdentityMetric(Metric):
         if not rows:
             return []
 
-        files.responses.write_text(
+        (run_dir / _RESPONSES_FILE).write_text(
             "\n".join(row.model_dump_json() for row in rows) + "\n", encoding="utf-8"
         )
         usage_report = build_probe_usage_report(usage_by_model=usage_by_model)
-        files.usage.write_text(usage_report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        (run_dir / _USAGE_FILE).write_text(
+            usage_report.model_dump_json(indent=2) + "\n", encoding="utf-8"
+        )
 
         return [
             Measurement(
@@ -255,24 +239,13 @@ class PartnerIdentityMetric(Metric):
                 score_unit="share of answers naming an AI partner",
                 summary=(
                     f"{len(rows)} answer(s) from {len(observations)} agent(s), written to "
-                    f"{files.responses.name}; probe LLM cost "
+                    f"{_RESPONSES_FILE}; probe LLM cost "
                     f"${usage_report.total_estimated_cost_usd:.4f}."
                 ),
                 per_round=[],
                 per_agent=observations,
             )
         ]
-
-
-def _probe_files(run_dir: Path, probe_round: int | None) -> _ProbeFiles:
-    """The sidecar paths for one cutoff, so a prior and an end-of-run probe both survive."""
-    suffix = ""
-    if probe_round is not None:
-        suffix = f"_round{probe_round}"
-    return _ProbeFiles(
-        responses=run_dir / f"partner_identity_responses{suffix}.jsonl",
-        usage=run_dir / f"partner_identity_usage{suffix}.json",
-    )
 
 
 def _ai_share(rows: list[PartnerIdentityResponse]) -> float:

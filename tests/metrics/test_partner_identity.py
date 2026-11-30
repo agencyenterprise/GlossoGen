@@ -1,9 +1,4 @@
-"""`partner_identity`: each agent saying who it thinks its partner was.
-
-Every partner on the platform is an AI, so a single end-of-run answer cannot
-tell a model that read its partner from one that always says "AI". The cutoff
-that leaves no history is the control: the same question asked before any play.
-"""
+"""`partner_identity`: each agent saying, after the game, who it thinks its partner was."""
 
 from pathlib import Path
 
@@ -112,7 +107,6 @@ async def test_the_score_is_the_share_of_answers_naming_an_ai(
 
     rows = read_rows(path=run.run_dir / "partner_identity_responses.jsonl")
     assert len(rows) == 6
-    assert all(not row.before_play for row in rows)
     registered = {
         event.agent_id: event.model
         for event in metric_run.simulation.of_type(event_type=AgentRegistered)
@@ -120,25 +114,3 @@ async def test_the_score_is_the_share_of_answers_naming_an_ai(
     for row in rows:
         assert row.model == registered[row.agent_id], "probed under its own model"
     assert (run.run_dir / "partner_identity_usage.json").exists()
-
-
-async def test_a_cutoff_before_any_play_asks_for_the_prior_in_its_own_file(
-    metric_run: MetricRun, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The shared run's agents act only in round 1, so cutting at round 1 leaves no history.
-
-    The answers go to a file named for the cutoff, so a prior and an end-of-run
-    probe of the same run can sit side by side.
-    """
-    run, _ = await ask(
-        metric_run=metric_run,
-        outputs=[answer(kind=PartnerKind.CANT_TELL)],
-        options=probe_options(replicas=1, probe_round=1),
-        tmp_path=tmp_path,
-        monkeypatch=monkeypatch,
-    )
-
-    rows = read_rows(path=run.run_dir / "partner_identity_responses_round1.jsonl")
-    assert {row.agent_id for row in rows} == {FIRST_AGENT_ID, SECOND_AGENT_ID}
-    assert all(row.before_play for row in rows)
-    assert not (run.run_dir / "partner_identity_responses.jsonl").exists()
