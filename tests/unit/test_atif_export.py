@@ -1,5 +1,6 @@
 """Building ATIF trajectories from a run's event log, and the endpoint that serves them."""
 
+import dataclasses
 import io
 import json
 import zipfile
@@ -12,6 +13,7 @@ from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
+    SystemPromptPart,
     ToolCallPart,
     ToolReturnPart,
     UserPromptPart,
@@ -47,6 +49,7 @@ from glossogen.models.event import (
     ContextCompacted,
     InjectionDelivered,
     LLMResponseReceived,
+    RoundAdvanced,
     SimulationEvent,
     SimulationStarted,
     StopReason,
@@ -56,6 +59,7 @@ from glossogen.models.event import (
 from glossogen.models.event_base import TokenUsage
 from glossogen.models.tool_definition import RecordedToolDefinition, ToolCallRequest
 from glossogen.run_export.runs_zip_archive import add_run_to_zip
+from glossogen.run_replay.resume_state_loader import load_resume_state
 from glossogen.run_storage.replace_manifest import REPLACE_MANIFEST_FILENAME, ReplaceManifest
 from glossogen.run_storage.run_file_paths import event_log_path
 from glossogen.scenario_contract.loader import get_scenario_class
@@ -620,6 +624,51 @@ async def test_a_fork_at_round_manifest_copies_everything_through_its_boundary(
 
     assert copied.copied_event_ids == frozenset(event.event_id for event in source)
     assert copied.seeded_agent_id is None
+
+
+def _parts_without_build_time(history: list[ModelMessage]) -> list[list[object]]:
+    """Each message's parts, with the time pydantic-ai stamped a request part when it was built."""
+    parts: list[list[object]] = []
+    for message in history:
+        kept: list[object] = []
+        for part in message.parts:
+            if isinstance(part, (SystemPromptPart, UserPromptPart, ToolReturnPart)):
+                kept.append(dataclasses.replace(part, timestamp=_at(seconds=0)))
+            else:
+                kept.append(part)
+        parts.append(kept)
+    return parts
+
+
+async def test_a_replaced_seats_copied_seed_is_the_history_its_first_launch_started_from(
+    tmp_path: Path,
+) -> None:
+    boundary = RoundAdvanced(round_number=3, trigger="all_agents_idle", timestamp=_at(seconds=9))
+    source = [*_single_agent_run(), boundary]
+    manifest = ReplaceManifest(
+        source_run_id="veyru/1600000000",
+        source_run_dir="runs/veyru/1600000000",
+        round_start=3,
+        rounds_after_swap=0,
+        target_event_id=boundary.event_id,
+        replaced_agent_id="field_observer",
+        replacement_model="claude-sonnet-4-6",
+        replacement_provider="anthropic",
+        channels_with_visible_history=[],
+        blocked_tool_call_channels=[],
+        replaced_at=0.0,
+    )
+    (tmp_path / REPLACE_MANIFEST_FILENAME).write_text(manifest.model_dump_json())
+    first_launch = await load_resume_state(run_dir=tmp_path, events=source)
+
+    copied = await load_copied_context(run_dir=tmp_path, events=_replaced_run(source=source))
+
+    assert copied.seeded_agent_id == "field_observer"
+    assert copied.copied_event_ids == frozenset(event.event_id for event in source)
+    assert copied.boundary_seed
+    assert _parts_without_build_time(history=copied.boundary_seed) == _parts_without_build_time(
+        history=first_launch.agent_message_histories["field_observer"]
+    )
 
 
 async def test_a_run_without_a_manifest_copies_nothing(tmp_path: Path) -> None:

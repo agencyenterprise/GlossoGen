@@ -149,6 +149,13 @@ orders are drawn independently, so a seed can still start both lists with the sa
 colour. Seed 42 gives player_a `green, yellow, red, blue` and player_b
 `blue, green, red, yellow`; seed 1042 starts both lists with `green, yellow`.
 
+By default the prompt says nothing about who the partner is beyond "another player".
+`partner_framing` adds one sentence after the description of the partner, "Your
+partner is a human." or "Your partner is an AI agent.", to both players' prompts. It
+is the same sentence whatever model plays the other seat, so with `human` both players
+are told something false. It exists to test whether a player plays differently
+depending on who it believes its partner is.
+
 ## Tools
 
 | Tool | What it does |
@@ -210,10 +217,12 @@ the other platform knobs. The scenario adds:
 | `max_moves_per_call` | Steps one `move` call takes, at most 1000 | 10 |
 | `partner_colours_visible` | Show each player the partner's colours (or coloured shapes) too | `false` |
 | `move_reasoning` | `move` and `end_round` take a `reasoning`: one sentence, logged and never shown to the partner. Off, `move` takes only `directions` and `end_round` nothing | `true` |
+| `partner_framing` | `human` adds "Your partner is a human." to both players' prompts, `ai` adds "Your partner is an AI agent.", whatever the partner actually is; `unspecified` adds nothing | `unspecified` |
 | `seed` | The grids and start squares | 42 |
 
-A config recorded before `shape_count`, `fill_count`, `word_count` and
-`max_moves_per_call` existed reads as 0, 0, 0 and 10, the game it played, so its runs still fork and resume. A grid can
+A config recorded before `shape_count`, `fill_count`, `word_count`,
+`max_moves_per_call` and `partner_framing` existed reads as 0, 0, 0, 10 and
+`unspecified`, the game it played, so its runs still fork and resume. A grid can
 hold fewer squares than there are items; every round still shares at least one item.
 
 `knobs_default` also sets `round_count` 10 and `max_round_duration_seconds` 600. The

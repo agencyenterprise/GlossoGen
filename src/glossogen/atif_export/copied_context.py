@@ -19,12 +19,11 @@ from pydantic_ai.messages import ModelMessage
 from glossogen.model_catalog.provider_catalog import Provider
 from glossogen.models.event import AgentRegistered, AgentSwappedMidRun, SimulationEvent
 from glossogen.run_replay.message_history_builder import build_message_history
-from glossogen.run_replay.message_rewind import AgentHistoryFilter, build_rewind_state_at_event
 from glossogen.run_replay.resume_state_loader import (
-    imported_seat_history_filter,
-    read_cross_run_manifest_info,
-    read_replace_manifest_info,
-    replaced_seat_history_filter,
+    ForkProgress,
+    read_fork_manifest_info,
+    rebuild_fork_state,
+    seeded_seat_filters,
 )
 from glossogen.scenario_contract.platform_runner_prompts import (
     build_full_system_prompt,
@@ -54,33 +53,33 @@ NO_COPIED_CONTEXT = CopiedContext(
 
 
 async def load_copied_context(run_dir: Path, events: list[SimulationEvent]) -> CopiedContext:
-    """Read the run's manifest and rebuild its seeded seat's history at the boundary."""
-    cross_run_info = read_cross_run_manifest_info(run_dir=run_dir)
-    if cross_run_info is not None:
-        return _copied_context(
-            events=events,
-            target_event_id=cross_run_info.target_event_id,
-            entry_round=cross_run_info.entry_round,
-            seeded_agent_id=cross_run_info.replaced_agent_id,
-            seat_filter=await imported_seat_history_filter(cross_run_info=cross_run_info),
-        )
-    replace_info = read_replace_manifest_info(run_dir=run_dir)
-    if replace_info is None:
+    """Read the run's manifest and rebuild its seeded seat's history at the boundary.
+
+    The seed is rebuilt the way the run's first launch built it, through
+    :func:`rebuild_fork_state` at a pristine boundary.
+    """
+    manifest_info = read_fork_manifest_info(run_dir=run_dir)
+    if manifest_info is None:
         return NO_COPIED_CONTEXT
-    if replace_info.replaced_agent_id is None:
+    seeded_agent_id = manifest_info.replaced_agent_id
+    if seeded_agent_id is None:
         return CopiedContext(
             copied_event_ids=_ids_through(
-                events=events, target_event_id=replace_info.target_event_id
+                events=events, target_event_id=manifest_info.target_event_id
             ),
             seeded_agent_id=None,
             boundary_seed=[],
         )
-    return _copied_context(
+    state = rebuild_fork_state(
         events=events,
-        target_event_id=replace_info.target_event_id,
-        entry_round=replace_info.entry_round,
-        seeded_agent_id=replace_info.replaced_agent_id,
-        seat_filter=replaced_seat_history_filter(replace_info=replace_info),
+        manifest_info=manifest_info,
+        progress=ForkProgress.PRISTINE,
+        agent_filters=await seeded_seat_filters(manifest_info=manifest_info),
+    )
+    return CopiedContext(
+        copied_event_ids=_ids_through(events=events, target_event_id=manifest_info.target_event_id),
+        seeded_agent_id=seeded_agent_id,
+        boundary_seed=state.agent_message_histories.get(seeded_agent_id, []),
     )
 
 
@@ -108,26 +107,6 @@ def build_swap_seed(
         history_floor_round=None,
         filter_below_round=None,
         split_parallel_tool_calls=swap.new_provider == Provider.SELF_HOSTED,
-    )
-
-
-def _copied_context(
-    events: list[SimulationEvent],
-    target_event_id: str,
-    entry_round: int,
-    seeded_agent_id: str,
-    seat_filter: AgentHistoryFilter,
-) -> CopiedContext:
-    state = build_rewind_state_at_event(
-        events=events,
-        target_event_id=target_event_id,
-        cutoff_round=entry_round,
-        agent_filters={seeded_agent_id: seat_filter},
-    )
-    return CopiedContext(
-        copied_event_ids=_ids_through(events=events, target_event_id=target_event_id),
-        seeded_agent_id=seeded_agent_id,
-        boundary_seed=state.agent_message_histories.get(seeded_agent_id, []),
     )
 
 

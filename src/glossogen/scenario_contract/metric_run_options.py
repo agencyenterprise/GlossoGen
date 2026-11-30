@@ -32,8 +32,8 @@ class MetricRunOptions(BaseModel):
     probe_replicas: int | None = Field(
         description=(
             "Number of independent probe-LLM calls to make per (agent, "
-            "question) pair. Required when running the ``protocol_probe`` "
-            "metric; ignored otherwise."
+            "question) pair, for the metrics that probe agents. A metric that "
+            "requires it raises when it is unset."
         ),
     )
     ontology_path: Path | None = Field(
