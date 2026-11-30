@@ -18,7 +18,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from glossogen.evaluation.metric_core.generic_metric_names import GENERIC_METRIC_NAMES
+from glossogen.evaluation.metric_core.metric_registry import GENERIC_METRIC_REGISTRY
 from glossogen.models.event import RunStatus, SimulationEnded, SimulationStarted
 from glossogen.scenario_contract.catalog import current_scenario_catalog
 from glossogen.scenarios.signal_game.scenario import SignalGameScenario
@@ -89,7 +89,7 @@ async def test_the_scenario_list_offers_signal_games_metrics_on_signal_game_only
     }
     assert set(BUILT_IN_SCENARIOS) <= set(offered)
     for name, metrics in offered.items():
-        assert set(GENERIC_METRIC_NAMES) <= metrics, name
+        assert set(GENERIC_METRIC_REGISTRY) <= metrics, name
         if name == "signal_game":
             assert SIGNAL_GAME_METRICS <= metrics
         else:
@@ -102,7 +102,7 @@ async def test_the_mcp_listing_offers_signal_games_metrics_on_signal_game_only()
     offered = {scenario.name: set(scenario.metrics) for scenario in result.scenarios}
     assert set(BUILT_IN_SCENARIOS) <= set(offered)
     for name, metrics in offered.items():
-        assert set(GENERIC_METRIC_NAMES) <= metrics, name
+        assert set(GENERIC_METRIC_REGISTRY) <= metrics, name
         if name == "signal_game":
             assert SIGNAL_GAME_METRICS <= metrics
         else:

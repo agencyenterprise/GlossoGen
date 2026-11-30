@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 
-from glossogen.evaluation.metric_core.generic_metric_names import GENERIC_METRIC_NAMES
 from glossogen.evaluation.metric_core.metric_registry import (
     GENERIC_METRIC_REGISTRY,
     available_metrics,
@@ -72,17 +71,6 @@ class DuplicatingScenario(SignalGameScenario):
 def test_a_scenario_without_metrics_of_its_own_gets_the_generic_ones() -> None:
     """veyru's registry is exactly the generic metrics."""
     assert available_metrics(scenario_cls=VeyruScenario) == GENERIC_METRIC_REGISTRY
-
-
-def test_the_two_generic_metric_lists_agree() -> None:
-    """`GENERIC_METRIC_NAMES` and the registry are maintained by hand, separately.
-
-    The registry is what can run; the name list is what the API and `--metrics`
-    accept, kept apart so a listing does not import every metric class. Adding a
-    metric to one and not the other gives either a metric nothing can ask for, or
-    a name that is accepted and then fails to resolve.
-    """
-    assert set(GENERIC_METRIC_NAMES) == set(GENERIC_METRIC_REGISTRY)
 
 
 def test_a_scenario_metric_is_offered_and_runnable_for_its_own_scenario_only() -> None:

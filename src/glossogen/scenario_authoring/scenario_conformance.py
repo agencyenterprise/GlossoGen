@@ -28,8 +28,10 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Any, NamedTuple, get_args
 
-from glossogen.evaluation.metric_core.generic_metric_names import GENERIC_METRIC_NAMES
-from glossogen.evaluation.metric_core.metric_registry import available_metrics
+from glossogen.evaluation.metric_core.metric_registry import (
+    GENERIC_METRIC_REGISTRY,
+    available_metrics,
+)
 from glossogen.evaluation.metric_core.scenario_metric_names import available_metric_names
 from glossogen.models.agent_config import AgentConfig
 from glossogen.models.communication_tool_names import BASE_TOOL_NAMES
@@ -586,7 +588,7 @@ def _scenario_metrics_are_well_formed(built: BuiltScenario) -> str | None:
         name = getattr(metric_cls, "name", "")
         if not isinstance(name, str) or not name:
             return f"{metric_cls.__qualname__} has no name"
-        if name in GENERIC_METRIC_NAMES:
+        if name in GENERIC_METRIC_REGISTRY:
             return f"{metric_cls.__qualname__} repeats the generic metric name {name!r}"
         if name in seen:
             return f"two scenario metrics are named {name!r}"

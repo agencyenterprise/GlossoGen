@@ -4,12 +4,28 @@ A metric scores a finished run. It reads the run's event log, optionally calls a
 LLM judge, and returns one or more `Measurement` entries that land in
 `<scenario>_report.json`.
 
-A metric written against the [scenario hooks](#scenario-hooks), rather than
-against one scenario's own events, works on scenarios you did not write, and is
-added to this repo as a generic metric. A metric can also be scoped to a single
-scenario, reading that scenario's own events and returned from its
-`scenario_metrics()`; the [registration section](#registering-it) covers both
-shapes, in this repo and in your own project.
+## Generic or scenario-specific
+
+A metric is one of two kinds, and the kind decides where it lives and who can
+run it:
+
+| | Generic | Scenario-specific |
+|---|---|---|
+| Applies to | every scenario's runs | one scenario's runs |
+| Reads | the event log and the [scenario hooks](#scenario-hooks), never one scenario's own events | anything, including that scenario's own events |
+| Lives in | this repo, under `src/glossogen/evaluation/` | the scenario's package, here or in your own project |
+| Registered by | adding the class to `_GENERIC_METRICS` | returning the class from the scenario's `scenario_metrics()` |
+| Needs a platform change | yes | no |
+
+A generic metric is part of the platform. A scenario that does not implement
+the hook it reads gets `[]` from it, not a zero. A scenario-specific metric is
+part of its scenario: platform code never names it, and `evaluate` on another
+scenario's run treats its name as unknown.
+
+There is no third kind. A metric that applies to every scenario cannot be added
+from outside this repo; write it against a hook and contribute it as a generic
+metric. Prefer that shape whenever the concept is not tied to one scenario:
+most scoring concepts the platform has needed were expressible as a hook.
 
 ## Before you write one
 
@@ -227,26 +243,19 @@ the judge fixed across runs you intend to compare. This repo's convention is
 
 ## Registering it
 
-### In this repo
+### A generic metric
 
-Two edits, both in
-[metric_core](../src/glossogen/evaluation/metric_core/):
+Add the class to `_GENERIC_METRICS` in
+[metric_registry.py](../src/glossogen/evaluation/metric_core/metric_registry.py).
+`GENERIC_METRIC_REGISTRY` is derived from that list by each class's `name`, and
+the CLI, the API and the UI's metric list all read their names from it. That is
+the only registration step, and it is a change to this repo.
 
-1. Add the class to `_GENERIC_METRICS` in
-   [metric_registry.py](../src/glossogen/evaluation/metric_core/metric_registry.py).
-   `GENERIC_METRIC_REGISTRY` is derived from that list by each class's `name`.
-2. Add the name to `GENERIC_METRIC_NAMES` in
-   [generic_metric_names.py](../src/glossogen/evaluation/metric_core/generic_metric_names.py).
+### A scenario-specific metric
 
-The second list exists so that listing the metrics a scenario offers does not
-import every metric class. A test asserts the two lists match, so forgetting
-either edit fails there. At launch the symptom would have been a metric the CLI
-runs and the API rejects.
-
-If the metric only makes sense for one scenario, neither list is touched. The
-scenario returns the class from `scenario_metrics()`, and the module defining it
-can live anywhere, usually that scenario's `evaluation/` directory. Add these
-imports to the scenario's module:
+`_GENERIC_METRICS` is not touched. The scenario returns the class from
+`scenario_metrics()`, and the module defining it can live anywhere, usually that
+scenario's `evaluation/` directory. Add these imports to the scenario's module:
 
 ```python
 from collections.abc import Sequence
@@ -267,22 +276,14 @@ it:
 
 That makes it offered and runnable for that scenario's runs and for no other's:
 `evaluate` on another scenario's run treats the name as unknown. Its name must not
-repeat a generic metric's, which `validate` checks. Prefer a generic metric that
-reads a scenario hook: every scoring concept the platform has ended up expressible
-that way.
+repeat a generic metric's, which `validate` checks.
 
-### In your own project
-
-A metric outside glossogen belongs to a scenario outside glossogen. Define it in
-your project and return it from your scenario's `scenario_metrics()`, exactly as
-above. glossogen loads your scenario from its configured sources (see
-[In this repo, or in your own package](creating-a-scenario.md#in-this-repo-or-in-your-own-package)),
+The same works for a scenario outside glossogen, with no change to this repo.
+Define the metric in your project and return it from your scenario's
+`scenario_metrics()`. glossogen loads your scenario from its configured sources
+(see [In this repo, or in your own package](creating-a-scenario.md#in-this-repo-or-in-your-own-package)),
 and the metric comes with it: `evaluate` runs it on that scenario's runs, and
 `glossogen serve` lists it among that scenario's metrics.
-
-There is no way to add a metric to every scenario's runs from outside
-glossogen. A metric that applies to every scenario is a generic one, added in
-this repo.
 
 ## Running it
 
@@ -358,7 +359,9 @@ and that a scenario metric cannot take a generic metric's name.
 - [ ] `name` is unique, and does not repeat a generic metric's.
 - [ ] Returns `[]` rather than a zero-score sentinel when the metric does not
       apply, with one INFO skip line.
-- [ ] In-repo: added to **both** `_GENERIC_METRICS` and `GENERIC_METRIC_NAMES`.
+- [ ] Generic: reads hooks rather than one scenario's events, and is added to
+      `_GENERIC_METRICS`. Scenario-specific: returned from the scenario's
+      `scenario_metrics()`.
 - [ ] Any prompt lives in a Jinja template, not a Python string.
 - [ ] Sidecar files are written into `run_dir` and named after the metric, and
       `read_keyed_observations` reads them back if they hold numbers worth charting.
