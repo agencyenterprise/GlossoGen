@@ -15,7 +15,8 @@ class MetricRunOptions(BaseModel):
     Carries flags only some metrics consume; most metrics ignore the value.
     Every field is optional; a metric that requires a given option raises
     when the user has not supplied it. The
-    ``protocol_probe`` metric reads ``probe_round`` and ``probe_replicas``;
+    ``protocol_probe`` and ``partner_identity`` metrics read ``probe_round``
+    and ``probe_replicas``;
     the ``communication_feature_presence`` metric reads ``ontology_path``.
     """
 
@@ -33,7 +34,7 @@ class MetricRunOptions(BaseModel):
         description=(
             "Number of independent probe-LLM calls to make per (agent, "
             "question) pair. Required when running the ``protocol_probe`` "
-            "metric; ignored otherwise."
+            "metric; ``partner_identity`` defaults to one; ignored otherwise."
         ),
     )
     ontology_path: Path | None = Field(

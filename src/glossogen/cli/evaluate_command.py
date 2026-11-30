@@ -59,8 +59,9 @@ def add_evaluate_parser(subparsers: SubcommandParsers, scenario_names: list[str]
         type=int,
         default=None,
         help=(
-            "Cutoff for the protocol_probe metric: drops every tool call whose "
-            "round_number >= R, so reconstructed history covers rounds 1..R-1 "
+            "Cutoff for the protocol_probe and partner_identity metrics: drops "
+            "every tool call whose round_number >= R, so reconstructed history "
+            "covers rounds 1..R-1 "
             "(inclusive). Pass --probe-round=R+1 to capture the agent's state "
             "at the END of round R. Omit for the full end-of-run history."
         ),
@@ -72,7 +73,8 @@ def add_evaluate_parser(subparsers: SubcommandParsers, scenario_names: list[str]
         default=None,
         help=(
             "Number of independent replicas the protocol_probe metric runs per "
-            "(agent, question). Required when --metrics includes protocol_probe."
+            "(agent, question). Required when --metrics includes protocol_probe; "
+            "partner_identity defaults to one."
         ),
     )
     evaluate_parser.add_argument(
