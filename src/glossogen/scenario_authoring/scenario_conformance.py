@@ -28,11 +28,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Any, NamedTuple, get_args
 
-from glossogen.evaluation.metric_core.metric_registry import (
-    GENERIC_METRIC_REGISTRY,
-    available_metrics,
-)
-from glossogen.evaluation.metric_core.scenario_metric_names import available_metric_names
+from glossogen.evaluation.metric_core.metric_registry import GENERIC_METRIC_REGISTRY
 from glossogen.models.agent_config import AgentConfig
 from glossogen.models.communication_tool_names import BASE_TOOL_NAMES
 from glossogen.models.event import fixed_event_type
@@ -560,20 +556,6 @@ def _api_agrees_on_primary_channels(built: BuiltScenario) -> str | None:
     return None
 
 
-def _advertised_metrics_are_registered(built: BuiltScenario) -> str | None:
-    """`--metrics` is validated against this list, and the UI offers it.
-
-    Compared against every runnable metric rather than only the built-in ones,
-    because a scenario's own metrics legitimately add to both sides.
-    """
-    scenario_cls = type(built.scenario)
-    offered = set(available_metric_names(scenario_cls=scenario_cls))
-    unknown = offered - set(available_metrics(scenario_cls=scenario_cls))
-    if unknown:
-        return f"advertises metrics that are not registered: {sorted(unknown)}"
-    return None
-
-
 def _scenario_metrics_are_well_formed(built: BuiltScenario) -> str | None:
     """Each declared metric is concrete and has a name of its own.
 
@@ -790,7 +772,6 @@ _CHECKS: tuple[tuple[str, Callable[[BuiltScenario], str | None]], ...] = (
     ("postmortem duration matches the phase", _postmortem_duration_matches_the_phase),
     ("blocked channels are the declared ones", _blocked_channels_are_the_declared_ones),
     ("the API agrees on primary channels", _api_agrees_on_primary_channels),
-    ("advertised metrics are registered", _advertised_metrics_are_registered),
     ("scenario metrics are well formed", _scenario_metrics_are_well_formed),
     ("the run-detail extension names the scenario", _run_detail_extension_names_the_scenario),
     ("display names fall back to ids", _display_names_fall_back_to_ids),

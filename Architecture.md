@@ -264,10 +264,9 @@ Assets come from the scenario, not from a path under `glossogen`. `knobs_preset_
 Which metrics apply to a scenario's runs is decided per scenario:
 `metric_registry.available_metrics(scenario_cls)` merges the generic metrics and
 the scenario's own `scenario_metrics()`, and both the evaluation runner and the
-keyed-observation reader resolve through it. A generic metric wins a name
-collision, so a scenario cannot change what `round_success` means and make two
-reports incomparable. The API and `--metrics` validation read names only,
-through `available_metric_names(scenario_cls)`.
+keyed-observation reader resolve through it, as do the API's metric listings and
+its evaluate check. A generic metric wins a name collision, so a scenario cannot
+change what `round_success` means and make two reports incomparable.
 
 ### Scenario-declared parts and the contract split
 

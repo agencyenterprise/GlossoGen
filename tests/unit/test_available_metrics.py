@@ -1,9 +1,8 @@
 """Which metrics a scenario's runs can be scored by.
 
-A metric reaches the evaluation runner through ``available_metrics``, which
-imports the classes, and reaches the `--metrics` validation and the UI's metric
-list through ``available_metric_names``. Both cover the generic metrics and the
-scenario's own ``scenario_metrics()``, and the tests here hold them in agreement.
+The evaluation runner, the `--metrics` validation and the UI's metric list all
+resolve through ``available_metrics``, which covers the generic metrics and the
+scenario's own ``scenario_metrics()``.
 """
 
 import logging
@@ -15,7 +14,6 @@ from glossogen.evaluation.metric_core.metric_registry import (
     GENERIC_METRIC_REGISTRY,
     available_metrics,
 )
-from glossogen.evaluation.metric_core.scenario_metric_names import available_metric_names
 from glossogen.llm.provider import LLMProvider
 from glossogen.models.agent_config import AgentConfig
 from glossogen.models.event import SimulationEvent
@@ -80,11 +78,9 @@ def test_a_scenario_metric_is_offered_and_runnable_for_its_own_scenario_only() -
     is an unknown metric rather than a run that reports nothing.
     """
     for scenario_metric in SignalGameScenario.scenario_metrics():
-        assert scenario_metric.name in available_metric_names(scenario_cls=SignalGameScenario)
         assert available_metrics(scenario_cls=SignalGameScenario)[scenario_metric.name] is (
             scenario_metric
         )
-        assert scenario_metric.name not in available_metric_names(scenario_cls=VeyruScenario)
         assert scenario_metric.name not in available_metrics(scenario_cls=VeyruScenario)
 
 

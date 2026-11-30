@@ -325,7 +325,7 @@ and how `evaluation_cost` accumulates.
 Other ways to reach the same runner:
 
 - **REST**: `POST /api/g/<slug>/runs/<scenario>/<run_dir_name>/evaluate` with a
-  metric list. Validated against `available_metric_names(scenario_cls)`, so a
+  metric list. Validated against `available_metrics(scenario_cls)`, so a
   metric your scenario returns from `scenario_metrics()` works once the server
   loads that scenario. Gated by `ENABLE_EVALUATIONS`.
 - **The frontend's "Run Eval" button**, which calls that endpoint.
@@ -350,9 +350,9 @@ Worth covering:
 To score a whole run directory the way `glossogen evaluate` does, see
 [Testing a metric](testing-a-scenario.md#testing-a-metric).
 
-A unit test of `available_metrics` covers the registration side: that a scenario's own metric is offered and
-runnable for that scenario only, that the advertised and runnable lists agree,
-and that a scenario metric cannot take a generic metric's name.
+A unit test of `available_metrics` covers the registration side: that a
+scenario's own metric is offered and runnable for that scenario only, and that a
+scenario metric cannot take a generic metric's name.
 
 ## Checklist
 

@@ -17,7 +17,7 @@ from starlette.responses import StreamingResponse
 from glossogen.atif_export.atif_models import AtifAgentExport
 from glossogen.atif_export.atif_trajectory_builder import build_agent_trajectories_from_run_dir
 from glossogen.db.queries import update_run_evaluation_content_hash, update_run_labels
-from glossogen.evaluation.metric_core.scenario_metric_names import available_metric_names
+from glossogen.evaluation.metric_core.metric_registry import available_metrics
 from glossogen.evaluation.reports.evaluation_report import (
     EvaluationReport,
     compute_measurements_hash,
@@ -490,7 +490,7 @@ async def start_evaluation(
     if not body.metrics:
         raise HTTPException(status_code=422, detail="Name at least one metric to evaluate")
 
-    available = available_metric_names(scenario_cls=scenario_cls)
+    available = sorted(available_metrics(scenario_cls=scenario_cls))
     for name in body.metrics:
         if name not in available:
             raise HTTPException(
