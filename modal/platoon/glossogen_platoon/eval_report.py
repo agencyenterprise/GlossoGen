@@ -5,7 +5,7 @@ trajectory of each rollout records its game's scores (``misc["glossogen"]``, a `
 this report sums them over the games of each evaluation. Run from this project's folder:
 
     VIRTUAL_ENV= uv run --no-sync python -m glossogen_platoon.eval_report \\
-      --run ../../runs/platoon/signal-game/first-item
+      --run ../../runs/rl_training/platoon/signal-game/first-item
 """
 
 import argparse

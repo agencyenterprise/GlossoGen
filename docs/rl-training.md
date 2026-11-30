@@ -84,9 +84,10 @@ example:
 | `stats.trial_name=first-item-rep2` | the run's name, and so its folder |
 | `train.workflow_config.rollout_config.extra.glossogen_reward=win` | the reward, `first_item` or `win`, from [Rewards](#rewards) |
 
-The run writes to `../../runs/platoon/signal-game/<trial name>/`: its config, its checkpoints in
-`checkpoints.jsonl`, and the rollouts of each evaluation under `rollouts/eval/<step>/`. The games
-are ordinary GlossoGen runs in the repository's `runs/signal_game/`. A training game has the
+The run writes to `../../runs/rl_training/platoon/signal-game/<trial name>/`: its config, its
+checkpoints in `checkpoints.jsonl`, and the rollouts of each evaluation under
+`rollouts/eval/<step>/`. The games are ordinary GlossoGen runs in the repository's
+`runs/rl_training/signal_game/`, apart from the other runs in `runs/`. A training game has the
 labels `platoon`, `seed=<seed>` and `task=seed-<seed>`, and an evaluation game has `platoon_eval`
 in place of `platoon`.
 
@@ -111,7 +112,7 @@ evaluation holds 72 games, 720 rounds and 1,440 player-rounds.
 
 ```bash
 VIRTUAL_ENV= uv run --no-sync python -m glossogen_platoon.eval_report \
-  --run ../../runs/platoon/signal-game/first-item
+  --run ../../runs/rl_training/platoon/signal-game/first-item
 ```
 
 It prints one line per evaluation, in this form:

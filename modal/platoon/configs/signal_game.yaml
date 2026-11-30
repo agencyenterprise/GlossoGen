@@ -1,6 +1,6 @@
 # Train Qwen3.8-27B on signal_game with platoon. docs/rl-training.md explains each setting.
 # Run from modal/platoon, with TINKER_BASE_URL and TINKER_API_KEY set for the Tinker-API service.
-log_path: ../../runs/platoon
+log_path: ../../runs/rl_training/platoon
 
 environments:
   - name: signal-game
@@ -10,7 +10,7 @@ environments:
     harness: glossogen-signal-game
     harness_options:
       game_config: signal_game_shapes.json
-      runs_dir: ../../runs
+      runs_dir: ../../runs/rl_training
       labels: [platoon]
       external_seats: {}
       max_agent_turns: 400
