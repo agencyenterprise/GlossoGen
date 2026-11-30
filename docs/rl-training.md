@@ -66,7 +66,7 @@ model plays the other. [A frozen partner](#a-frozen-partner) explains partners.
 ```bash
 uv run --no-sync python modal/grpo/grpo_loop.py train \
   --app $GRPO_APP_NAME --run first-item \
-  --runs-dir runs --records-dir ~/grpo-records \
+  --runs-dir runs/rl_training --records-dir ~/grpo-records \
   --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
   --reward first_item --last-step 9 \
   --seeds-per-step 4 --games-per-seed 6
@@ -103,7 +103,7 @@ answer tokens that the trainer used. `kl` is the mean [KL term](#the-loss), and 
 for step in 10 0; do
   uv run --no-sync python modal/grpo/grpo_loop.py eval \
     --app $GRPO_APP_NAME --run first-item \
-    --runs-dir runs --records-dir ~/grpo-records \
+    --runs-dir runs/rl_training --records-dir ~/grpo-records \
     --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
     --step $step --games-per-seed 6 --seeds $(seq 45 56)
 done
@@ -148,7 +148,7 @@ If your run did not learn, train it for 20 more steps and test adapter 30:
 ```bash
 uv run --no-sync python modal/grpo/grpo_loop.py train \
   --app $GRPO_APP_NAME --run first-item \
-  --runs-dir runs --records-dir ~/grpo-records \
+  --runs-dir runs/rl_training --records-dir ~/grpo-records \
   --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
   --reward first_item --last-step 29 \
   --seeds-per-step 4 --games-per-seed 6
