@@ -1,5 +1,6 @@
 """Knobs for signal_game: grid shape, the items on it, move budget and visibility."""
 
+from enum import StrEnum
 from typing import Self
 
 from pydantic import Field, model_validator
@@ -7,6 +8,14 @@ from pydantic import Field, model_validator
 from glossogen.scenario_contract.base_knobs import BaseKnobs
 from glossogen.scenarios.signal_game.ids import FILLS, PALETTE, SHAPES
 from glossogen.scenarios.signal_game.word_list import WORDS
+
+
+class PartnerFraming(StrEnum):
+    """What the system prompt tells a player about who its partner is."""
+
+    UNSPECIFIED = "unspecified"
+    HUMAN = "human"
+    AI = "ai"
 
 
 class SignalGameKnobs(BaseKnobs):
@@ -25,10 +34,14 @@ class SignalGameKnobs(BaseKnobs):
     which removes the private information and is the control condition.
     ``move_reasoning`` makes every ``move`` and ``end_round`` call carry one
     sentence on why the player acts that way, logged and never shown to the partner.
+    ``partner_framing`` adds one sentence to both players' prompts saying the partner
+    is a human or an AI agent, whatever the partner actually is; ``unspecified`` says
+    nothing about it.
 
     ``shape_count``, ``fill_count``, ``word_count`` and ``max_moves_per_call`` default
     to the game played before they were knobs (no shapes, fills or words, 10 steps a
-    call), so a config recorded without them forks and resumes as that game.
+    call), and ``partner_framing`` to ``unspecified``, so a config recorded without
+    them forks and resumes as that game.
     """
 
     grid_size: int = Field(ge=2, le=5)
@@ -40,6 +53,7 @@ class SignalGameKnobs(BaseKnobs):
     max_moves_per_call: int = Field(default=10, ge=1, le=1000)
     partner_colours_visible: bool
     move_reasoning: bool
+    partner_framing: PartnerFraming = Field(default=PartnerFraming.UNSPECIFIED)
     seed: int
 
     @model_validator(mode="after")
