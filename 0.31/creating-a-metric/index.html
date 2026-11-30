@@ -1167,6 +1167,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#generic-or-scenario-specific" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generic or scenario-specific
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#before-you-write-one" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1251,10 +1262,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#in-this-repo" class="md-nav__link">
+  <a href="#a-generic-metric" class="md-nav__link">
     <span class="md-ellipsis">
       
-        In this repo
+        A generic metric
       
     </span>
   </a>
@@ -1262,10 +1273,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#in-your-own-project" class="md-nav__link">
+  <a href="#a-scenario-specific-metric" class="md-nav__link">
     <span class="md-ellipsis">
       
-        In your own project
+        A scenario-specific metric
       
     </span>
   </a>
@@ -1575,6 +1586,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#generic-or-scenario-specific" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generic or scenario-specific
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#before-you-write-one" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1659,10 +1681,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#in-this-repo" class="md-nav__link">
+  <a href="#a-generic-metric" class="md-nav__link">
     <span class="md-ellipsis">
       
-        In this repo
+        A generic metric
       
     </span>
   </a>
@@ -1670,10 +1692,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#in-your-own-project" class="md-nav__link">
+  <a href="#a-scenario-specific-metric" class="md-nav__link">
     <span class="md-ellipsis">
       
-        In your own project
+        A scenario-specific metric
       
     </span>
   </a>
@@ -1742,12 +1764,53 @@
 <p>A metric scores a finished run. It reads the run's event log, optionally calls an
 LLM judge, and returns one or more <code>Measurement</code> entries that land in
 <code>&lt;scenario&gt;_report.json</code>.</p>
-<p>A metric written against the <a href="#scenario-hooks">scenario hooks</a>, rather than
-against one scenario's own events, works on scenarios you did not write, and is
-added to this repo as a generic metric. A metric can also be scoped to a single
-scenario, reading that scenario's own events and returned from its
-<code>scenario_metrics()</code>; the <a href="#registering-it">registration section</a> covers both
-shapes, in this repo and in your own project.</p>
+<h2 id="generic-or-scenario-specific">Generic or scenario-specific<a class="headerlink" href="#generic-or-scenario-specific" title="Permanent link">&para;</a></h2>
+<p>A metric is one of two kinds, and the kind decides where it lives and who can
+run it:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Generic</th>
+<th>Scenario-specific</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Applies to</td>
+<td>every scenario's runs</td>
+<td>one scenario's runs</td>
+</tr>
+<tr>
+<td>Reads</td>
+<td>the event log and the <a href="#scenario-hooks">scenario hooks</a>, never one scenario's own events</td>
+<td>anything, including that scenario's own events</td>
+</tr>
+<tr>
+<td>Lives in</td>
+<td>this repo, under <code>src/glossogen/evaluation/</code></td>
+<td>the scenario's package, here or in your own project</td>
+</tr>
+<tr>
+<td>Registered by</td>
+<td>adding the class to <code>_GENERIC_METRICS</code></td>
+<td>returning the class from the scenario's <code>scenario_metrics()</code></td>
+</tr>
+<tr>
+<td>Needs a platform change</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>A generic metric is part of the platform. A scenario that does not implement
+the hook it reads gets <code>[]</code> from it, not a zero. A scenario-specific metric is
+part of its scenario: platform code never names it, and <code>evaluate</code> on another
+scenario's run treats its name as unknown.</p>
+<p>There is no third kind. A metric that applies to every scenario cannot be added
+from outside this repo; write it against a hook and contribute it as a generic
+metric. Prefer that shape whenever the concept is not tied to one scenario:
+most scoring concepts the platform has needed were expressible as a hook.</p>
 <h2 id="before-you-write-one">Before you write one<a class="headerlink" href="#before-you-write-one" title="Permanent link">&para;</a></h2>
 <p>Check whether the platform already measures it. The generic metrics cover
 round success, per-round and per-message character throughput, perplexity and
@@ -1985,24 +2048,16 @@ Python string, average several replicas rather than trusting one call, and keep
 the judge fixed across runs you intend to compare. This repo's convention is
 <code>claude-haiku-4-5-20251001</code> on <code>anthropic</code>.</p>
 <h2 id="registering-it">Registering it<a class="headerlink" href="#registering-it" title="Permanent link">&para;</a></h2>
-<h3 id="in-this-repo">In this repo<a class="headerlink" href="#in-this-repo" title="Permanent link">&para;</a></h3>
-<p>Two edits, both in
-<a href="https://github.com/agencyenterprise/GlossoGen/tree/main/src/glossogen/evaluation/metric_core">metric_core</a>:</p>
-<ol>
-<li>Add the class to <code>_GENERIC_METRICS</code> in
-   <a href="https://github.com/agencyenterprise/GlossoGen/blob/main/src/glossogen/evaluation/metric_core/metric_registry.py">metric_registry.py</a>.
-   <code>GENERIC_METRIC_REGISTRY</code> is derived from that list by each class's <code>name</code>.</li>
-<li>Add the name to <code>GENERIC_METRIC_NAMES</code> in
-   <a href="https://github.com/agencyenterprise/GlossoGen/blob/main/src/glossogen/evaluation/metric_core/generic_metric_names.py">generic_metric_names.py</a>.</li>
-</ol>
-<p>The second list exists so that listing the metrics a scenario offers does not
-import every metric class. A test asserts the two lists match, so forgetting
-either edit fails there. At launch the symptom would have been a metric the CLI
-runs and the API rejects.</p>
-<p>If the metric only makes sense for one scenario, neither list is touched. The
-scenario returns the class from <code>scenario_metrics()</code>, and the module defining it
-can live anywhere, usually that scenario's <code>evaluation/</code> directory. Add these
-imports to the scenario's module:</p>
+<h3 id="a-generic-metric">A generic metric<a class="headerlink" href="#a-generic-metric" title="Permanent link">&para;</a></h3>
+<p>Add the class to <code>_GENERIC_METRICS</code> in
+<a href="https://github.com/agencyenterprise/GlossoGen/blob/main/src/glossogen/evaluation/metric_core/metric_registry.py">metric_registry.py</a>.
+<code>GENERIC_METRIC_REGISTRY</code> is derived from that list by each class's <code>name</code>, and
+the CLI, the API and the UI's metric list all read their names from it. That is
+the only registration step, and it is a change to this repo.</p>
+<h3 id="a-scenario-specific-metric">A scenario-specific metric<a class="headerlink" href="#a-scenario-specific-metric" title="Permanent link">&para;</a></h3>
+<p><code>_GENERIC_METRICS</code> is not touched. The scenario returns the class from
+<code>scenario_metrics()</code>, and the module defining it can live anywhere, usually that
+scenario's <code>evaluation/</code> directory. Add these imports to the scenario's module:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">glossogen.scenario_contract.metric_protocol</span><span class="w"> </span><span class="kn">import</span> <span class="n">Metric</span>
@@ -2017,19 +2072,13 @@ it:</p>
 </code></pre></div>
 <p>That makes it offered and runnable for that scenario's runs and for no other's:
 <code>evaluate</code> on another scenario's run treats the name as unknown. Its name must not
-repeat a generic metric's, which <code>validate</code> checks. Prefer a generic metric that
-reads a scenario hook: every scoring concept the platform has ended up expressible
-that way.</p>
-<h3 id="in-your-own-project">In your own project<a class="headerlink" href="#in-your-own-project" title="Permanent link">&para;</a></h3>
-<p>A metric outside glossogen belongs to a scenario outside glossogen. Define it in
-your project and return it from your scenario's <code>scenario_metrics()</code>, exactly as
-above. glossogen loads your scenario from its configured sources (see
-<a href="../creating-a-scenario/#in-this-repo-or-in-your-own-package">In this repo, or in your own package</a>),
+repeat a generic metric's, which <code>validate</code> checks.</p>
+<p>The same works for a scenario outside glossogen, with no change to this repo.
+Define the metric in your project and return it from your scenario's
+<code>scenario_metrics()</code>. glossogen loads your scenario from its configured sources
+(see <a href="../creating-a-scenario/#in-this-repo-or-in-your-own-package">In this repo, or in your own package</a>),
 and the metric comes with it: <code>evaluate</code> runs it on that scenario's runs, and
 <code>glossogen serve</code> lists it among that scenario's metrics.</p>
-<p>There is no way to add a metric to every scenario's runs from outside
-glossogen. A metric that applies to every scenario is a generic one, added in
-this repo.</p>
 <h2 id="running-it">Running it<a class="headerlink" href="#running-it" title="Permanent link">&para;</a></h2>
 <p>Same command either way. The metric name goes in the comma-separated <code>--metrics</code>
 list:</p>
@@ -2060,7 +2109,7 @@ and how <code>evaluation_cost</code> accumulates.</p>
 <p>Other ways to reach the same runner:</p>
 <ul>
 <li><strong>REST</strong>: <code>POST /api/g/&lt;slug&gt;/runs/&lt;scenario&gt;/&lt;run_dir_name&gt;/evaluate</code> with a
-  metric list. Validated against <code>available_metric_names(scenario_cls)</code>, so a
+  metric list. Validated against <code>available_metrics(scenario_cls)</code>, so a
   metric your scenario returns from <code>scenario_metrics()</code> works once the server
   loads that scenario. Gated by <code>ENABLE_EVALUATIONS</code>.</li>
 <li><strong>The frontend's "Run Eval" button</strong>, which calls that endpoint.</li>
@@ -2081,15 +2130,17 @@ No simulation and no LLM needed for a deterministic metric.</p>
 </ul>
 <p>To score a whole run directory the way <code>glossogen evaluate</code> does, see
 <a href="../testing-a-scenario/#testing-a-metric">Testing a metric</a>.</p>
-<p>A unit test of <code>available_metrics</code> covers the registration side: that a scenario's own metric is offered and
-runnable for that scenario only, that the advertised and runnable lists agree,
-and that a scenario metric cannot take a generic metric's name.</p>
+<p>A unit test of <code>available_metrics</code> covers the registration side: that a
+scenario's own metric is offered and runnable for that scenario only, and that a
+scenario metric cannot take a generic metric's name.</p>
 <h2 id="checklist">Checklist<a class="headerlink" href="#checklist" title="Permanent link">&para;</a></h2>
 <ul>
 <li>[ ] <code>name</code> is unique, and does not repeat a generic metric's.</li>
 <li>[ ] Returns <code>[]</code> rather than a zero-score sentinel when the metric does not
       apply, with one INFO skip line.</li>
-<li>[ ] In-repo: added to <strong>both</strong> <code>_GENERIC_METRICS</code> and <code>GENERIC_METRIC_NAMES</code>.</li>
+<li>[ ] Generic: reads hooks rather than one scenario's events, and is added to
+      <code>_GENERIC_METRICS</code>. Scenario-specific: returned from the scenario's
+      <code>scenario_metrics()</code>.</li>
 <li>[ ] Any prompt lives in a Jinja template, not a Python string.</li>
 <li>[ ] Sidecar files are written into <code>run_dir</code> and named after the metric, and
       <code>read_keyed_observations</code> reads them back if they hold numbers worth charting.</li>

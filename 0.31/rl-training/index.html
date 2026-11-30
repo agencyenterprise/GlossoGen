@@ -951,6 +951,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#overlapping-play-and-training" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overlapping play and training
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-frozen-partner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A frozen partner
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-loss" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1010,6 +1032,17 @@
     <span class="md-ellipsis">
       
         Resuming after a stop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#older-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Older runs
       
     </span>
   </a>
@@ -1082,6 +1115,17 @@
     <span class="md-ellipsis">
       
         Random-square and start-square baselines
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-cmp-loop-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The cmp-loop runs
       
     </span>
   </a>
@@ -1830,6 +1874,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#overlapping-play-and-training" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overlapping play and training
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-frozen-partner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A frozen partner
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-loss" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1889,6 +1955,17 @@
     <span class="md-ellipsis">
       
         Resuming after a stop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#older-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Older runs
       
     </span>
   </a>
@@ -1961,6 +2038,17 @@
     <span class="md-ellipsis">
       
         Random-square and start-square baselines
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-cmp-loop-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The cmp-loop runs
       
     </span>
   </a>
@@ -2099,24 +2187,31 @@ it took 1 to 1.5 hours more.</p>
 <h3 id="1-deploy-the-app">1. Deploy the app<a class="headerlink" href="#1-deploy-the-app" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">unset</span><span class="w"> </span>VIRTUAL_ENV
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">GRPO_APP_NAME</span><span class="o">=</span>grpo-<span class="nv">$USER</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>modal<span class="w"> </span>deploy<span class="w"> </span>modal/grpo/grpo_app.py
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nb">export</span><span class="w"> </span><span class="nv">GRPO_TRAINER_GPUS</span><span class="o">=</span>B200,H200<span class="w"> </span><span class="nv">GRPO_SERVER_GPUS</span><span class="o">=</span>H200,H100
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>modal<span class="w"> </span>deploy<span class="w"> </span>modal/grpo/grpo_app.py
 </code></pre></div>
 <p>The app holds the policy server, which plays the games, and the trainer, which updates the model.
 <code>GRPO_APP_NAME</code> names the app and its volume, so it has to be a name that nobody in your Modal
-workspace uses. <code>uv run --no-sync modal app list</code> shows the names in use. <code>unset VIRTUAL_ENV</code> stops
+workspace uses. <code>uv run --no-sync modal app list</code> shows the names in use. <code>GRPO_TRAINER_GPUS</code> and
+<code>GRPO_SERVER_GPUS</code> list the GPU types that the trainer and the policy server accept, in order of
+preference. The policy server cannot run on a B200. <code>unset VIRTUAL_ENV</code> stops
 <code>uv</code> from using a virtualenv that your shell has active.</p>
+<p>The loop and the app have to come from the same version of <code>modal/grpo/</code>. Before you deploy
+another version, wait until no <code>train</code> or <code>eval</code> that uses the app is running.</p>
 <h3 id="2-create-the-run">2. Create the run<a class="headerlink" href="#2-create-the-run" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span>init<span class="w"> </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item
 </code></pre></div>
 <p>A run is one training job, and <code>--run</code> names it. <code>init</code> saves adapter 0 on the app's volume. An
 adapter is a small set of weights added to the model, and training changes only the adapter.
 Adapter k is the adapter after k training steps. Adapter 0 leaves the model's outputs unchanged.</p>
+<p>Add <code>--partner modal/grpo/base_model_partner.json</code> to <code>init</code> to train one seat while the base
+model plays the other. <a href="#a-frozen-partner">A frozen partner</a> explains partners.</p>
 <h3 id="3-train-for-ten-steps">3. Train for ten steps<a class="headerlink" href="#3-train-for-ten-steps" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span>train<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--runs-dir<span class="w"> </span>runs<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--runs-dir<span class="w"> </span>runs/rl_training<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--reward<span class="w"> </span>first_item<span class="w"> </span>--first-step<span class="w"> </span><span class="m">0</span><span class="w"> </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--reward<span class="w"> </span>first_item<span class="w"> </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span>
 </code></pre></div>
 <table>
@@ -2144,12 +2239,20 @@ Adapter k is the adapter after k training steps. Adapter 0 leaves the model's ou
 <td><code>first_item</code> or <code>win</code>, from <a href="#rewards">Rewards</a></td>
 </tr>
 <tr>
-<td><code>--first-step</code>, <code>--last-step</code></td>
-<td>the steps to run</td>
+<td><code>--last-step</code></td>
+<td>the last step to run. <code>train</code> starts with the step after the last one that <code>steps.jsonl</code> records, step 0 in a new run</td>
 </tr>
 <tr>
 <td><code>--seeds-per-step</code>, <code>--games-per-seed</code></td>
 <td>each step plays 6 games on each of 4 seeds, 24 games in all</td>
+</tr>
+<tr>
+<td><code>--overlap</code></td>
+<td>optional: each step's games play while the trainer trains the step before, as <a href="#overlapping-play-and-training">Overlapping play and training</a> explains</td>
+</tr>
+<tr>
+<td><code>--eval-every</code>, <code>--eval-seeds</code>, <code>--eval-games-per-seed</code></td>
+<td>optional, all three together: test each adapter k above 0 for which k is a multiple of <code>--eval-every</code>, as section 4 explains</td>
 </tr>
 </tbody>
 </table>
@@ -2167,7 +2270,7 @@ answer tokens that the trainer used. <code>kl</code> is the mean <a href="#the-l
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">for</span><span class="w"> </span>step<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">10</span><span class="w"> </span><span class="m">0</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span><span class="nb">eval</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span>--runs-dir<span class="w"> </span>runs<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span>--runs-dir<span class="w"> </span>runs/rl_training<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span>--step<span class="w"> </span><span class="nv">$step</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span><span class="w"> </span>--seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span>
 <a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="k">done</span>
@@ -2178,6 +2281,21 @@ These come from <code>first-item-rep1</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>eval step 10: 72/72 games finished, won 82/720 rounds, first item 322/1440 player-rounds
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>eval step 0: 72/72 games finished, won 84/720 rounds, first item 256/1440 player-rounds
 </code></pre></div>
+<p>When <code>eval.jsonl</code> already holds a line for the same adapter, partner, seeds and games per seed,
+<code>eval</code> plays no games. It prints <code>eval.jsonl already holds this test</code> instead.</p>
+<p><code>train</code> can also run these tests itself. Add these three flags to the <code>train</code> command of section 3:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="w">  </span>--eval-every<span class="w"> </span><span class="m">10</span><span class="w"> </span>--eval-seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span><span class="w"> </span>--eval-games-per-seed<span class="w"> </span><span class="m">6</span>
+</code></pre></div>
+<p><code>train</code> then tests adapter 10 once the trainer has saved it, and adapters 20, 30 and so on in
+longer runs. Each test plays its games between two training steps, while no step's games play.
+It writes one line to <code>eval.jsonl</code>, the same line that <code>eval</code> writes. When <code>train</code> resumes, it
+first runs a test that was playing when the loop stopped. Adapter 0 needs its own
+<code>eval --step 0</code>. In our runs, each <code>eval</code> of 72 games took 29 to 50 minutes. In the 8 runs under
+<a href="#the-cmp-loop-runs">The cmp-loop runs</a>, which used <code>--overlap</code>, the test of adapter 5 added 26 to
+60 minutes to its run. We measured it as the time between the starts of steps 5 and 6, minus the
+median of the run's other 8 times between the starts of consecutive steps. A step starts at the
+smallest run id among its games in <code>steps.jsonl</code>, because a run id is the game's start time in Unix
+seconds. No run without <code>--overlap</code> tested during training.</p>
 <h3 id="5-check-whether-the-run-learned">5. Check whether the run learned<a class="headerlink" href="#5-check-whether-the-run-learned" title="Permanent link">&para;</a></h3>
 <p>Subtract the base model's <code>first item</code> count from adapter 10's. For <code>first-item-rep1</code>, that is
 322 − 256 = +66. Count a run as learned when the difference is above 40. Two tests of the same
@@ -2185,21 +2303,22 @@ model give different counts, and 40 is about twice the standard deviation of the
 such counts (see <a href="#how-much-counts-vary">How much counts vary</a>). The 40 assumes independent
 player-rounds, so it can be too low.</p>
 <p>If your run did not learn, train it for 20 more steps and test adapter 30:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span>train<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>--runs-dir<span class="w"> </span>runs<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">  </span>--reward<span class="w"> </span>first_item<span class="w"> </span>--first-step<span class="w"> </span><span class="m">10</span><span class="w"> </span>--last-step<span class="w"> </span><span class="m">29</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span>train<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>--runs-dir<span class="w"> </span>runs/rl_training<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span>--reward<span class="w"> </span>first_item<span class="w"> </span>--last-step<span class="w"> </span><span class="m">29</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span>
 </code></pre></div>
-<p>Then run the <code>eval</code> command of section 4 once, with <code>--step 30</code>, and compare its count with the
-base model's count from section 4, by the same rule. Do not test <code>--step 0</code> again: the loop refuses
-to play a game whose log it already holds. <code>first-item-rep3</code> trained to step 29 in two <code>train</code>
-calls, and its steps 10 to 29 took 9.5 hours, 21 to 48 minutes each. Its adapter 30 ended on the
-first item in 632 of 1,440 player-rounds, against 257 for the base model (see
-<a href="#training-longer">Training longer</a>).</p>
+<p>Then run the <code>eval</code> command of section 4 once, with <code>--step 30</code>, and compare its count with the base
+model's count from section 4, by the same rule. You need not test <code>--step 0</code> again: <code>eval</code> plays
+nothing for a test that <code>eval.jsonl</code> already holds with the same partner, seeds and games per seed.
+For a line without those fields, see <a href="#older-runs">Older runs</a>. <code>first-item-rep3</code> trained to step 29
+in two <code>train</code> calls, and its steps 10 to 29 took 9.5 hours, 21 to 48 minutes each. Its adapter 30
+ended on the first item in 632 of 1,440 player-rounds, against 257 for the base model (see <a href="#training-longer">Training
+longer</a>).</p>
 <h3 id="6-stop-the-app">6. Stop the app<a class="headerlink" href="#6-stop-the-app" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>modal<span class="w"> </span>app<span class="w"> </span>stop<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--yes
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>modal<span class="w"> </span>app<span class="w"> </span>stop<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--yes
 </code></pre></div>
 <p>The policy server keeps a GPU running until you stop the app, even when no game is playing.
 Stopping the app keeps the volume, which holds the adapters.
@@ -2223,7 +2342,7 @@ Stopping the app keeps the volume, which holds the adapters.
 <tr>
 <td>The policy server</td>
 <td>the app, on an H200 or an H100</td>
-<td>a vLLM server that serves the model with one adapter, under the name <code>&lt;run&gt;-step&lt;k&gt;</code></td>
+<td>a vLLM server that serves each loaded adapter k under the name <code>&lt;run&gt;-step&lt;k&gt;</code>, and the base model under its own name</td>
 </tr>
 <tr>
 <td>The trainer</td>
@@ -2251,25 +2370,116 @@ minutes, the next step starts a new trainer, which loads the adapter from the vo
 <ol>
 <li>The policy server loads adapter k. The loop waits until the server reports it as loaded.</li>
 <li>The loop plays 6 games on each of the step's 4 seeds, seeds 1000 + 4k to 1003 + 4k. The model
-   plays both seats of every game at temperature 1.0, so the 6 games of a seed differ. Every game
-   runs with <code>record_token_ids=true</code>, so its event log holds the token ids of every prompt and
-   answer, and the logprob of each answer token. The loop trains on the ids and does not use the
-   logprobs.</li>
+   plays both seats of each game at temperature 1.0, so the 6 games of a seed differ. Each game
+   runs with <code>record_token_ids=true</code>, so its event log holds the token ids of each prompt and
+   answer, and the logprob of each answer token.</li>
 <li>The reward gives each player a score of 0 or 1 in each round. A player's advantage in a round
    is its score minus the mean score of its seat in that round, over the seed's finished games.</li>
-<li>The loop builds each player's prompts and answers from the logged token ids. It marks every
-   answer token with the advantage of its round. An answer's round is the round of its first tool
-   call. An answer without a tool call takes the round of the player's previous tool call, and
-   an answer before the player's first tool call gets advantage 0.</li>
+<li>The loop builds each player's prompts and answers from the logged token ids. It marks each
+   answer token with the advantage of its round, and with the logprob that vLLM logged for it.
+   An answer's round is the round of its first tool call. An answer without a tool call takes
+   the round of the player's previous tool call, and an answer before the player's first tool
+   call gets advantage 0.</li>
 <li>The trainer takes one gradient step on these sequences and saves adapter k+1.</li>
 </ol>
 <p>A game that ends without <code>simulation_ended</code> is left out of the batch. When a seed has fewer than 2
 finished games, its answer tokens get advantage 0.</p>
+<p>With adapter k+1, the trainer saves <code>games.json</code>, the run ids of the finished games that it
+trained on. The loop can ask the trainer to train step k when adapter k+1 already exists. The
+trainer then compares the games with <code>games.json</code>. If they are the same, it returns the metrics
+that it saved with adapter k+1. If they differ, it refuses the step.</p>
+<h3 id="overlapping-play-and-training">Overlapping play and training<a class="headerlink" href="#overlapping-play-and-training" title="Permanent link">&para;</a></h3>
+<p>With <code>--overlap</code>, step k's games play while the trainer trains step k−1. Step k's games then play
+with adapter k−1, the newest adapter when they start. Steps 0 and 1 both play adapter 0. The
+trainer trains step k starting from adapter k. From step 1 on, adapter k−1 played the games of
+step k. The <a href="#the-loss">importance weight</a> reweights each token for that difference, up to its
+cap of 5.</p>
+<p>Once the trainer has saved adapter k+1, the policy server loads it while step k+1's games are
+still playing adapter k. Each load request lists the adapters to keep, and the server unloads each
+other adapter that it loaded. The request that loads adapter k+1 keeps adapter k. The loop's next
+load request keeps only adapter k+1, and the server then unloads adapter k. vLLM runs at most 2
+adapters in one batch (<code>--max-loras 2</code>). With <code>--overlap</code>, the server holds at most 2 adapters.</p>
+<p>With <code>--overlap</code>, a step takes about as long as the longer of its games and the training of the step
+before. We timed 64 steps of the 8 runs under <a href="#the-cmp-loop-runs">The cmp-loop runs</a>, from the
+start of a step's first game to the start of the next step's first game, as section 4 describes. We
+left out step 5 of each run, which held a test, so each run gives 8 steps. Step 0 has no step before
+it, so 56 steps had training to overlap. In 48 of those 56, the games took longer than the training
+of the step before. Over all 64 steps, the median step took 6 seconds longer than its games. The
+<code>play</code> and <code>train</code> times are <code>play_seconds</code> and <code>train_seconds</code> in <code>steps.jsonl</code>. In the 4 runs that
+trained both seats, the steps took 34% to 37% less time than the sum of their <code>play</code> and <code>train</code>
+times. In the 4 runs with a partner, they took 27% to 29% less. Without <code>--overlap</code>, a step takes
+about as long as that sum. In <code>first-item-rep1</code> to <code>first-item-rep3</code> under <a href="#our-runs">Our runs</a>,
+which ran without <code>--overlap</code>, steps 0 to 9 took 2% to 3% less time than the sum. In
+<code>tutorial-check</code>, the loop stopped for 15 hours after step 0, and its other steps matched the sum.
+The <code>play</code> and <code>train</code> times that each step prints are those of the step's own games and its own
+training. Each game's labels include <code>adapter=&lt;k&gt;</code>, and each line of <code>steps.jsonl</code> holds <code>adapter</code>,
+the adapter that played the step's games.</p>
+<p>The loop can stop training after a step, as <a href="#checks-and-problems">Checks and problems</a>
+describes. With <code>--overlap</code>, the next step's games are playing at that point. The loop stops the
+games that are still playing, and <code>steps.jsonl</code> gets no line for the next step. A game that ended
+before the stop keeps its line in <code>games.jsonl</code>, and each game keeps its log in <code>game_logs/</code>.</p>
+<h3 id="a-frozen-partner">A frozen partner<a class="headerlink" href="#a-frozen-partner" title="Permanent link">&para;</a></h3>
+<p>A frozen partner is a model that plays one seat of every game and does not train. In a run with a
+partner, the policy plays the other seat, and the loop builds training sequences only from that
+seat's answers. Each seat's advantage is computed as in a run without a partner.</p>
+<p><code>init --partner FILE</code> saves the partner in the run's <code>settings.json</code> on the volume. <code>train</code> reads
+the partner from there, so every step of a run plays the same partner. <code>eval --partner FILE</code> tests
+an adapter against a partner. <code>eval</code> without <code>--partner</code> tests the adapter in both seats.</p>
+<p>A partner file is a JSON object with three keys:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>seat</code></td>
+<td>the seat that the partner plays, <code>player_a</code> or <code>player_b</code></td>
+</tr>
+<tr>
+<td><code>model_override</code></td>
+<td>the seat's entry in the game config's <code>model_overrides</code>: <code>model</code>, <code>provider</code> and <code>model_settings</code></td>
+</tr>
+<tr>
+<td><code>base_url</code></td>
+<td>the <code>/v1</code> URL of a self-hosted partner on a server of its own; null for every other partner</td>
+</tr>
+</tbody>
+</table>
+<p><a href="https://github.com/agencyenterprise/GlossoGen/blob/main/modal/grpo/base_model_partner.json">base_model_partner.json</a> puts the base model in
+<code>player_b</code>. The policy server serves the base model under its name, <code>Qwen/Qwen3.8-27B</code>, next to
+the adapters, so this partner needs no <code>base_url</code>. Another self-hosted model needs a server of its
+own, and its <code>base_url</code>. A partner on another provider, such as <code>anthropic</code>, needs that
+provider's key in your environment. It also needs <code>model_settings</code> in its <code>model_override</code>.
+Without <code>model_settings</code>, the partner sends the game config's <code>agent_model_settings</code>. Those
+include <code>extra_body</code> options for vLLM: <code>chat_template_kwargs</code>, <code>min_p</code> and <code>top_k</code>.</p>
+<p>The game config passed to the loop must leave <code>model_overrides</code> empty. The loop writes the
+partner's entry into each seed's config.</p>
 <h3 id="the-loss">The loss<a class="headerlink" href="#the-loss" title="Permanent link">&para;</a></h3>
 <p>The method is GRPO (group relative policy optimization), and a group is the finished games of one
 seed. Some versions of GRPO divide the advantage by the group's standard deviation, and this loop
-does not. The loss of each answer token is <code>-advantage × log p_policy(token) + 0.02 × k3</code>, averaged
-over the batch's answer tokens. The policy is the model with its current adapter.</p>
+does not. The loss of each answer token is <code>-w × advantage × log p_policy(token) + 0.02 × k3</code>,
+averaged over the batch's answer tokens. The policy is the model with its current adapter.</p>
+<p>w is the token's importance weight. With r = log p_policy − log p_sampler, w = exp(r), capped
+at 5. p_sampler is the probability that vLLM logged for the token when it sampled it. The
+trainer computes w without a gradient, so the gradient flows only through log p_policy(token),
+and w scales it. This loss is CISPO, the default loss of the platoon RL library, with platoon's
+default cap. Suppose the policy is the adapter that played the games, and
+<code>self_hosted_strict_tools</code> is off. w then differs from 1 only by the numeric differences between
+vLLM and the trainer. When an older adapter played the games, w is the token's probability under
+the policy divided by its probability under the older adapter, up to the cap.</p>
+<p>Each line of <code>steps.jsonl</code> holds three statistics of the ratio exp(r) before the cap, under
+<code>trainer</code>. <code>ratio_mean</code> is its mean over the batch's answer tokens, <code>ratio_max</code> its largest
+value, and <code>ratio_capped_share</code> the share of the answer tokens whose ratio was above 5. The
+mean can stay near 1 while a few tokens have a large ratio, so read it together with the other
+two.</p>
+<p>In the 80 training steps of <a href="#the-cmp-loop-runs">the cmp-loop runs</a>, which used <code>--overlap</code>,
+<code>ratio_mean</code> was between 0.9997 and 1.0005. In 13 of the 80 steps, at least one token had a ratio
+above the cap. The largest <code>ratio_capped_share</code> was 0.000028, or 2.8 tokens in 100,000.
+<code>steps.jsonl</code> holds no spread of the ratio, so these statistics do not show how far w moved from 1
+below the cap.</p>
 <p>k3 estimates the KL divergence between the policy and the base model on that token. The KL
 divergence measures how far one model's token probabilities are from another's. With
 r = log p_base − log p_policy, k3 = exp(r) − r − 1, capped at 10. k3 is 0 when the two models give
@@ -2316,8 +2526,12 @@ steps. <code>win</code> has not been tested with this loop.</p>
 </thead>
 <tbody>
 <tr>
-<td>LoRA rank 32 and alpha 64, learning rate 1e-4, k3 weight 0.02, gradient norm clipped at 1.0</td>
+<td>LoRA rank 32 and alpha 64, learning rate 1e-4, k3 weight 0.02, importance weight capped at 5, gradient norm clipped at 1.0</td>
 <td><code>SETTINGS</code> in <code>grpo_app.py</code>. The trainer uses the deployed settings. <code>init</code> also saves them as <code>runs/&lt;run&gt;/settings.json</code> on the volume</td>
+</tr>
+<tr>
+<td>The frozen partner</td>
+<td><code>init --partner</code>, saved in <code>runs/&lt;run&gt;/settings.json</code> on the volume</td>
 </tr>
 <tr>
 <td>Seeds per step, games per seed, games at a time</td>
@@ -2331,9 +2545,11 @@ steps. <code>win</code> has not been tested with this loop.</p>
 </table>
 <h3 id="records">Records<a class="headerlink" href="#records" title="Permanent link">&para;</a></h3>
 <p>Each game's event log lands in <code>--runs-dir</code>, under <code>signal_game/</code>. A training game's labels are
-<code>grpo</code>, <code>reward=&lt;reward&gt;</code>, <code>run=&lt;run&gt;</code>, <code>step=&lt;k&gt;</code>, <code>seed=&lt;seed&gt;</code> and <code>game=&lt;n&gt;</code>. A test game
-has the same labels without <code>reward=</code>, and with <code>grpo_eval</code> in place of <code>grpo</code>. The loop's own
-records are in <code>&lt;records dir&gt;/&lt;run&gt;/</code>:</p>
+<code>grpo</code>, <code>reward=&lt;reward&gt;</code>, <code>run=&lt;run&gt;</code>, <code>step=&lt;k&gt;</code>, <code>adapter=&lt;a&gt;</code>, <code>seed=&lt;seed&gt;</code> and
+<code>game=&lt;n&gt;</code>, where a is the adapter that played the game. A test game has the same labels without
+<code>reward=</code>, and with <code>grpo_eval</code> in place of <code>grpo</code>. A game with a partner also has the labels
+<code>partner_seat=&lt;seat&gt;</code> and <code>partner=&lt;model&gt;</code>. The loop's own records are in
+<code>&lt;records dir&gt;/&lt;run&gt;/</code>:</p>
 <table>
 <thead>
 <tr>
@@ -2344,22 +2560,28 @@ records are in <code>&lt;records dir&gt;/&lt;run&gt;/</code>:</p>
 <tbody>
 <tr>
 <td><code>steps.jsonl</code></td>
-<td>one line per training step: the printed counts, the rounds won in each game, and the trainer's metrics</td>
+<td>one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, and the trainer's metrics</td>
 </tr>
 <tr>
 <td><code>eval.jsonl</code></td>
-<td>one line per test: the rounds won and the first-item count of each game, grouped by seed, and the totals</td>
+<td>one line per test: the adapter, the partner, the seeds and games per seed, the rounds won and the first-item count of each game, grouped by seed, the first-item count of each seat, and the totals</td>
 </tr>
 <tr>
 <td><code>configs/</code></td>
-<td>each seed's game config</td>
+<td>each seed's game config. A run keeps its configs: the loop refuses a game config that would change one</td>
 </tr>
 <tr>
 <td><code>game_logs/</code></td>
-<td>the terminal output of each <code>glossogen run</code>, named <code>&lt;label&gt;_step&lt;k&gt;_seed&lt;seed&gt;_game&lt;n&gt;.log</code></td>
+<td>the terminal output of each <code>glossogen run</code>, named <code>&lt;label&gt;_step&lt;k&gt;_seed&lt;seed&gt;_game&lt;n&gt;.log</code>, and in <code>abandoned/</code> the logs of games that were playing when the loop stopped</td>
+</tr>
+<tr>
+<td><code>games.jsonl</code></td>
+<td>one line per game whose <code>glossogen run</code> exited: its step or test, seed, game number, adapter, run id and exit code</td>
 </tr>
 </tbody>
 </table>
+<p>With a partner, the names of the seed configs and the game logs also hold <code>_vs_&lt;seat&gt;-&lt;model&gt;</code>
+after the step or the seed, such as <code>seed_45_vs_player_b-Qwen-Qwen3.8-27B.json</code>.</p>
 <h3 id="token-ids-in-the-event-log">Token ids in the event log<a class="headerlink" href="#token-ids-in-the-event-log" title="Permanent link">&para;</a></h3>
 <p>The loop refuses a game config that does not set <code>record_token_ids</code> to true. With it, each request
 of an agent under <code>--provider self-hosted</code> asks the server for <code>return_token_ids</code> and <code>logprobs</code>.
@@ -2415,26 +2637,75 @@ temperature or filter, they differ from it.</p>
 force the model's tool calls to match the tool schemas. It computes the logged logprobs after the
 grammar has removed the tokens it forbids. A token that the grammar leaves as the only choice is
 logged with a logprob near 0, a probability near 1, even when the model without the grammar gives
-it a low probability. This loop's trainer computes its own logprobs and does not read the logged
-ones. A trainer that compares the two finds the logged logprob higher at those tokens.</p>
+it a low probability. In the one live game that we checked, the grammar forced 2 of 1,383 answer
+tokens: the <code>&lt;</code> that starts a <code>wait_for</code> parameter in each player's first <code>read_notifications</code>
+call. vLLM logged each at logprob 0.000. vLLM's own scoring of the same text, without the
+grammar, gave each -8.125. The trainer has no grammar either, so each token's importance weight w
+would be about exp(−8.125), or 0.0003, and the token would get almost no gradient.</p>
+<p><code>signal_game_shapes.json</code> sets the knob <code>self_hosted_strict_tools</code> to false. The players' requests
+then mark no tool <code>strict</code>, and they send the same tool schemas. vLLM then applies no grammar, so
+each logged logprob is the model's own over the whole vocabulary, as the trainer computes it.
+Without the grammar, a player can write a tool call that does not match the tool's schema, and
+pydantic-ai rejects that call. The game logs of <a href="#the-cmp-loop-runs">the cmp-loop runs</a>, with the
+knob off, hold 10 rejected calls in 325,839 tool calls. The game logs of the 4 runs under <a href="#our-runs">Our
+runs</a>, with the knob on, hold 46 in 226,292. Each rejected call is a <code>ValidationError</code>
+for the arguments of <code>read_notifications</code>. Of the 56 rejected calls in both groups, 51 gave
+<code>wait_for</code> a value other than <code>any</code>, <code>message</code> and <code>next_round</code>. The other 5, all with the knob on,
+gave <code>timeout_s</code> a value that is not a finite number. We have not checked why the grammar let these
+46 calls through. The two groups of runs also differ in w, <code>--overlap</code>, the partner and the number
+of steps, so the two rates do not measure the knob alone. We counted the <code>ValidationError</code> lines and
+the <code>tool call:</code> lines in each run's <code>game_logs/</code>. The knob is on by default, and it has no effect
+on agents under other providers.</p>
 <h3 id="resuming-after-a-stop">Resuming after a stop<a class="headerlink" href="#resuming-after-a-stop" title="Permanent link">&para;</a></h3>
-<p>The adapters are on the volume, at <code>runs/&lt;run&gt;/adapters/step_&lt;k&gt;/</code>. To resume, find the highest k
-for which that folder exists, and run <code>train</code> with <code>--first-step k</code>. The trainer loads adapter k
-from the volume. The loop refuses to play a game whose log is already in <code>game_logs/</code>. To run a
-step again after it stopped partway, first move that step's logs out of <code>game_logs/</code>.
-<code>steps.jsonl</code> then gets a second line for that step.</p>
+<p>To resume a run after <code>train</code> stopped, run the same <code>train</code> command again. <code>train</code> starts with
+the step after the last one that <code>steps.jsonl</code> records. The trainer loads the newest adapter from
+the volume, at <code>runs/&lt;run&gt;/adapters/step_&lt;k&gt;/</code>.</p>
+<p>A step that stopped partway does not play its ended games again. The loop writes a line for each
+game in <code>games.jsonl</code> once the game's <code>glossogen run</code> has exited, whether or not the game
+finished. A resumed step reuses those games. A game that has a log in <code>game_logs/</code> and no line in
+<code>games.jsonl</code> was playing when the loop stopped. The loop moves that game's log to
+<code>game_logs/abandoned/</code>, adds the label <code>abandoned</code> to its run, and plays the game again. With
+<code>--overlap</code>, the next step's games may also have been playing, and the loop treats them the same
+way.</p>
+<p>The loop can also stop after the trainer saved adapter k+1 and before the loop wrote step k's
+line in <code>steps.jsonl</code>. The resumed step k then sends the trainer the same games, and the trainer
+returns the metrics that it saved with adapter k+1. The trainer does not train on those games a
+second time.</p>
+<p>The <code>--overlap</code> setting decides which adapter plays step k's games: adapter k without it, and
+adapter k−1 with it. Resume a run with the setting that its stopped step used. The loop refuses
+to resume a step whose ended games another adapter played.</p>
+<p>When the loop is killed with <code>kill -9</code>, each <code>glossogen run</code> that it started keeps running. Stop
+these processes before you resume, or they play on the policy server next to the resumed games.</p>
+<p>A run that stopped because a step's <code>kl</code> was above 0.3 also resumes with the same <code>train</code> command,
+and training goes on past that step. Resume such a run only if you want it to train further.</p>
+<h3 id="older-runs">Older runs<a class="headerlink" href="#older-runs" title="Permanent link">&para;</a></h3>
+<p><code>train</code> reads the run's partner from <code>runs/&lt;run&gt;/settings.json</code> on the volume. It refuses a run
+whose file has no <code>partner</code> key. To go on without a partner, add <code>"partner": null</code> to that file.
+Every step after the stop then trains with the <a href="#the-loss">importance weight</a> w. The loop writes a
+seed's game config when the run has no config for that seed yet. Each step plays its own seeds, so
+with <code>signal_game_shapes.json</code> the steps after the stop play with strict tools off. A step that
+stopped partway already has configs for its seeds, and the loop refuses a <code>--game-config</code> file that
+would change them.</p>
+<p><code>eval</code> looks in <code>eval.jsonl</code> for a line with the same adapter, partner, seeds and games per seed.
+A line without <code>partner</code> and <code>seeds</code> matches no test, so <code>eval</code> plays the test again. If the
+run's saved config for a test seed differs from the <code>--game-config</code> file, <code>eval</code> refuses the test.
+If the configs match, <code>eval</code> moves the logs of the earlier test's games to
+<code>game_logs/abandoned/</code> and adds the label <code>abandoned</code> to their runs, although those games
+finished. It then plays the games again.</p>
 <h3 id="another-scenario">Another scenario<a class="headerlink" href="#another-scenario" title="Permanent link">&para;</a></h3>
 <p>To train on another scenario, write a module like <code>signal_game_rewards.py</code>. It reads a game's
-events and gives each agent a score in each round. <code>grpo_loop.py</code> imports <code>Reward</code>,
-<code>PlayerRound</code>, <code>GameOutcome</code>, <code>game_outcome</code> and <code>player_score</code> from that module. It reads the
-<code>GameOutcome</code> fields <code>finished</code>, <code>players</code>, <code>rounds</code>, <code>won_rounds</code>, <code>first_item_finishes</code>, <code>moves</code>
-and <code>player_rounds_without_move</code>. Your module has to provide all of them, or <code>grpo_loop.py</code> has
-to change. Set <code>SCENARIO</code> in <code>grpo_loop.py</code> to the scenario's name, and pass its config as
-<code>--game-config</code>. The policy has to play every agent of the game, because the policy server
-serves one adapter under one name.</p>
+events and gives each agent a score in each round. The loop imports <code>Reward</code>, <code>PlayerRound</code>,
+<code>GameOutcome</code>, <code>game_outcome</code> and <code>player_score</code> from that module. It reads the <code>GameOutcome</code>
+fields <code>finished</code>, <code>players</code>, <code>rounds</code>, <code>won_rounds</code>, <code>first_item_finishes</code>, <code>moves</code> and
+<code>player_rounds_without_move</code>. Your module has to provide these fields, or the loop has to
+change. Set <code>SCENARIO</code> in <code>loop_services.py</code> to the scenario's name, and pass its config as
+<code>--game-config</code>. In a run with a partner, the policy plays the agents in the other seats.</p>
 <h2 id="our-runs">Our runs<a class="headerlink" href="#our-runs" title="Permanent link">&para;</a></h2>
 <p>The commands above ran four times, as the runs <code>tutorial-check</code>, <code>first-item-rep1</code>,
-<code>first-item-rep2</code> and <code>first-item-rep3</code>. Two of the four learned within ten steps:</p>
+<code>first-item-rep2</code> and <code>first-item-rep3</code>. These four runs trained with a loss that had no
+importance weight w. Their players' requests marked tools <code>strict</code>, and they ran without
+<code>--overlap</code> and without a partner. <a href="#the-cmp-loop-runs">The cmp-loop runs</a> used w, strict tools
+off and <code>--overlap</code>. Two of the four runs here learned within ten steps:</p>
 <table>
 <thead>
 <tr>
@@ -2646,10 +2917,95 @@ sums.</p>
 player-rounds that end on the first item, one line per step. The first is the expected count if
 each player ended on a random square. The second is the count if each player stayed on its start
 square. Over steps 5 to 9 they are 396 and 432, and on seeds 45 to 56 they are 241 and 216.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/first_item_baselines.py<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--held-out-seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/first_item_baselines.py<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--held-out-seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span>
 </code></pre></div>
+<h3 id="the-cmp-loop-runs">The cmp-loop runs<a class="headerlink" href="#the-cmp-loop-runs" title="Permanent link">&para;</a></h3>
+<p>Eight more runs trained 10 steps each with the importance weight w, with <code>signal_game_shapes.json</code>
+(strict tools off) and with <code>--overlap</code>. Each run also passed <code>--eval-every 5 --eval-seeds $(seq 45
+56) --eval-games-per-seed 6</code>. In <code>cmp-loop-rep1</code> to <code>cmp-loop-rep4</code>, the policy played both seats.
+In <code>cmp-loop-fp-rep1</code> to <code>cmp-loop-fp-rep4</code>, the policy played <code>player_a</code>, and
+<code>base_model_partner.json</code> put the base model in <code>player_b</code>. Each count below is the player-rounds
+that ended on the first item in the test on seeds 45 to 56. For the runs with a partner, the count
+covers only <code>player_a</code>, out of 720 player-rounds.</p>
+<table>
+<thead>
+<tr>
+<th>Run</th>
+<th>Seats counted</th>
+<th>Base model</th>
+<th>Adapter 10</th>
+<th>Difference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cmp-loop-rep1</code></td>
+<td>both, of 1,440</td>
+<td>246</td>
+<td>275</td>
+<td>+29</td>
+</tr>
+<tr>
+<td><code>cmp-loop-rep2</code></td>
+<td>both, of 1,440</td>
+<td>250</td>
+<td>529</td>
+<td>+279</td>
+</tr>
+<tr>
+<td><code>cmp-loop-rep3</code></td>
+<td>both, of 1,440</td>
+<td>259</td>
+<td>264</td>
+<td>+5</td>
+</tr>
+<tr>
+<td><code>cmp-loop-rep4</code></td>
+<td>both, of 1,440</td>
+<td>236</td>
+<td>281</td>
+<td>+45</td>
+</tr>
+<tr>
+<td><code>cmp-loop-fp-rep1</code></td>
+<td><code>player_a</code>, of 720</td>
+<td>136</td>
+<td>138</td>
+<td>+2</td>
+</tr>
+<tr>
+<td><code>cmp-loop-fp-rep2</code></td>
+<td><code>player_a</code>, of 720</td>
+<td>127</td>
+<td>143</td>
+<td>+16</td>
+</tr>
+<tr>
+<td><code>cmp-loop-fp-rep3</code></td>
+<td><code>player_a</code>, of 720</td>
+<td>121</td>
+<td>142</td>
+<td>+21</td>
+</tr>
+<tr>
+<td><code>cmp-loop-fp-rep4</code></td>
+<td><code>player_a</code>, of 720</td>
+<td>123</td>
+<td>129</td>
+<td>+6</td>
+</tr>
+</tbody>
+</table>
+<p>Section 5 counts a run as learned when its count of 1,440 rose by more than 40. By that rule, 2 of
+the 4 runs that trained both seats learned: <code>cmp-loop-rep2</code> and <code>cmp-loop-rep4</code>. That is the same
+count as the 4 runs under <a href="#our-runs">Our runs</a>. For a count near 130 of 720, twice the binomial
+standard deviation of the difference of two counts is about 29. By that threshold, 0 of the 4 runs
+with a partner learned. Their gains were +2 to +21 of 720. With 4 runs, 2 that learned fits any
+share of learning runs from 7% to 93% (the 95% binomial interval). So these counts cannot show
+whether w, strict tools off or <code>--overlap</code> changes how often a run learns. These runs changed w,
+strict tools and <code>--overlap</code> together, so they cannot tell the effect of each one apart.</p>
 <h2 id="checks-and-problems">Checks and problems<a class="headerlink" href="#checks-and-problems" title="Permanent link">&para;</a></h2>
 <p><strong>Before you train on a new reward, check that answer tokens get a nonzero advantage.</strong> In step 0's
 line of <code>steps.jsonl</code>, divide <code>trainer.advantaged_tokens</code> by <code>trainer.marked_tokens</code>. A share near 0

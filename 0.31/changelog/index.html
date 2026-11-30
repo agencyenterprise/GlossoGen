@@ -2115,6 +2115,74 @@ the commit log.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>The RL app's GPU types are set at deploy time.</strong> <code>modal/grpo/grpo_app.py</code>
+  reads <code>GRPO_TRAINER_GPUS</code> and <code>GRPO_SERVER_GPUS</code>, each a comma-separated
+  list of GPU types in order of preference, and a deploy without them fails.
+  See <a href="../rl-training/#1-deploy-the-app">Training a model with RL</a>.</li>
+<li><strong>The RL loop's <code>train</code> can test adapters on held-out seeds as it trains.</strong>
+  With <code>--eval-every N --eval-seeds ... --eval-games-per-seed G</code>, <code>train</code> tests
+  each adapter k above 0 for which k is a multiple of N, once the trainer has
+  saved it. It appends to <code>eval.jsonl</code> the same line that <code>eval</code> writes. Each
+  line of <code>eval.jsonl</code> records its seeds and games per seed. When <code>eval.jsonl</code>
+  already holds a line for the same adapter, partner, seeds and games per seed,
+  <code>eval</code> plays no games. When <code>train</code> resumes, it first runs a test that was
+  playing when the loop stopped. See
+  <a href="../rl-training/#4-test-the-adapters">Training a model with RL</a>.</li>
+<li><strong>The RL loop's <code>train</code> resumes a stopped run by itself.</strong> <code>grpo_loop.py
+  train</code> starts with the step after the last one that <code>steps.jsonl</code> records,
+  and takes no <code>--first-step</code>. The loop writes a line in <code>games.jsonl</code> for each
+  game whose <code>glossogen run</code> exited, and a step that stopped partway reuses
+  those games. The log of a game that was playing when the loop stopped moves to
+  <code>game_logs/abandoned/</code>, its run gets the label <code>abandoned</code>, and the loop plays
+  the game again. The loop refuses to resume a step whose ended games another
+  adapter played. A cancelled game stops its <code>glossogen run</code>.
+  <code>test_grpo_steps.py</code> stops a run while a game plays, and another after the
+  trainer saved an adapter. It checks that each resumed run trains on each game
+  once. See
+  <a href="../rl-training/#resuming-after-a-stop">Training a model with RL</a>.</li>
+<li><strong>The RL loop can play a step's games while the trainer trains the step
+  before.</strong> With <code>grpo_loop.py train --overlap</code>, step k's games play with
+  adapter k−1 while the trainer trains step k−1, and the importance ratio
+  corrects for the one adapter of difference. The policy server's loader
+  takes a list of adapters to keep with each load request, so adapter k−1
+  stays loaded while step k's games play. The trainer saves the run ids of
+  the games that trained each adapter in <code>games.json</code>, and returns the saved
+  metrics when it is asked to train a saved step on the same games. Each
+  game's labels and each line of <code>steps.jsonl</code> name the adapter that played.
+  The loop is split into modules behind two interfaces, the app and the game
+  launcher, and <code>test_grpo_steps.py</code> runs whole steps on CPU with fakes of
+  both. See <a href="../rl-training/#overlapping-play-and-training">Training a model with RL</a>.</li>
+<li><strong>The RL trainer weights each answer token by a capped importance ratio.</strong>
+  The loss in <code>modal/grpo/grpo_training.py</code> is CISPO, platoon's default loss:
+  each answer token's term is multiplied by exp(trainer logprob − sampler
+  logprob), capped at 5 and taken without a gradient. The loop reads the
+  sampler logprobs from each game's <code>token_logprobs</code>, and refuses an answer
+  without them. The KL term and the gradient clipping are unchanged. Each line
+  of <code>steps.jsonl</code> records <code>ratio_mean</code>, <code>ratio_max</code> and <code>ratio_capped_share</code>.
+  See <a href="../rl-training/#the-loss">Training a model with RL</a>.</li>
+<li><strong>The knob <code>self_hosted_strict_tools</code> can turn off strict tools for
+  self-hosted agents.</strong> On, its default, a self-hosted agent's requests mark a
+  tool <code>strict</code> when pydantic-ai finds its schema strict-compatible, and vLLM
+  forces the tool's calls to match the schema with a grammar. Off, the requests
+  send the same schemas without the <code>strict</code> key. The grammar logs a forced
+  token at a logprob near 0, whatever probability the model gives it. The RL
+  game config <code>modal/grpo/signal_game_shapes.json</code> turns the knob off.
+  <code>build_pydantic_ai_model</code> takes <code>self_hosted_strict_tools</code>, and
+  <code>SelfHostedChatModel</code> takes <code>strict_tools</code>. See
+  <a href="../rl-training/#token-ids-in-the-event-log">Training a model with RL</a>.</li>
+<li><strong>The RL loop can train one seat against a frozen partner.</strong> A frozen partner
+  is a model that plays one seat of every game and does not train. In
+  <code>modal/grpo/</code>, <code>grpo_loop.py init --partner FILE</code> saves the partner in the
+  run's <code>settings.json</code> on the volume, and <code>train</code> plays it in every step. The
+  loop builds training sequences only from the other seat's answers. <code>eval
+  --partner FILE</code> tests an adapter against a partner. The partner is the base
+  model on the policy server, another self-hosted model, or a model of another
+  provider. <code>base_model_partner.json</code> puts the base model in <code>player_b</code>. Each
+  line of <code>steps.jsonl</code> and <code>eval.jsonl</code> records the partner and the
+  first-item count of each seat. The loop refuses a game config that would
+  change a seed config that a run already wrote. <code>pytest modal/grpo/</code> leaves
+  out the trainer's tests when torch is not installed. See
+  <a href="../rl-training/#a-frozen-partner">Training a model with RL</a>.</li>
 <li><strong>Agent trajectories can be exported as an Inspect-format log that Docent
   imports.</strong> <code>glossogen export-atif --format inspect</code> writes one
   <code>inspect_log.json</code> with one sample per agent. <code>glossogen export --raw

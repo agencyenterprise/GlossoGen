@@ -2009,6 +2009,11 @@ is needed. The server has to return both, as vLLM does. If it returns no token
 ids, the events hold none of these fields.
 <a href="../rl-training/#token-ids-in-the-event-log">Training a model with RL</a> lists the
 fields that the knob adds.</p>
+<p>The knob <code>self_hosted_strict_tools</code> is on by default. With it on, a self-hosted
+agent's requests mark a tool <code>strict</code> when pydantic-ai finds the tool's schema
+strict-compatible, and vLLM then forces the tool's calls to match the schema
+with a grammar. With <code>self_hosted_strict_tools=false</code>, the requests send the
+same tool schemas without the <code>strict</code> key, and vLLM applies no grammar.</p>
 <p><strong>Watch the context budget.</strong> Self-hosted models are served at a small fixed
 context, and input plus the agent's output cap must stay under it or the server
 rejects the call and the run stalls. The output cap is
