@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   Download,
+  FileJson,
   FlaskConical,
   HelpCircle,
   Loader2,
@@ -116,6 +117,19 @@ export function RunDetail({ scenario, runDirName }: { scenario: string; runDirNa
     setShowLogs(false);
     setShowEvalLogs(false);
   }, []);
+
+  /** Show every channel and agent, then scroll to and highlight one message or tool call. */
+  function handleJumpToMessage(messageId: string) {
+    flushSync(() => {
+      setSelectedAgent(null);
+      setSelectedChannel(null);
+      setShowLogs(false);
+      setShowEvalLogs(false);
+      setHighlightedMessageId(null);
+    });
+    setHighlightNonce(n => n + 1);
+    setHighlightedMessageId(messageId);
+  }
 
   function handleNavigateToMessage(messageId: string, channelId: string) {
     flushSync(() => {
@@ -471,6 +485,24 @@ export function RunDetail({ scenario, runDirName }: { scenario: string; runDirNa
                     <Package className="h-3.5 w-3.5" />
                   </button>
                 </Tooltip>
+                <Tooltip label="Export Inspect log for Docent" wrap={false}>
+                  <button
+                    aria-label="Export Inspect log for Docent"
+                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    onClick={() => {
+                      const { scenario, run_dir_name } = splitRunId(runId);
+                      downloadAuthenticatedFile({
+                        path: `/api/g/{group_slug}/runs/${runId}/export/inspect`,
+                        searchParams: new URLSearchParams(),
+                        fallbackFilename: `${scenario}_${run_dir_name}_inspect_log.json`,
+                      }).catch((error: unknown) => {
+                        alert(`Inspect log export failed: ${String(error)}`);
+                      });
+                    }}
+                  >
+                    <FileJson className="h-3.5 w-3.5" />
+                  </button>
+                </Tooltip>
               </>
             }
             messages={displayEntries}
@@ -509,7 +541,12 @@ export function RunDetail({ scenario, runDirName }: { scenario: string; runDirNa
 
         {/* Right panel: eval (completed) */}
         {!isInProgress && evaluation !== null && showEvalPanel ? (
-          <EvalPanel evaluation={evaluation} onClose={() => setShowEvalPanel(false)} />
+          <EvalPanel
+            evaluation={evaluation}
+            protocolAgreement={restData.protocol_agreement}
+            onJumpToMessage={handleJumpToMessage}
+            onClose={() => setShowEvalPanel(false)}
+          />
         ) : null}
 
         {/* Right panel toggle (when hidden) */}

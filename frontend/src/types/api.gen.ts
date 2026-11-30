@@ -417,6 +417,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/g/{group_slug}/runs/{scenario}/{run_dir_name}/export/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Run Inspect Log
+         * @description Export every agent of a run as one Inspect-format log file.
+         */
+        get: operations["export_run_inspect_log_api_g__group_slug__runs__scenario___run_dir_name__export_inspect_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/g/{group_slug}/runs/import": {
         parameters: {
             query?: never;
@@ -985,6 +1005,30 @@ export interface components {
             missing_count: number;
         };
         /**
+         * AgreementStage
+         * @description One step in how a convention spread: an agent first used it, or another agent
+         *     showed that it understood it.
+         * @enum {string}
+         */
+        AgreementStage: "proposed" | "understood";
+        /**
+         * AgreementStep
+         * @description One stage of a convention, with the judge's reading of it and its evidence.
+         *
+         *     ``round_number`` and ``agent_id`` are those of the first evidence entry.
+         */
+        AgreementStep: {
+            stage: components["schemas"]["AgreementStage"];
+            /** Round Number */
+            round_number: number;
+            /** Agent Id */
+            agent_id: string;
+            /** Explanation */
+            explanation: string;
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceMessage"][];
+        };
+        /**
          * AllLabelsResponse
          * @description Response containing all unique labels across all runs.
          */
@@ -1437,8 +1481,36 @@ export interface components {
             derived_count: number;
         };
         /**
+         * CanvasDrawing
+         * @description The pixels one message paints on a ``width`` x ``height`` canvas.
+         *
+         *     A drawing paints at least one pixel, each pixel inside the canvas, and no
+         *     pixel twice.
+         */
+        CanvasDrawing: {
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Pixels */
+            pixels: components["schemas"]["CanvasPixel"][];
+        };
+        /**
+         * CanvasPixel
+         * @description One painted pixel: its column ``x`` and row ``y``, from 0 at the top left.
+         */
+        CanvasPixel: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
          * ChannelMessage
          * @description A message sent by an agent to a channel.
+         *
+         *     ``drawing`` holds the pixels of a message sent as a canvas drawing, whose
+         *     ``text`` is empty, and is ``None`` for a text message.
          */
         ChannelMessage: {
             /** Message Id */
@@ -1460,6 +1532,7 @@ export interface components {
             round_number: number;
             /** Token Count */
             token_count: number;
+            drawing: components["schemas"]["CanvasDrawing"] | null;
         };
         /**
          * ChartEncoding
@@ -2130,6 +2203,24 @@ export interface components {
             cache_read_input_tokens: number;
             /** Cache Creation Input Tokens */
             cache_creation_input_tokens: number;
+        };
+        /**
+         * EvidenceMessage
+         * @description One channel message or tool call cited as evidence.
+         *
+         *     ``message_id`` is the id the run page uses for the entry: the message's own id,
+         *     or ``{event_id}-{call_id}`` for a tool call. ``text`` is the entry as the judge
+         *     read it, copied from the event log rather than written by the judge.
+         */
+        EvidenceMessage: {
+            /** Message Id */
+            message_id: string;
+            /** Round Number */
+            round_number: number;
+            /** Agent Id */
+            agent_id: string;
+            /** Text */
+            text: string;
         };
         /**
          * ExplicitRunSelection
@@ -3123,19 +3214,49 @@ export interface components {
             from_round: number;
         };
         /**
+         * ProtocolAgreementReport
+         * @description The ``protocol_agreement`` sidecar: the judge's summary and each convention it found.
+         */
+        ProtocolAgreementReport: {
+            /** Summary */
+            summary: string;
+            /** Conventions */
+            conventions: components["schemas"]["ProtocolConvention"][];
+        };
+        /**
+         * ProtocolConvention
+         * @description One rule the agents used to read or write their signals, and how it spread.
+         *
+         *     ``first_shared_round`` is the first round in which every agent used the
+         *     convention, or ``None`` when not every agent did.
+         */
+        ProtocolConvention: {
+            /** Name */
+            name: string;
+            /** Meaning */
+            meaning: string;
+            /** Steps */
+            steps: components["schemas"]["AgreementStep"][];
+            /** Adopted By All */
+            adopted_by_all: boolean;
+            /** First Shared Round */
+            first_shared_round: number | null;
+        };
+        /**
          * RawExportRequest
          * @description Body for the raw run-folder zip.
          *
-         *     ``include_atif`` adds each agent's ATIF trajectory, generated from the run's
-         *     event log, under ``atif/`` in every run's folder.
+         *     ``trajectory_format`` adds the agents' trajectories, generated from each run's
+         *     event log. ``atif`` writes each agent's ATIF trajectory under ``atif/`` in
+         *     every run's folder. ``inspect`` writes one ``inspect_log.json`` at the archive
+         *     root, with one sample per agent of every run. None adds no trajectories.
          */
         RawExportRequest: {
             /** Selection */
             selection: components["schemas"]["FilterRunSelection"] | components["schemas"]["ExplicitRunSelection"];
             /** Include Logs */
             include_logs: boolean;
-            /** Include Atif */
-            include_atif: boolean;
+            trajectory_format: components["schemas"]["TrajectoryFormat"] | null;
         };
         /**
          * ReasoningEntry
@@ -3362,6 +3483,7 @@ export interface components {
             /** Closing Exchanges */
             closing_exchanges: components["schemas"]["ClosingExchangeEntry"][];
             evaluation: components["schemas"]["EvalReportResponse"] | null;
+            protocol_agreement: components["schemas"]["ProtocolAgreementReport"] | null;
             /** Evaluation In Progress */
             evaluation_in_progress: boolean;
             /** Has Eval Log File */
@@ -3783,6 +3905,8 @@ export interface components {
         /**
          * SSESimulationMessagePayload
          * @description Nested message payload inside an SSE message_sent event.
+         *
+         *     ``drawing`` is present only on a message sent as a canvas drawing.
          */
         SSESimulationMessagePayload: {
             /** Message Id */
@@ -3798,6 +3922,7 @@ export interface components {
              * Format: date-time
              */
             timestamp: string;
+            drawing?: components["schemas"]["CanvasDrawing"] | null;
         };
         /**
          * SSESimulationStarted
@@ -4339,6 +4464,16 @@ export interface components {
             /** Result Round Number */
             result_round_number: number | null;
         };
+        /**
+         * TrajectoryFormat
+         * @description The file format of an agent trajectory export.
+         *
+         *     ``ATIF`` writes one ATIF document per agent. ``INSPECT`` writes one Inspect-format
+         *     log with one sample per agent, the file that Docent imports
+         *     with Add Data > Upload Inspect Log.
+         * @enum {string}
+         */
+        TrajectoryFormat: "atif" | "inspect";
         /**
          * UnrecognizedEventEntry
          * @description A logged event that neither the platform nor the run's loaded scenario declares.
@@ -5171,6 +5306,38 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "application/zip": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_run_inspect_log_api_g__group_slug__runs__scenario___run_dir_name__export_inspect_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario: string;
+                run_dir_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's agents as one Inspect-format log, for Docent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

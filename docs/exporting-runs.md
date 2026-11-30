@@ -130,10 +130,11 @@ scores.
 | `message_id`, `timestamp` | from the message event |
 | `sender_agent_id`, `sender_display_name` | from the message event |
 | `sender_role`, `sender_model`, `sender_provider` | resolved from the run's roster, which the message event does not carry |
-| `text` | what the sender composed |
+| `text` | what the sender composed; for a canvas drawing, its size and every painted pixel written out, in both text columns |
 | `delivered_text` | what the channel delivered, which differs under a transform like veyru's noise |
-| `chars` | `len(text)`, the per-message value `mean_chars_per_message` averages |
-| `character_entropy_bits`, `gzip_compression_ratio` | recomputed here with the same helpers those metrics use |
+| `chars` | `len(text)`, the per-message value `mean_chars_per_message` averages; empty for a canvas drawing |
+| `pixels` | the painted pixels of a canvas drawing; empty for a text message |
+| `character_entropy_bits`, `gzip_compression_ratio` | recomputed here with the same helpers those metrics use; empty for a canvas drawing |
 | `repetition_factor` | joined by `message_id` from the `language_repetition` sidecar, empty when the metric never ran |
 
 Every channel is exported, so filter on `is_primary_channel` rather than having
@@ -261,7 +262,7 @@ glossogen export --runs-dir ./runs --out ./export \
 | `--no-repeat-run-columns` | keep the round, agent and message tables narrow |
 | `--raw` | also write `runs.zip` |
 | `--include-logs` | keep debug and stdout logs in that zip |
-| `--include-atif` | with `--raw`, add each agent's [ATIF trajectory](atif-export.md) to that zip |
+| `--trajectories FORMAT` | with `--raw`, add the agents' [trajectories](atif-export.md) to that zip: `atif` or `inspect` |
 | `--max-runs N` | override the 5000-run ceiling |
 
 Every column and metric available for the selection is included. The flags trim
@@ -340,10 +341,22 @@ in flight, so a re-imported run carrying them reads as still running.
 `run_summary_cache.json` is always left out too, since it names no run and an
 importing server would trust it for the wrong one.
 
-An `atif/` folder in each run holds one [ATIF trajectory](atif-export.md) per
-agent, generated from the event log while the zip is written. The Export dialog's ATIF
-checkbox starts ticked. The CLI adds it with `--include-atif`, and the REST body
-with `include_atif`. A single run's zip download always includes it.
+The zip can also hold the agents' [trajectories](atif-export.md), generated from
+each event log while the zip is written. The Export dialog's **Agent
+trajectories** choice, the CLI's `--trajectories` flag and the REST body's
+`trajectory_format` field set their format. The REST field is required:
+
+| Choice | CLI | REST `trajectory_format` | What the zip holds |
+| --- | --- | --- | --- |
+| ATIF, the dialog's default | `--trajectories atif` | `"atif"` | an `atif/` folder in each run, with one ATIF file per agent |
+| Inspect log for [Docent](docent.md) | `--trajectories inspect` | `"inspect"` | one [Inspect log](atif-export.md#the-inspect-format), `inspect_log.json`, at the zip root, with one sample per agent generation of every run |
+| None | no flag | `null` | no trajectories |
+
+A run whose event log does not parse is archived without trajectories, so it adds
+no `atif/` folder and no samples. A single run's zip download includes the `atif/`
+folder. A run's page also has an **Export Inspect log for Docent** button, which
+downloads that run's Inspect log as one JSON file. For a run whose event log is
+missing or does not parse, the button downloads nothing and shows an error.
 
 A run still being written is safe to export. Members are streamed into the
 archive rather than pre-declaring a size, so a JSONL that grows mid-read does not

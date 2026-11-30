@@ -23,7 +23,7 @@ from pydantic import AnyHttpUrl
 
 from glossogen.atif_export.atif_models import AtifAgentExport
 from glossogen.atif_export.atif_trajectory_builder import build_agent_trajectories_from_run_dir
-from glossogen.evaluation.metric_core.scenario_metric_names import available_metric_names
+from glossogen.evaluation.metric_core.metric_registry import available_metrics
 from glossogen.model_catalog.provider_catalog import list_models, list_providers
 from glossogen.run_export.export_run_record import load_export_run_record
 from glossogen.run_storage.run_file_paths import debug_log_path, event_log_path
@@ -340,7 +340,7 @@ async def _tool_list_scenarios() -> McpListScenariosResult:
             McpScenario(
                 name=name,
                 knobs_files=scenario_cls.knobs_preset_names(),
-                metrics=available_metric_names(scenario_cls=scenario_cls),
+                metrics=sorted(available_metrics(scenario_cls=scenario_cls)),
             )
         )
 
@@ -507,6 +507,7 @@ async def _tool_get_run(
             run_cycle_failures=[f for f in detail.run_cycle_failures if f.agent_id == agent_id],
             closing_exchanges=[c for c in detail.closing_exchanges if c.agent_id == agent_id],
             evaluation=detail.evaluation,
+            protocol_agreement=detail.protocol_agreement,
             evaluation_in_progress=detail.evaluation_in_progress,
             has_eval_log_file=detail.has_eval_log_file,
             fork_source=detail.fork_source,
@@ -603,6 +604,7 @@ async def _tool_get_run(
                 text=m.text,
                 timestamp=m.timestamp,
                 round_number=m.round_number,
+                drawing=m.drawing,
             )
             for m in page
         ],

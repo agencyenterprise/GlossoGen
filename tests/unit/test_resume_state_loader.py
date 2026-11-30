@@ -21,7 +21,11 @@ import orjson
 import pytest
 
 from glossogen.models.agent_model_settings import AgentModelSettings
-from glossogen.models.channel_visibility import ChannelVisibilityFromRound, ChannelVisibilityFull
+from glossogen.models.channel_visibility import (
+    ChannelVisibilityFromRound,
+    ChannelVisibilityFull,
+    ChannelVisibilityNone,
+)
 from glossogen.models.event import (
     AgentRegistered,
     CaseInjectedMidRun,
@@ -51,6 +55,7 @@ from glossogen.run_storage.cross_run_replace_manifest import (
     CROSS_RUN_REPLACE_MANIFEST_FILENAME,
     CrossRunReplaceManifest,
 )
+from glossogen.runtime.channel_router import compute_per_channel_join_index
 from tests.fakes.replace_manifests import write_replace_manifest
 
 
@@ -470,6 +475,77 @@ async def test_a_cross_run_fork_that_crashed_after_clock_bookkeeping_recovers(
     assert state.round_number == 3
     assert state.replaced_agent_ids == frozenset({"first_agent"})
     assert state.injected_rounds == {}
+
+
+async def test_cross_run_recovery_keeps_a_blocked_channel_at_its_boundary_count(
+    tmp_path: Path,
+) -> None:
+    """A cross-run fork recovers only before its imported seat played.
+
+    With no message past the boundary, the boundary-anchored view of a blocked
+    channel and the manifest's ``None`` resolve to the same join index: every
+    message the clone copied.
+    """
+    imported_path = tmp_path / "imported_history_source.jsonl"
+    imported_path.write_text(
+        "\n".join(
+            event.model_dump_json()
+            for event in _stamped(events=[_started(), _registered(agent_id="first_agent")])
+        )
+        + "\n"
+    )
+    manifest = CrossRunReplaceManifest(
+        source_a_run_id="smoke/1",
+        source_a_run_dir="/runs/smoke/1",
+        source_b_run_id="smoke/2",
+        source_b_run_dir="/runs/smoke/2",
+        imported_history_source="imported_history_source.jsonl",
+        round_start=3,
+        rounds_after_swap=0,
+        target_event_id="e-anchor",
+        source_b_round_end=2,
+        source_b_cutoff_event_id="",
+        replaced_agent_id="first_agent",
+        imported_model="scripted",
+        imported_provider="anthropic",
+        channels_with_visible_history=[],
+        blocked_tool_call_channels=["link"],
+        replaced_at=1_700_000_000.0,
+    )
+    (tmp_path / CROSS_RUN_REPLACE_MANIFEST_FILENAME).write_bytes(
+        orjson.dumps(manifest.model_dump())
+    )
+    events = _stamped(
+        events=[
+            _started(),
+            _registered(agent_id="first_agent"),
+            RoundAdvanced(round_number=1, trigger="simulation_start"),
+            MessageSent(round_number=1, message=_message(message_id="m-1"), token_count=4),
+            RoundAdvanced(round_number=2, trigger="all_agents_idle"),
+            MessageSent(round_number=2, message=_message(message_id="m-2"), token_count=4),
+            RoundAdvanced(event_id="e-anchor", round_number=3, trigger="all_agents_idle"),
+            _registered(agent_id="first_agent"),
+            InjectionDelivered(round_number=3, agent_id="first_agent", text="round 3 briefing"),
+        ]
+    )
+
+    state = await load_resume_state(run_dir=tmp_path, events=events)
+
+    visibility = state.replaced_agent_channel_visibility["first_agent"]
+    current_counts = {
+        channel_id: len(messages) for channel_id, messages in state.messages_by_channel.items()
+    }
+    join_index = compute_per_channel_join_index(
+        channel_visibility=visibility,
+        current_channel_message_counts=current_counts,
+        channel_message_count_at_round_start=state.channel_message_count_at_round_start,
+    )
+    as_manifest = compute_per_channel_join_index(
+        channel_visibility={"link": ChannelVisibilityNone()},
+        current_channel_message_counts=current_counts,
+        channel_message_count_at_round_start=state.channel_message_count_at_round_start,
+    )
+    assert join_index == as_manifest == {"link": 2}
 
 
 def test_a_scenarios_own_round_open_events_are_progress_not_play() -> None:

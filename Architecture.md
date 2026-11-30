@@ -40,15 +40,18 @@ A web UI exposes simulation runs and evaluation results through a FastAPI backen
 
 The list groups the top-level packages from the bottom up. It is a grouping, not a full layer order: only the boundaries named in each item hold, and others are crossed on purpose (the Postgres dashboard store in `dashboards/` imports `db.pool`, for example). Nothing enforces the boundaries automatically, so a review checks them.
 
-1. **Contracts**: `model_catalog/`, `models/`, `run_storage/`. The LLM catalog, the event schema and everything that reads a run directory or selects finished runs from it, including the knob filter. They import no web framework and none of the groups after them. `models/` imports only `models/` and `model_catalog/`.
-2. **LLM access**: `llm/`. The provider judges call, token counters and per-provider model construction. It imports only the contracts.
+1. **Contracts**: `model_catalog/`, `models/`, `run_storage/`. The LLM catalog, the event schema and everything that reads a run directory or selects finished runs from it, including the knob filter. They import no web framework and none of the groups after them. `models/` imports only `models/` and `model_catalog/`. The top-level modules `template_renderer` and `dotenv_loader` import nothing from glossogen, so any group may use them.
+2. **LLM access**: `llm/` and `telemetry/`. `llm/` holds the provider judges call, token counters and per-provider model construction, and imports only the contracts. `telemetry/` traces a run's LLM calls to Langfuse and imports nothing from glossogen; only the runner and the `run` command reach it.
 3. **Scenario contract**: `scenario_contract/`. What a scenario implements and what it receives: `ScenarioBase` and `SimulationScenario`, `BaseKnobs`, `ScenarioWorld` and the `WorldContext` it reaches the run through, `ScenarioTool`, the notification and wake types a `read_notifications` override renders, the `Metric` contract and the evaluation configs a scenario declares, and the platform's runner prompts. Where the runtime implements one of these (`WorldContext`, `NotificationInbox`, the event log behind `ScenarioRuntimeHandle`), the contract holds the abstract type and `runtime/` the implementation. It imports the groups above and `template_renderer`, and nothing from `runtime/`, `runners/`, `evaluation/` or `scenarios/`.
-4. **Replay**: `run_replay/`. Rebuilds agent histories and simulation state from a run's log. It imports the groups above, and the runtime uses it for resume and in-run swaps.
-5. **Simulation**: `runtime/`, then `runners/`. The runtime owns the runner interface (`AgentRunner` and the `ToolSpec`s it binds) and imports nothing from `runners/` or `evaluation/`; the entry point hands the supervisor a runner factory. The runner does not import `server/`, `db/` or `cli/`, except `runtime.autonomous_supervisor`, which writes run status through `db.run_registry`.
-6. **Scenarios**: `engine/` and `scenarios/`, on top of the scenario contract and the runtime. Platform code reaches a scenario only through `scenario_contract.catalog`, `scenario_contract.loader` and `scenario_contract.scenario_sources`, which decides what the catalog imports. Nothing outside `scenarios/` imports `glossogen.scenarios.*` except `testing/`, which names concrete scenarios by design.
-7. **After-the-run work**: `evaluation/`, `run_derivation/`, `run_export/`, `run_analysis/`, `dashboards/`, the exporters (`atif_export/`, `thread_export/`), and `agent_skills/`, the Claude Code skills that glossogen ships, which imports nothing from glossogen. `evaluation/` imports the scenario contract, the contracts, `llm/` and `run_replay/`, and nothing from `runtime/` or `runners/`.
-8. **Serving**: `server/`, `db/`, `prod_sync/`. Nothing imports `server/`.
-9. **Entry point**: `cli/`. Nothing but `__main__` imports it.
+4. **Run configuration**: `run_config/`. Builds and validates a run's config from presets, `key=value` overrides and the provider credentials it needs. It imports the groups above. The entry point, the server's run launcher, `run_derivation/` and `scenario_authoring/` use it.
+5. **Replay**: `run_replay/`. Rebuilds agent histories and simulation state from a run's log. It imports the groups above, and the runtime uses it for resume and in-run swaps.
+6. **Simulation**: `runtime/`, then `runners/`. The runtime owns the runner interface (`AgentRunner` and the `ToolSpec`s it binds) and imports nothing from `runners/` or `evaluation/`; the entry point hands the supervisor a runner factory. The runner does not import `server/`, `db/` or `cli/`, except `runtime.autonomous_supervisor`, which writes run status through `db.run_registry`.
+7. **Scenarios**: `engine/` and `scenarios/`, on top of the scenario contract and the runtime. Platform code reaches a scenario only through `scenario_contract.catalog`, `scenario_contract.loader` and `scenario_contract.scenario_sources`, which decides what the catalog imports. Nothing outside `scenarios/` imports `glossogen.scenarios.*` except `testing/`, which names concrete scenarios by design.
+8. **After-the-run work**: `evaluation/`, `run_derivation/`, `run_export/`, `run_analysis/`, the stores (`dashboards/`, `label_descriptions/`), the exporters (`atif_export/`, `thread_export/`), `scenario_authoring/`, and `agent_skills/`, the Claude Code skills that glossogen ships, which imports nothing from glossogen. `evaluation/` imports the scenario contract, the contracts, `llm/` and `run_replay/`, and nothing from `runtime/` or `runners/`. Each store has a filesystem and a Postgres backing, and the Postgres one imports `db.pool`; the stores import no web framework, so code that runs without a server (the CLI's label commands, `prod_sync/`) can use them, and choosing a store for a request is `server/`'s job. `scenario_authoring/`, behind `new-scenario` and `validate`, imports `evaluation/` and `run_config/` to check a scenario's metric names and credentials.
+9. **Serving**: `server/`, `db/`, `prod_sync/`. Nothing imports `server/`.
+10. **Entry point**: `cli/`. Nothing but `__main__` imports it.
+
+`testing/`, the scripted-agent harnesses for testing a scenario or a metric, sits outside the order: it imports whatever a run needs, from the contracts up to `runners/` and `evaluation/`, and nothing in the package imports it.
 
 `models/` and `run_storage/` import no scenario code. Which event types a run's scenario declares reaches `run_storage/`'s event parsers through a lookup the scenario catalog installs there when it loads (see "Scenario Event Parsing").
 
@@ -261,11 +264,9 @@ Assets come from the scenario, not from a path under `glossogen`. `knobs_preset_
 Which metrics apply to a scenario's runs is decided per scenario:
 `metric_registry.available_metrics(scenario_cls)` merges the generic metrics and
 the scenario's own `scenario_metrics()`, and both the evaluation runner and the
-keyed-observation reader resolve through it. A generic metric wins a name
-collision, so a scenario cannot change what `round_success` means and make two
-reports incomparable. The API and `--metrics` validation read names only,
-through `available_metric_names(scenario_cls)`, which keeps the generic names
-apart from the metric classes so listing them does not import every metric.
+keyed-observation reader resolve through it, as do the API's metric listings and
+its evaluate check. A generic metric wins a name collision, so a scenario cannot
+change what `round_success` means and make two reports incomparable.
 
 ### Scenario-declared parts and the contract split
 
@@ -352,6 +353,7 @@ metric that produced it:
 
 ```
 ├── language_repetition_messages.jsonl           # per-message redundancy factors, keyed by message_id
+├── protocol_agreement.json                      # each convention, who first used it, who understood it, and the messages
 ├── protocol_explanation_responses.jsonl         # one row per agent: its own account of the protocol
 ├── protocol_explanation_usage.json              # per-model token usage + cost for that probe batch
 ├── protocol_probe_responses.jsonl               # one row per (agent, question, replica)
@@ -633,7 +635,7 @@ The user selects which metrics to run. They are not automatically applied.
 
 The LLM-judge metrics (`language_strangeness`, `slang_emergence`, `neologism`, `shorthand_codes`, `protocol_learned_after_swap`, `communication_open_coding`, `communication_feature_presence`) share a common flow: build per-round transcripts from `MessageSent` events (LLM-judge metrics that need ground-truth per-round case state go through `scenario.build_communication_rounds(events)` instead), render a Jinja2 prompt, call the LLM judge with a structured output schema (returning `per_round_notes: list[RoundNote]` or similar), and turn each note into a `RoundObservation`. The deterministic metrics skip the prompt+LLM step entirely.
 
-**Scenario-specific metrics:** there are no scenario-private metric classes any more. Every scoring concept (round success, post-swap re-scoring, communication-feature analysis, protocol probing) is platform code that consumes scenario data through hooks on `SimulationScenario`:
+**Generic metrics that read scenario hooks:** round success, post-swap re-scoring, communication-feature analysis and protocol probing are generic metrics too. They are platform code that consumes scenario data through hooks on `SimulationScenario`:
 
 | Platform metric | Required scenario hook |
 |---|---|
@@ -643,6 +645,8 @@ The LLM-judge metrics (`language_strangeness`, `slang_emergence`, `neologism`, `
 | `protocol_probe`, `protocol_probe_*_similarity`, `protocol_probe_cutoff_trajectory` | `get_protocol_probe_config()` |
 
 A scenario that does not implement a given hook returns `[]` from the corresponding metric and the measurement is simply absent from the report. There is no zero-score sentinel.
+
+**Scenario-specific metrics:** a metric that only means something for one scenario reads that scenario's own events and is returned from its `scenario_metrics()`, wherever its module lives ([signal_game](src/glossogen/scenarios/signal_game/scenario.py) is an example). It is offered for that scenario's runs only, and adding one needs no platform change, which is how a scenario outside this repo brings its own metrics. A metric that applies to every scenario can only be a generic one in this repo. See [docs/creating-a-metric.md](docs/creating-a-metric.md#generic-or-scenario-specific).
 
 **No automatic labels**: Metrics no longer write `eval:*` labels into `labels.json`. Filter on `score` or on the `per_round` / `per_agent` lists directly.
 

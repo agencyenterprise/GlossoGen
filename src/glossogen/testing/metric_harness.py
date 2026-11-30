@@ -14,6 +14,7 @@ what it was shown.
 """
 
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -152,6 +153,27 @@ def use_scripted_probe_model(
         )
         for answer in answers
     ]
+    _answer_probes_from_script(turns=turns, monkeypatch=monkeypatch)
+
+
+def use_scripted_probe_outputs(
+    *, outputs: Sequence[BaseModel], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Make the probe metrics answer with whole structured outputs, in order.
+
+    For a schema whose fields are not all strings (enums, bounded numbers), which
+    `use_scripted_probe_model` cannot fill. The script repeats its last output
+    once spent.
+    """
+    turns = [
+        ToolTurn(tool_name=STRUCTURED_OUTPUT_TOOL, args=output.model_dump(mode="json"))
+        for output in outputs
+    ]
+    _answer_probes_from_script(turns=turns, monkeypatch=monkeypatch)
+
+
+def _answer_probes_from_script(*, turns: list[ToolTurn], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Patch the probe agent's model factory to return a model that plays `turns`."""
     scripted = build_scripted_model(turns=turns, when_exhausted=[turns[-1]])
 
     def probe_model(model: str, provider: str, self_hosted_strict_tools: bool) -> object:

@@ -45,12 +45,17 @@ jobs:
       #   fail on every page it adds.
       # - site/404.html: the one page with root-relative nav links, which lychee
       #   cannot resolve from local files; its nav is internal anyway.
+      # - github.com/agencyenterprise/GlossoGen/(blob|tree)/main/: the
+      #   permalinks the docs hooks write for links that leave the docs tree.
+      #   The hooks write one only for a file that exists in the checkout, and
+      #   the strict build fails on a link to a missing file. github.com
+      #   sometimes answers these URLs with 502 or 503, and lychee retries a
+      #   rejected status only when it is 429.
       # 429 is accepted because a rate-limited link is not a broken one.
       - name: Check external links in the built site
         uses: lycheeverse/lychee-action@v2
         env:
-          # Raises the rate limit for the many github.com permalinks the hooks
-          # generate.
+          # Lets lychee check a failing github.com link through the GitHub API.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: >-
@@ -59,6 +64,7 @@ jobs:
             --exclude 'localhost'
             --exclude 'fonts\.gstatic\.com'
             --exclude 'agencyenterprise\.github\.io'
+            --exclude 'github\.com/agencyenterprise/GlossoGen/(blob|tree)/main/'
             --exclude-path site/404.html
             --accept '200..=206,429'
             --timeout 20
