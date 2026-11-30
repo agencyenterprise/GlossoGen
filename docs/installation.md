@@ -60,7 +60,7 @@ cp .env.example .env
 ```
 
 An install from a package has no local template, so start from
-[`.env.example` on GitHub](https://github.com/agencyenterprise/GlossoGen/blob/main/.env.example).
+[`.env.example` on GitHub](../.env.example).
 Commands read the nearest `.env` at or above the directory they run in, so a
 command run from a subdirectory still finds it:
 
