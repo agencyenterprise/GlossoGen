@@ -46,6 +46,10 @@ jobs:
       # - site/404.html: the one page with root-relative nav links, which lychee
       #   cannot resolve from local files; its nav is internal anyway.
       # 429 is accepted because a rate-limited link is not a broken one.
+      # github.com answers a burst of permalink requests with 502 and 503
+      # errors. The host limits cap how fast lychee sends requests to one host.
+      # The retry settings wait at least 10 seconds before each of up to four
+      # retries.
       - name: Check external links in the built site
         uses: lycheeverse/lychee-action@v2
         env:
@@ -62,5 +66,8 @@ jobs:
             --exclude-path site/404.html
             --accept '200..=206,429'
             --timeout 20
-            --max-retries 2
+            --host-concurrency 4
+            --host-request-interval 200ms
+            --max-retries 4
+            --retry-wait-time 10
             'site/**/*.html'
