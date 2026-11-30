@@ -264,11 +264,9 @@ Assets come from the scenario, not from a path under `glossogen`. `knobs_preset_
 Which metrics apply to a scenario's runs is decided per scenario:
 `metric_registry.available_metrics(scenario_cls)` merges the generic metrics and
 the scenario's own `scenario_metrics()`, and both the evaluation runner and the
-keyed-observation reader resolve through it. A generic metric wins a name
-collision, so a scenario cannot change what `round_success` means and make two
-reports incomparable. The API and `--metrics` validation read names only,
-through `available_metric_names(scenario_cls)`, which keeps the generic names
-apart from the metric classes so listing them does not import every metric.
+keyed-observation reader resolve through it, as do the API's metric listings and
+its evaluate check. A generic metric wins a name collision, so a scenario cannot
+change what `round_success` means and make two reports incomparable.
 
 ### Scenario-declared parts and the contract split
 
@@ -637,7 +635,7 @@ The user selects which metrics to run. They are not automatically applied.
 
 The LLM-judge metrics (`language_strangeness`, `slang_emergence`, `neologism`, `shorthand_codes`, `protocol_learned_after_swap`, `communication_open_coding`, `communication_feature_presence`) share a common flow: build per-round transcripts from `MessageSent` events (LLM-judge metrics that need ground-truth per-round case state go through `scenario.build_communication_rounds(events)` instead), render a Jinja2 prompt, call the LLM judge with a structured output schema (returning `per_round_notes: list[RoundNote]` or similar), and turn each note into a `RoundObservation`. The deterministic metrics skip the prompt+LLM step entirely.
 
-**Scenario-specific metrics:** there are no scenario-private metric classes any more. Every scoring concept (round success, post-swap re-scoring, communication-feature analysis, protocol probing) is platform code that consumes scenario data through hooks on `SimulationScenario`:
+**Generic metrics that read scenario hooks:** round success, post-swap re-scoring, communication-feature analysis and protocol probing are generic metrics too. They are platform code that consumes scenario data through hooks on `SimulationScenario`:
 
 | Platform metric | Required scenario hook |
 |---|---|
@@ -647,6 +645,8 @@ The LLM-judge metrics (`language_strangeness`, `slang_emergence`, `neologism`, `
 | `protocol_probe`, `protocol_probe_*_similarity`, `protocol_probe_cutoff_trajectory` | `get_protocol_probe_config()` |
 
 A scenario that does not implement a given hook returns `[]` from the corresponding metric and the measurement is simply absent from the report. There is no zero-score sentinel.
+
+**Scenario-specific metrics:** a metric that only means something for one scenario reads that scenario's own events and is returned from its `scenario_metrics()`, wherever its module lives ([signal_game](src/glossogen/scenarios/signal_game/scenario.py) is an example). It is offered for that scenario's runs only, and adding one needs no platform change, which is how a scenario outside this repo brings its own metrics. A metric that applies to every scenario can only be a generic one in this repo. See [docs/creating-a-metric.md](docs/creating-a-metric.md#generic-or-scenario-specific).
 
 **No automatic labels**: Metrics no longer write `eval:*` labels into `labels.json`. Filter on `score` or on the `per_round` / `per_agent` lists directly.
 
