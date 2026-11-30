@@ -19,6 +19,7 @@ GENERIC_METRIC_NAMES: list[str] = [
     "mean_chars_per_round",
     "message_entropy",
     "neologism",
+    "partner_identity",
     "perplexity",
     "postmortem_ended_timeout",
     "protocol_agreement",
