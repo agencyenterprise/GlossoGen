@@ -48,6 +48,9 @@ workspace uses. `uv run --no-sync modal app list` shows the names in use. `GRPO_
 preference. The policy server cannot run on a B200. `unset VIRTUAL_ENV` stops
 `uv` from using a virtualenv that your shell has active.
 
+The loop and the app have to come from the same version of `modal/grpo/`. Before you deploy
+another version, wait until no `train` or `eval` that uses the app is running.
+
 ### 2. Create the run
 
 ```bash
@@ -131,9 +134,12 @@ When `eval.jsonl` already holds a line for the same adapter, partner, seeds and 
 longer runs. Each test plays its games between two training steps, while no step's games play.
 It writes one line to `eval.jsonl`, the same line that `eval` writes. When `train` resumes, it
 first runs a test that was playing when the loop stopped. Adapter 0 needs its own
-`eval --step 0`. In our runs, each `eval` of 72 games took 29 to 50 minutes. A test every 10
-steps should add about that much time to each 10 steps. This is unmeasured: none of the 4 runs
-under [Our runs](#our-runs) tested during training.
+`eval --step 0`. In our runs, each `eval` of 72 games took 29 to 50 minutes. In the 8 runs under
+[The cmp-loop runs](#the-cmp-loop-runs), which used `--overlap`, the test of adapter 5 added 26 to
+60 minutes to its run. We measured it as the time between the starts of steps 5 and 6, minus the
+median of the run's other 8 times between the starts of consecutive steps. A step starts at the
+smallest run id among its games in `steps.jsonl`, because a run id is the game's start time in Unix
+seconds. No run without `--overlap` tested during training.
 
 ### 5. Check whether the run learned
 
@@ -154,12 +160,13 @@ uv run --no-sync python modal/grpo/grpo_loop.py train \
   --seeds-per-step 4 --games-per-seed 6
 ```
 
-Then run the `eval` command of section 4 once, with `--step 30`, and compare its count with the
-base model's count from section 4, by the same rule. You need not test `--step 0` again: `eval`
-plays nothing for a test that `eval.jsonl` already holds. `first-item-rep3` trained to step 29 in
-two `train` calls, and its steps 10 to 29 took 9.5 hours, 21 to 48 minutes each. Its adapter 30
-ended on the first item in 632 of 1,440 player-rounds, against 257 for the base model (see
-[Training longer](#training-longer)).
+Then run the `eval` command of section 4 once, with `--step 30`, and compare its count with the base
+model's count from section 4, by the same rule. You need not test `--step 0` again: `eval` plays
+nothing for a test that `eval.jsonl` already holds with the same partner, seeds and games per seed.
+For a line without those fields, see [Older runs](#older-runs). `first-item-rep3` trained to step 29
+in two `train` calls, and its steps 10 to 29 took 9.5 hours, 21 to 48 minutes each. Its adapter 30
+ended on the first item in 632 of 1,440 player-rounds, against 257 for the base model (see [Training
+longer](#training-longer)).
 
 ### 6. Stop the app
 
@@ -227,11 +234,21 @@ other adapter that it loaded. The request that loads adapter k+1 keeps adapter k
 load request keeps only adapter k+1, and the server then unloads adapter k. vLLM runs at most 2
 adapters in one batch (`--max-loras 2`). With `--overlap`, the server holds at most 2 adapters.
 
-With `--overlap`, a step should take about as long as the longer of its games and the training
-of the step before. This is unmeasured: none of the 4 runs under [Our runs](#our-runs) used
-`--overlap`. The `play` and `train` times that each step prints are those of the step's own games
-and its own training. Each game's labels include `adapter=<k>`, and each line of `steps.jsonl`
-holds `adapter`, the adapter that played the step's games.
+With `--overlap`, a step takes about as long as the longer of its games and the training of the step
+before. We timed 64 steps of the 8 runs under [The cmp-loop runs](#the-cmp-loop-runs), from the
+start of a step's first game to the start of the next step's first game, as section 4 describes. We
+left out step 5 of each run, which held a test, so each run gives 8 steps. Step 0 has no step before
+it, so 56 steps had training to overlap. In 48 of those 56, the games took longer than the training
+of the step before. Over all 64 steps, the median step took 6 seconds longer than its games. The
+`play` and `train` times are `play_seconds` and `train_seconds` in `steps.jsonl`. In the 4 runs that
+trained both seats, the steps took 34% to 37% less time than the sum of their `play` and `train`
+times. In the 4 runs with a partner, they took 27% to 29% less. Without `--overlap`, a step takes
+about as long as that sum. In `first-item-rep1` to `first-item-rep3` under [Our runs](#our-runs),
+which ran without `--overlap`, steps 0 to 9 took 2% to 3% less time than the sum. In
+`tutorial-check`, the loop stopped for 15 hours after step 0, and its other steps matched the sum.
+The `play` and `train` times that each step prints are those of the step's own games and its own
+training. Each game's labels include `adapter=<k>`, and each line of `steps.jsonl` holds `adapter`,
+the adapter that played the step's games.
 
 The loop can stop training after a step, as [Checks and problems](#checks-and-problems)
 describes. With `--overlap`, the next step's games are playing at that point. The loop stops the
@@ -288,6 +305,12 @@ Each line of `steps.jsonl` holds three statistics of the ratio exp(r) before the
 value, and `ratio_capped_share` the share of the answer tokens whose ratio was above 5. The
 mean can stay near 1 while a few tokens have a large ratio, so read it together with the other
 two.
+
+In the 80 training steps of [the cmp-loop runs](#the-cmp-loop-runs), which used `--overlap`,
+`ratio_mean` was between 0.9997 and 1.0005. In 13 of the 80 steps, at least one token had a ratio
+above the cap. The largest `ratio_capped_share` was 0.000028, or 2.8 tokens in 100,000.
+`steps.jsonl` holds no spread of the ratio, so these statistics do not show how far w moved from 1
+below the cap.
 
 k3 estimates the KL divergence between the policy and the base model on that token. The KL
 divergence measures how far one model's token probabilities are from another's. With
@@ -391,12 +414,20 @@ call. vLLM logged each at logprob 0.000. vLLM's own scoring of the same text, wi
 grammar, gave each -8.125. The trainer has no grammar either, so each token's importance weight w
 would be about exp(−8.125), or 0.0003, and the token would get almost no gradient.
 
-`signal_game_shapes.json` sets the knob `self_hosted_strict_tools` to false. The players'
-requests then mark no tool `strict`, and they send the same tool schemas. vLLM then applies no
-grammar, so each logged logprob is the model's own over the whole vocabulary, as the trainer
-computes it. Without the grammar, a player can write a tool call that does not match the tool's
-schema, and pydantic-ai rejects that call. The knob is on by default, and it has no effect on
-agents under other providers.
+`signal_game_shapes.json` sets the knob `self_hosted_strict_tools` to false. The players' requests
+then mark no tool `strict`, and they send the same tool schemas. vLLM then applies no grammar, so
+each logged logprob is the model's own over the whole vocabulary, as the trainer computes it.
+Without the grammar, a player can write a tool call that does not match the tool's schema, and
+pydantic-ai rejects that call. The game logs of [the cmp-loop runs](#the-cmp-loop-runs), with the
+knob off, hold 10 rejected calls in 325,839 tool calls. The game logs of the 4 runs under [Our
+runs](#our-runs), with the knob on, hold 46 in 226,292. Each rejected call is a `ValidationError`
+for the arguments of `read_notifications`. Of the 56 rejected calls in both groups, 51 gave
+`wait_for` a value other than `any`, `message` and `next_round`. The other 5, all with the knob on,
+gave `timeout_s` a value that is not a finite number. We have not checked why the grammar let these
+46 calls through. The two groups of runs also differ in w, `--overlap`, the partner and the number
+of steps, so the two rates do not measure the knob alone. We counted the `ValidationError` lines and
+the `tool call:` lines in each run's `game_logs/`. The knob is on by default, and it has no effect
+on agents under other providers.
 
 ### Resuming after a stop
 
@@ -424,6 +455,26 @@ to resume a step whose ended games another adapter played.
 When the loop is killed with `kill -9`, each `glossogen run` that it started keeps running. Stop
 these processes before you resume, or they play on the policy server next to the resumed games.
 
+A run that stopped because a step's `kl` was above 0.3 also resumes with the same `train` command,
+and training goes on past that step. Resume such a run only if you want it to train further.
+
+### Older runs
+
+`train` reads the run's partner from `runs/<run>/settings.json` on the volume. It refuses a run
+whose file has no `partner` key. To go on without a partner, add `"partner": null` to that file.
+Every step after the stop then trains with the [importance weight](#the-loss) w. The loop writes a
+seed's game config when the run has no config for that seed yet. Each step plays its own seeds, so
+with `signal_game_shapes.json` the steps after the stop play with strict tools off. A step that
+stopped partway already has configs for its seeds, and the loop refuses a `--game-config` file that
+would change them.
+
+`eval` looks in `eval.jsonl` for a line with the same adapter, partner, seeds and games per seed.
+A line without `partner` and `seeds` matches no test, so `eval` plays the test again. If the
+run's saved config for a test seed differs from the `--game-config` file, `eval` refuses the test.
+If the configs match, `eval` moves the logs of the earlier test's games to
+`game_logs/abandoned/` and adds the label `abandoned` to their runs, although those games
+finished. It then plays the games again.
+
 ### Another scenario
 
 To train on another scenario, write a module like `signal_game_rewards.py`. It reads a game's
@@ -439,8 +490,8 @@ change. Set `SCENARIO` in `loop_services.py` to the scenario's name, and pass it
 The commands above ran four times, as the runs `tutorial-check`, `first-item-rep1`,
 `first-item-rep2` and `first-item-rep3`. These four runs trained with a loss that had no
 importance weight w. Their players' requests marked tools `strict`, and they ran without
-`--overlap` and without a partner. None of the 4 runs tested whether the loop learns as often
-with w, without strict tools, or with `--overlap`. Two of the four learned within ten steps:
+`--overlap` and without a partner. [The cmp-loop runs](#the-cmp-loop-runs) used w, strict tools
+off and `--overlap`. Two of the four runs here learned within ten steps:
 
 | Run | Base model | Adapter 10 | Difference |
 | --- | --- | --- | --- |
@@ -533,6 +584,36 @@ uv run --no-sync python modal/grpo/first_item_baselines.py \
   --game-config modal/grpo/signal_game_shapes.json --games-per-seed 6 \
   --last-step 9 --seeds-per-step 4 --held-out-seeds $(seq 45 56)
 ```
+
+### The cmp-loop runs
+
+Eight more runs trained 10 steps each with the importance weight w, with `signal_game_shapes.json`
+(strict tools off) and with `--overlap`. Each run also passed `--eval-every 5 --eval-seeds $(seq 45
+56) --eval-games-per-seed 6`. In `cmp-loop-rep1` to `cmp-loop-rep4`, the policy played both seats.
+In `cmp-loop-fp-rep1` to `cmp-loop-fp-rep4`, the policy played `player_a`, and
+`base_model_partner.json` put the base model in `player_b`. Each count below is the player-rounds
+that ended on the first item in the test on seeds 45 to 56. For the runs with a partner, the count
+covers only `player_a`, out of 720 player-rounds.
+
+| Run | Seats counted | Base model | Adapter 10 | Difference |
+| --- | --- | --- | --- | --- |
+| `cmp-loop-rep1` | both, of 1,440 | 246 | 275 | +29 |
+| `cmp-loop-rep2` | both, of 1,440 | 250 | 529 | +279 |
+| `cmp-loop-rep3` | both, of 1,440 | 259 | 264 | +5 |
+| `cmp-loop-rep4` | both, of 1,440 | 236 | 281 | +45 |
+| `cmp-loop-fp-rep1` | `player_a`, of 720 | 136 | 138 | +2 |
+| `cmp-loop-fp-rep2` | `player_a`, of 720 | 127 | 143 | +16 |
+| `cmp-loop-fp-rep3` | `player_a`, of 720 | 121 | 142 | +21 |
+| `cmp-loop-fp-rep4` | `player_a`, of 720 | 123 | 129 | +6 |
+
+Section 5 counts a run as learned when its count of 1,440 rose by more than 40. By that rule, 2 of
+the 4 runs that trained both seats learned: `cmp-loop-rep2` and `cmp-loop-rep4`. That is the same
+count as the 4 runs under [Our runs](#our-runs). For a count near 130 of 720, twice the binomial
+standard deviation of the difference of two counts is about 29. By that threshold, 0 of the 4 runs
+with a partner learned. Their gains were +2 to +21 of 720. With 4 runs, 2 that learned fits any
+share of learning runs from 7% to 93% (the 95% binomial interval). So these counts cannot show
+whether w, strict tools off or `--overlap` changes how often a run learns. These runs changed w,
+strict tools and `--overlap` together, so they cannot tell the effect of each one apart.
 
 ## Checks and problems
 
