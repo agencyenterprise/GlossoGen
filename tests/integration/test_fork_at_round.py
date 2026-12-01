@@ -25,6 +25,7 @@ import pytest
 from glossogen.models.event import (
     AgentRegistered,
     InjectionDelivered,
+    LLMResponseReceived,
     RoundAdvanced,
     RoundEnded,
     RunStatus,
@@ -34,6 +35,7 @@ from glossogen.run_derivation.replace_agent import ReplaceAgentRequest, prepare_
 from glossogen.run_derivation.run_launching import PreparedForkRun
 from glossogen.run_replay.resume_state_loader import load_resume_state
 from glossogen.run_storage.event_log_reader import load_events
+from glossogen.run_storage.recorded_token_ids import recorded_token_ids
 from glossogen.testing.scripted_agent import SayTurn, ScriptedTurn, ToolTurn
 from glossogen.testing.simulation_harness import (
     SimulationResult,
@@ -532,3 +534,75 @@ async def test_a_knobs_model_override_with_a_null_provider_is_refused(
             knobs={"model_overrides": {SECOND_AGENT_ID: {"model": "gpt-5.4", "provider": None}}},
         )
     assert not (tmp_path / "runs" / "smoke").exists()
+
+
+def record_token_ids_in_log(log_path: Path) -> None:
+    """Give every response in a finished source log the fields ``record_token_ids`` logs.
+
+    Scripted agents log no token ids, so the fields a self-hosted run would carry
+    are written in: each agent's responses numbered from 0, each prompt the whole
+    previous prompt and answer plus one new id, and one logprob per answer id.
+    """
+    index_by_agent: dict[str, int] = {}
+    lines: list[bytes] = []
+    for line in log_path.read_bytes().splitlines():
+        record = orjson.loads(line)
+        if record["event_type"] == "llm_response_received":
+            agent_id = record["agent_id"]
+            index = index_by_agent.get(agent_id, 0)
+            index_by_agent[agent_id] = index + 1
+            record["token_ids_index"] = index
+            record["prompt_prefix_tokens"] = 3 * index
+            record["prompt_tail_ids"] = [100 + index]
+            record["token_ids"] = [200 + index, 300 + index]
+            record["token_logprobs"] = [-0.5, -0.25]
+        lines.append(orjson.dumps(record))
+    log_path.write_bytes(b"\n".join(lines) + b"\n")
+
+
+async def test_a_fork_keeps_the_token_ids_its_source_recorded_before_the_boundary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The clone is cut, rewritten and patched line by line, and every pass keeps the fields.
+
+    Replace-agent, cross-run replace-agent and fork-at-round all clone through
+    the same steps, so a fork-at-round stands for the three. This source has no
+    response cut at the boundary to re-insert. Losing one of the id fields makes
+    ``recorded_token_ids`` skip the response silently, losing the logprobs reads
+    them back as None, and losing one response in the middle raises
+    ``TokenIdLogGap``. Resuming leaves the clone's recorded responses readable as
+    they were; the fork's scripted runners record none of their own.
+    """
+    source_dir = await make_source_run(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    record_token_ids_in_log(log_path=source_dir / "smoke.jsonl")
+    source_events = await load_events(log_path=source_dir / "smoke.jsonl")
+    prepared = await prepare_fork(
+        source_dir=source_dir,
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        after_round=1,
+        rounds_after=None,
+        knobs=None,
+    )
+    clone_events = await load_events(log_path=prepared.new_run_dir / "smoke.jsonl")
+
+    for agent_id in (FIRST_AGENT_ID, SECOND_AGENT_ID):
+        source_records = recorded_token_ids(events=source_events, agent_id=agent_id)
+        clone_responses = [
+            event
+            for event in clone_events
+            if isinstance(event, LLMResponseReceived) and event.agent_id == agent_id
+        ]
+        clone_records = recorded_token_ids(events=clone_events, agent_id=agent_id)
+        assert clone_responses
+        assert len(clone_records) == len(clone_responses)
+        assert clone_records == source_records[: len(clone_records)]
+        assert len(clone_records) < len(source_records)
+
+    await resume_fork(prepared=prepared, monkeypatch=monkeypatch)
+    merged_events = await load_events(log_path=prepared.new_run_dir / "smoke.jsonl")
+
+    for agent_id in (FIRST_AGENT_ID, SECOND_AGENT_ID):
+        assert recorded_token_ids(events=merged_events, agent_id=agent_id) == recorded_token_ids(
+            events=clone_events, agent_id=agent_id
+        )
