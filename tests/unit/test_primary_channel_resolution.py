@@ -17,7 +17,7 @@ from glossogen.scenario_contract.primary_channel_resolution import (
     resolve_recorded_primary_channels,
 )
 from glossogen.scenario_contract.protocol import SimulationScenario
-from glossogen.scenario_contract.recorded_scenario_rebuild import candidate_configs
+from glossogen.scenario_contract.recorded_scenario_rebuild import named_candidate_configs
 
 # --- resolving the primary channel across knob-schema drift ---------------------
 
@@ -79,9 +79,9 @@ def test_the_recorded_config_is_tried_before_any_preset_fills_it() -> None:
     scenario_cls = get_scenario_class(name="veyru")
     full = scenario_cls.load_knobs_preset(preset_name="knobs_default")
 
-    [first, *_] = candidate_configs(scenario_cls=scenario_cls, scenario_config=full)
+    [first, *_] = named_candidate_configs(scenario_cls=scenario_cls, scenario_config=full)
 
-    assert first == full
+    assert first.config == full
 
 
 def test_the_run_own_values_win_over_the_preset_it_is_filled_from() -> None:
@@ -91,10 +91,10 @@ def test_the_run_own_values_win_over_the_preset_it_is_filled_from() -> None:
     aged = {key: value for key, value in full.items() if key != "easy_round_numbers"}
     aged["round_count"] = 3
 
-    [_, backfilled, *_] = candidate_configs(scenario_cls=scenario_cls, scenario_config=aged)
+    [_, backfilled, *_] = named_candidate_configs(scenario_cls=scenario_cls, scenario_config=aged)
 
-    assert backfilled["round_count"] == 3
-    assert "easy_round_numbers" in backfilled
+    assert backfilled.config["round_count"] == 3
+    assert "easy_round_numbers" in backfilled.config
 
 
 def test_every_preset_is_offered_not_only_the_first() -> None:
@@ -103,7 +103,7 @@ def test_every_preset_is_offered_not_only_the_first() -> None:
     full = scenario_cls.load_knobs_preset(preset_name="knobs_default")
     aged = {key: value for key, value in full.items() if key != "easy_round_numbers"}
 
-    candidates = list(candidate_configs(scenario_cls=scenario_cls, scenario_config=aged))
+    candidates = list(named_candidate_configs(scenario_cls=scenario_cls, scenario_config=aged))
 
     # The recorded config, plus a backfill from each preset that fills something.
     assert len(candidates) > 2
