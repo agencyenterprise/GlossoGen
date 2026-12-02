@@ -9,6 +9,7 @@
  * `scenarioName === "veyru"` checks.
  */
 
+import { reasoningArgumentCaption } from "../reasoning-tool-caption";
 import { ArrowLeftRight, UserCog, UserPlus } from "lucide-react";
 import {
   isScenarioExtras,
@@ -90,7 +91,7 @@ export const veyruPlugin: ScenarioPlugin = {
   RoundDetailPanel: VeyruRoundDetailPanel,
   renderToolMetadata: () => null,
   summarizeToolVerdict: () => null,
-  toolCaption: () => null,
+  toolCaption: reasoningArgumentCaption,
   liveJudge: {
     sseEventNames: ["veyru_stabilization_judged"],
     judgedToolNames: ["stabilize_veyru"],

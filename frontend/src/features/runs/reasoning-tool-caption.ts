@@ -1,7 +1,8 @@
 /**
- * A `toolCaption` for scenarios whose tools take a `reasoning` argument: the
- * sentence the agent wrote about why it acted, shown under the collapsed
- * tool-call row. A scenario plug-in opts in by setting it as its `toolCaption`.
+ * The `toolCaption` that every scenario plug-in uses: a tool call's `reasoning`
+ * argument, the sentence the agent wrote about why it acted, shown under the
+ * collapsed tool-call row. Scenario tools take one, and so does
+ * `read_notifications` under the `wait_reasoning` knob.
  */
 
 import type { ToolCaption } from "./scenario-plugin";

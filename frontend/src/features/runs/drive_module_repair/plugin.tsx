@@ -9,6 +9,7 @@
  * platform's generic judge-metadata display.
  */
 
+import { reasoningArgumentCaption } from "../reasoning-tool-caption";
 import type { ScenarioPlugin } from "../scenario-plugin";
 import { DriveModuleRepairRoundDetailPanel } from "./drive-module-repair-round-detail-panel";
 
@@ -17,7 +18,7 @@ export const driveModuleRepairPlugin: ScenarioPlugin = {
   RoundDetailPanel: DriveModuleRepairRoundDetailPanel,
   renderToolMetadata: () => null,
   summarizeToolVerdict: () => null,
-  toolCaption: () => null,
+  toolCaption: reasoningArgumentCaption,
   liveJudge: {
     sseEventNames: ["drive_module_replacement_judged"],
     judgedToolNames: ["service_component", "replace_component"],

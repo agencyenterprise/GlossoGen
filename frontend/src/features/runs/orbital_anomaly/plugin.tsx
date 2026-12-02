@@ -9,6 +9,7 @@
  * display.
  */
 
+import { reasoningArgumentCaption } from "../reasoning-tool-caption";
 import type { ScenarioPlugin } from "../scenario-plugin";
 import { OrbitalAnomalyRoundDetailPanel } from "./orbital-anomaly-round-detail-panel";
 
@@ -17,7 +18,7 @@ export const orbitalAnomalyPlugin: ScenarioPlugin = {
   RoundDetailPanel: OrbitalAnomalyRoundDetailPanel,
   renderToolMetadata: () => null,
   summarizeToolVerdict: () => null,
-  toolCaption: () => null,
+  toolCaption: reasoningArgumentCaption,
   liveJudge: {
     sseEventNames: ["orbital_anomaly_actuation_judged"],
     judgedToolNames: ["actuate_panel"],

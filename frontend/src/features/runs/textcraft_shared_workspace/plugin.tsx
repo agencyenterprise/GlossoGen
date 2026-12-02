@@ -5,6 +5,7 @@
  * as a chip, and classifies the triggers its world ends a round with.
  */
 
+import { reasoningArgumentCaption } from "../reasoning-tool-caption";
 import type { RoundTriggerOutcome, ScenarioPlugin } from "../scenario-plugin";
 import { parseWorkspaceWake, WorkspaceWakeNotification } from "./workspace-wake-notification";
 
@@ -33,7 +34,7 @@ export const textcraftSharedWorkspacePlugin: ScenarioPlugin = {
   RoundDetailPanel: null,
   renderToolMetadata: () => null,
   summarizeToolVerdict: () => null,
-  toolCaption: () => null,
+  toolCaption: reasoningArgumentCaption,
   liveJudge: null,
   getTimelineMarkers: () => [],
   classifyRoundTrigger: classifyWorkspaceTrigger,
