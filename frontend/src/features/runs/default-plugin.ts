@@ -12,7 +12,6 @@ export const DEFAULT_SCENARIO_PLUGIN: ScenarioPlugin = {
   RoundDetailPanel: null,
   renderToolMetadata: () => null,
   summarizeToolVerdict: () => null,
-  toolCaption: () => null,
   liveJudge: null,
   getTimelineMarkers: () => [],
   classifyRoundTrigger: () => null,

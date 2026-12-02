@@ -121,7 +121,6 @@ it("carries a drawing message's pixels into its chat entry", () => {
     [],
     {},
     {},
-    {},
     {}
   );
 

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ChevronRight, Wrench } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
 import type { JudgeGroundTruthMetadata } from "./display-entry";
-import type { ToolCaption } from "./scenario-plugin";
+import { reasoningCaption, type ToolCaption } from "./reasoning-tool-caption";
 
 /** Strip the MCP prefix from tool names for display. */
 function cleanToolName(name: string): string {
@@ -49,10 +49,6 @@ interface ToolCallDisplayProps {
    *  plug-in's ``renderToolMetadata`` hook (e.g. the container-yard move
    *  verdict). Null/undefined for tools and scenarios with nothing to add. */
   toolMetadata?: ReactNode;
-  /** One argument shown under the row while it is collapsed, from the scenario
-   *  plug-in's ``toolCaption`` hook, and left out of the collapsed summary. The
-   *  expanded row lists it with the other parameters. */
-  caption: ToolCaption | null;
 }
 
 /** Renders a single tool call as a collapsible row. */
@@ -62,9 +58,11 @@ export function ToolCallDisplay({
   result,
   judgeMetadata,
   toolMetadata,
-  caption,
 }: ToolCallDisplayProps) {
   const [expanded, setExpanded] = useState(false);
+  // The call's reasoning, when it has one, shows under the collapsed row and is
+  // left out of the one-line summary; the expanded row lists it with the rest.
+  const caption = reasoningCaption(args);
   const displayName = cleanToolName(toolName);
   const summary = paramSummary(argsWithoutCaption(args, caption));
 
