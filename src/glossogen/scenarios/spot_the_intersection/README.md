@@ -189,9 +189,16 @@ round. `knobs_canvas.json` sets it, with two viewers per team.
   per character. `team_characters`, `round_time_budget_seconds` and the
   fewest-wins rule count pixels in the same way. The prompts, the budget
   notices and the round results say "pixels".
-- During a round, text on the link or on a direct channel is refused. The
-  discussion phase stays text: viewers post with `send_message` on the
-  discussion channel, and those messages cost nothing.
+- During a round, text on the link or on a direct channel is refused. With
+  `postmortem_medium: "text"` the discussion phase stays text: viewers post
+  with `send_message` on the discussion channel, and those messages cost
+  nothing.
+- With `postmortem_medium: "canvas"` (`knobs_canvas_postmortem.json`) the
+  discussion phase takes drawings too: viewers call `send_drawing` on the
+  discussion channel, text there is refused, and the drawings cost nothing. It
+  needs `postmortem_mode: "whole_team"`, no `postmortem_character_limit` and
+  broadcast messaging, because the other discussion rules count characters or
+  name a teammate in text.
 - `channel_noise_level` must be 0, because noise changes characters.
 
 The run page draws each drawing as the recipient's image shows it.
@@ -259,6 +266,8 @@ and `-1`.
 - `link_medium: "canvas"` with `team_size: 2` (`knobs_canvas.json`): two teams
   of two viewers who send drawings, each team charged its painted pixels. See
   [Canvas drawings](#canvas-drawings).
+- `knobs_canvas_postmortem.json`: as `knobs_canvas.json`, with
+  `postmortem_medium: "canvas"`, so the discussion phase takes drawings too.
 
 ## Key knobs
 
@@ -269,6 +278,8 @@ and `-1`.
   sent) or `busiest_member` (the most any one member sent).
 - `link_medium`: `text` or `canvas`, and `canvas_width` / `canvas_height`, from
   1 to 256, which only a canvas run reads. See [Canvas drawings](#canvas-drawings).
+- `postmortem_medium`: `text` or `canvas`, what viewers send in the discussion
+  phase. See [Canvas drawings](#canvas-drawings).
 - `simulated_opponent_ratio`: `null` plays both teams. With `two_teams: true`,
   a positive number simulates Team B at that fixed share of Team A's characters,
   and a `[low, high]` pair with `0 < low <= high` draws the share each round in

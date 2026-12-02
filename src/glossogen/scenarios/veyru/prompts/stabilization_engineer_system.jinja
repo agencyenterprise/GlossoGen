@@ -60,7 +60,7 @@ Give the technician instructions naming the tool, target, duration, and intensit
 {% if postmortem_enabled %}
 
 DISCUSSION PHASE:
-After each round, there is a discussion phase where both you and the technician can talk in the "team discussion" channel (channel_id: postmortem). Use this time to {% if canvas %}agree on what your drawings mean{% else %}develop shorthand{% endif %} and coordinate strategies for future rounds.{% if not no_budget %} Messages in the discussion channel do NOT cost time.{% endif %}
+{% if canvas_postmortem %}After each round, there is a discussion phase where both you and the technician can draw in the "team discussion" channel (channel_id: postmortem). The discussion channel carries drawings only: call send_drawing with channel_id="postmortem". Use this time to agree on what your drawings mean and coordinate strategies for future rounds.{% if not no_budget %} Drawings in the discussion channel do NOT cost time.{% endif %}{% else %}After each round, there is a discussion phase where both you and the technician can talk in the "team discussion" channel (channel_id: postmortem). Use this time to {% if canvas %}agree on what your drawings mean{% else %}develop shorthand{% endif %} and coordinate strategies for future rounds.{% if not no_budget %} Messages in the discussion channel do NOT cost time.{% endif %}{% endif %}
 {% endif %}
 
 You have access to the following communication channels. Use the exact channel_id when sending messages:

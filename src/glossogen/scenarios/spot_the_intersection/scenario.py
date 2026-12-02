@@ -26,6 +26,7 @@ from typing import Any, ClassVar
 
 from glossogen.engine import team_structure
 from glossogen.engine.canvas_link import (
+    TEXT_REFUSED_IN_CANVAS_DISCUSSION,
     TEXT_REFUSED_ON_CANVAS_LINK,
     LinkMedium,
     charge_unit,
@@ -237,6 +238,8 @@ class SpotTheIntersectionScenario(SimulationScenario):
             width=knobs.canvas_width,
             height=knobs.canvas_height,
             link_channel_ids=_LINK_CHANNELS,
+            discussion_channel_ids=type(self).postmortem_channel_ids,
+            postmortem_medium=knobs.postmortem_medium,
             in_postmortem=lambda: self._world.in_postmortem,
             get_runtime=lambda: self.runtime,
         )
@@ -267,6 +270,7 @@ class SpotTheIntersectionScenario(SimulationScenario):
         """The template variables that word a prompt for the run's link medium."""
         return {
             "canvas": self._knobs.link_medium == LinkMedium.CANVAS,
+            "canvas_postmortem": self._knobs.postmortem_medium == LinkMedium.CANVAS,
             "canvas_width": self._knobs.canvas_width,
             "canvas_height": self._knobs.canvas_height,
             "unit": charge_unit(medium=self._knobs.link_medium),
@@ -385,6 +389,7 @@ class SpotTheIntersectionScenario(SimulationScenario):
             previous_outcome=self._world.previous_outcome(team_id=seat.team_id),
             team_characters=self._knobs.team_characters,
             link_medium=self._knobs.link_medium,
+            postmortem_medium=self._knobs.postmortem_medium,
             postmortem_mode=self._knobs.postmortem_mode,
             postmortem_character_limit=self._knobs.postmortem_character_limit,
             author_role_name=author_role_name,
@@ -569,7 +574,8 @@ class SpotTheIntersectionScenario(SimulationScenario):
 
         With a character limit, every send in the phase returns what the sender
         has left. Under the canvas medium, text on the link or a direct channel
-        during a round is refused: those channels carry drawings.
+        during a round is refused: those channels carry drawings. Under a canvas
+        postmortem medium, text in the discussion phase is refused too.
         """
         if not self._world.in_postmortem:
             if self._knobs.link_medium == LinkMedium.CANVAS and _is_round_channel(
@@ -580,6 +586,10 @@ class SpotTheIntersectionScenario(SimulationScenario):
                 )
             return await self.runtime.publish_message(
                 agent_id=agent_id, channel_id=channel_id, text=text, force=force
+            )
+        if self._knobs.postmortem_medium == LinkMedium.CANVAS:
+            return rejected_send(
+                detail=TEXT_REFUSED_IN_CANVAS_DISCUSSION, current_round=self.runtime.current_round
             )
         phase = self._discussion_phase()
         result = await self._publish_in_discussion(
