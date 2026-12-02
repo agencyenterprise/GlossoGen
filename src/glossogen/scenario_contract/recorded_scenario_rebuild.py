@@ -13,12 +13,14 @@ Another preset may still fit.
 
 import logging
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, TypeVar
 
 from glossogen.scenario_contract.loader import find_scenario_class
 from glossogen.scenario_contract.protocol import SimulationScenario
 
 logger = logging.getLogger(__name__)
+
+ScenarioT = TypeVar("ScenarioT", bound=SimulationScenario)
 
 
 def candidate_configs(
@@ -44,6 +46,28 @@ def candidate_configs(
         yield merged
 
 
+def build_recorded_scenario(
+    scenario_cls: type[ScenarioT], scenario_config: dict[str, Any]
+) -> ScenarioT:
+    """The scenario built from the run's recorded config, backfilled from a preset when it must be.
+
+    Raises the error of the last candidate tried when none of them builds.
+    """
+    last_error: Exception | None = None
+    for config in candidate_configs(scenario_cls=scenario_cls, scenario_config=scenario_config):
+        try:
+            return scenario_cls.create_from_recorded_config(config=config)
+        except Exception as exc:
+            # Held rather than logged here: a run predating a knob fails this on
+            # its recorded config and succeeds on the next candidate, so logging
+            # each attempt would put a stack trace in the log for every old run
+            # that then resolved fine. The one that ends the loop is raised.
+            last_error = exc
+    if last_error is None:
+        raise ValueError(f"{scenario_cls.name()} offered no config to rebuild from")
+    raise last_error
+
+
 def rebuild_recorded_scenario(
     scenario_name: str,
     scenario_config: dict[str, Any],
@@ -58,21 +82,11 @@ def rebuild_recorded_scenario(
     if scenario_cls is None:
         logger.info("No scenario named %s is loaded, so it cannot be rebuilt", scenario_name)
         return None
-
-    last_error: Exception | None = None
-    for config in candidate_configs(scenario_cls=scenario_cls, scenario_config=scenario_config):
-        try:
-            return scenario_cls.create_from_recorded_config(config=config)
-        except Exception as exc:
-            # Held rather than logged here: a run predating a knob fails this on
-            # its recorded config and succeeds on the next candidate, so logging
-            # each attempt would put a stack trace in the log for every old run
-            # that then resolved fine. The one that ends the loop is logged below.
-            last_error = exc
-
-    logger.info(
-        "Could not rebuild %s from its recorded config or from any preset backfilled onto it",
-        scenario_name,
-        exc_info=last_error,
-    )
-    return None
+    try:
+        return build_recorded_scenario(scenario_cls=scenario_cls, scenario_config=scenario_config)
+    except Exception:
+        logger.exception(
+            "Could not rebuild %s from its recorded config or from any preset backfilled onto it",
+            scenario_name,
+        )
+        return None

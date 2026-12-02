@@ -1,9 +1,10 @@
 """spot_the_intersection's canvas postmortem: viewers draw on the discussion channel.
 
 Played rounds check the tools in the discussion phase: under a canvas postmortem
-a drawing on the discussion channel is stored and not charged, text there is refused, and
-under a text postmortem a drawing is refused. The knob rules and the wording
-viewers read are checked on the scenario directly.
+a drawing on the discussion channel is stored and not charged, text there is
+refused, and under a text postmortem a drawing is refused. The knob rules, the
+wording viewers read and the rebuild of a run recorded before the knob are
+checked on the scenario directly.
 """
 
 import json
@@ -17,11 +18,14 @@ from glossogen.engine.canvas_link import (
     DRAWING_REFUSED_IN_DISCUSSION,
     SEND_DRAWING_TOOL,
     TEXT_REFUSED_IN_CANVAS_DISCUSSION,
+    LinkMedium,
 )
 from glossogen.models.event import ToolResultReceived
 from glossogen.models.mcp_responses import SendStatus
 from glossogen.scenario_contract.protocol import SimulationScenario
+from glossogen.scenario_contract.recorded_scenario_rebuild import build_recorded_scenario
 from glossogen.scenarios.spot_the_intersection.knobs import SpotTheIntersectionKnobs
+from glossogen.scenarios.spot_the_intersection.scenario import SpotTheIntersectionScenario
 from glossogen.testing.scenario_runtime import ROUND_SECONDS, build_scenario
 from glossogen.testing.scripted_agent import EventGate, GatedTurn, SayTurn, ToolTurn
 from glossogen.testing.simulation_harness import SimulationResult, never_times_out, run_simulation
@@ -175,8 +179,32 @@ def test_a_canvas_postmortem_needs_a_canvas_link() -> None:
         )
 
 
-def test_a_canvas_postmortem_needs_the_whole_team_discussion() -> None:
-    with pytest.raises(ValidationError, match="postmortem_mode='whole_team'"):
-        SpotTheIntersectionKnobs.model_validate(
-            {**canvas_postmortem_knobs(), "postmortem_mode": "single_author"}
-        )
+@pytest.mark.parametrize(
+    ("changes", "error"),
+    [
+        ({"postmortem_enabled": False}, "needs a discussion phase"),
+        ({"postmortem_mode": "single_author"}, "postmortem_mode='whole_team'"),
+        ({"postmortem_character_limit": 100}, "postmortem_mode='whole_team'"),
+        ({"messaging": "one_to_one", "team_size": 4}, "postmortem_mode='whole_team'"),
+    ],
+)
+def test_a_canvas_postmortem_refuses_the_rules_written_for_text(
+    changes: dict[str, object], error: str
+) -> None:
+    with pytest.raises(ValidationError, match=error):
+        SpotTheIntersectionKnobs.model_validate({**canvas_postmortem_knobs(), **changes})
+
+
+def test_a_run_recorded_before_the_knob_rebuilds_with_a_text_postmortem() -> None:
+    recorded = (
+        build_scenario(scenario_name=SCENARIO, preset_name="knobs_canvas", overrides={})
+        .get_knobs()
+        .model_dump(mode="json")
+    )
+    del recorded["postmortem_medium"]
+
+    rebuilt = build_recorded_scenario(
+        scenario_cls=SpotTheIntersectionScenario, scenario_config=recorded
+    )
+
+    assert rebuilt.get_knobs().postmortem_medium == LinkMedium.TEXT

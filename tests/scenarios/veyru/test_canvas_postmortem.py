@@ -3,8 +3,9 @@
 Played rounds check the tools in the discussion phase: under a canvas postmortem
 a drawing on the discussion channel is stored and costs no time, and text there
 is refused. Each played round ends when the observer's round drawing collapses
-the Veyru over a 2-second budget. The knob rules and the wording the agents read are checked on the
-scenario directly.
+the Veyru over a 2-second budget. The knob rules, the wording the agents read
+and the rebuild of a run recorded before the knob are checked on the scenario
+directly.
 """
 
 import asyncio
@@ -15,12 +16,18 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from glossogen.engine.canvas_link import SEND_DRAWING_TOOL, TEXT_REFUSED_IN_CANVAS_DISCUSSION
+from glossogen.engine.canvas_link import (
+    SEND_DRAWING_TOOL,
+    TEXT_REFUSED_IN_CANVAS_DISCUSSION,
+    LinkMedium,
+)
 from glossogen.models.event import ToolResultReceived
 from glossogen.models.mcp_responses import SendStatus
 from glossogen.scenario_contract.protocol import SimulationScenario
+from glossogen.scenario_contract.recorded_scenario_rebuild import build_recorded_scenario
 from glossogen.scenarios.veyru.ids import LINK_CHANNEL_ID, POSTMORTEM_CHANNEL_ID, TEAM_SOLO_ID
 from glossogen.scenarios.veyru.knobs import VeyruKnobs
+from glossogen.scenarios.veyru.scenario import VeyruScenario
 from glossogen.scenarios.veyru.world import VeyruWorld
 from glossogen.testing.scenario_runtime import ROUND_SECONDS, build_scenario
 from glossogen.testing.scripted_agent import EventGate, GatedTurn, SayTurn, ToolTurn
@@ -158,3 +165,16 @@ def test_a_canvas_postmortem_needs_a_canvas_link() -> None:
 def test_a_canvas_postmortem_needs_a_discussion_phase() -> None:
     with pytest.raises(ValidationError, match="needs a discussion phase"):
         VeyruKnobs.model_validate({**canvas_postmortem_knobs(), "postmortem_enabled": False})
+
+
+def test_a_run_recorded_before_the_knob_rebuilds_with_a_text_postmortem() -> None:
+    recorded = (
+        build_scenario(scenario_name="veyru", preset_name="knobs_canvas", overrides={})
+        .get_knobs()
+        .model_dump(mode="json")
+    )
+    del recorded["postmortem_medium"]
+
+    rebuilt = build_recorded_scenario(scenario_cls=VeyruScenario, scenario_config=recorded)
+
+    assert rebuilt.get_knobs().postmortem_medium == LinkMedium.TEXT

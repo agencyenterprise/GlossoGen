@@ -575,7 +575,7 @@ class SpotTheIntersectionScenario(SimulationScenario):
         With a character limit, every send in the phase returns what the sender
         has left. Under the canvas medium, text on the link or a direct channel
         during a round is refused: those channels carry drawings. Under a canvas
-        postmortem medium, text in the discussion phase is refused too.
+        postmortem medium, text on the discussion channel is refused too.
         """
         if not self._world.in_postmortem:
             if self._knobs.link_medium == LinkMedium.CANVAS and _is_round_channel(
@@ -587,7 +587,10 @@ class SpotTheIntersectionScenario(SimulationScenario):
             return await self.runtime.publish_message(
                 agent_id=agent_id, channel_id=channel_id, text=text, force=force
             )
-        if self._knobs.postmortem_medium == LinkMedium.CANVAS:
+        if (
+            self._knobs.postmortem_medium == LinkMedium.CANVAS
+            and channel_id in type(self).postmortem_channel_ids
+        ):
             return rejected_send(
                 detail=TEXT_REFUSED_IN_CANVAS_DISCUSSION, current_round=self.runtime.current_round
             )

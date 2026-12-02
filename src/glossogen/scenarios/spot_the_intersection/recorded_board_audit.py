@@ -24,6 +24,7 @@ from typing import NamedTuple
 
 from glossogen.models.event import InjectionDelivered, SimulationEvent
 from glossogen.run_storage.event_log_reader import extract_scenario_config
+from glossogen.scenario_contract.recorded_scenario_rebuild import build_recorded_scenario
 from glossogen.scenarios.spot_the_intersection.board_certification import certify_boards
 from glossogen.scenarios.spot_the_intersection.board_generation import (
     BoardGenerationError,
@@ -34,7 +35,6 @@ from glossogen.scenarios.spot_the_intersection.injection_rendering import (
     BOARD_HEADER,
     board_lines_from_injection,
 )
-from glossogen.scenarios.spot_the_intersection.knobs import SpotTheIntersectionKnobs
 from glossogen.scenarios.spot_the_intersection.round_event_conversion import declared_from_event
 from glossogen.scenarios.spot_the_intersection.scenario import SpotTheIntersectionScenario
 from glossogen.scenarios.spot_the_intersection.seats import Seat, seats_by_agent_id
@@ -64,10 +64,10 @@ class RunAudit(NamedTuple):
 
 def audit_events(events: Sequence[SimulationEvent]) -> RunAudit:
     """Audit every round a run's events record."""
-    config = SpotTheIntersectionScenario.strip_unknown_knobs(
-        config=extract_scenario_config(events=list(events))
-    )
-    knobs = SpotTheIntersectionKnobs.model_validate(config)
+    knobs = build_recorded_scenario(
+        scenario_cls=SpotTheIntersectionScenario,
+        scenario_config=dict(extract_scenario_config(events=list(events))),
+    ).get_knobs()
     seats = seats_by_agent_id(teams=intersection_teams(knobs=knobs))
     started = {
         event.round_number: event

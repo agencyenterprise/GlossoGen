@@ -54,10 +54,10 @@ def run_python(arguments: list[str], working_dir: Path) -> subprocess.CompletedP
 
 
 def test_audit_recorded_boards_reads_a_run(tmp_path: Path) -> None:
-    """The documented command reads the run's events and gets as far as its config.
+    """The documented command reads the run's events and audits its rounds.
 
-    The run carries an empty scenario config, so the audit then refuses it, which
-    shows the events were read.
+    The run carries an empty scenario config, which the audit fills from a preset,
+    and no round, so the audit reports none.
     """
     run_dir = write_run(runs_dir=tmp_path / "runs", scenario_name="spot_the_intersection")
 
@@ -71,7 +71,7 @@ def test_audit_recorded_boards_reads_a_run(tmp_path: Path) -> None:
     )
 
     assert "ScenarioCatalogNotLoaded" not in finished.stderr, finished.stderr
-    assert "team_characters" in finished.stderr, "the audit did not get as far as the config"
+    assert "0 round(s), 0 problem(s)" in finished.stdout, finished.stderr
 
 
 def test_inspect_replaced_agent_input_reads_a_run(tmp_path: Path) -> None:
