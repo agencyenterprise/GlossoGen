@@ -66,9 +66,9 @@ class VeyruKnobs(BaseKnobs):
     ``canvas`` a drawing costs one simulated second per pixel where a message
     costs one per character, channel noise is off, and the intern is off.
     ``canvas_charge`` sets how many pixels a drawing costs: the pixels it paints
-    (``painted_pixels``), the area of its bounding box, the smallest rectangle
-    that holds every pixel it paints (``bounding_box``), or the area of the
-    whole canvas (``canvas_area``). A text run sets ``painted_pixels``.
+    (``painted_pixels``), or the area of its bounding box, the smallest
+    rectangle that holds every pixel it paints (``bounding_box``). A text run
+    sets ``painted_pixels``.
     ``postmortem_medium`` sets what the agents send on the discussion channel
     in the discussion phase: text (``text``), or drawings on the same canvas
     (``canvas``), which cost nothing. ``canvas`` needs ``link_medium`` set to

@@ -69,9 +69,8 @@ class SpotTheIntersectionKnobs(BaseKnobs):
     for each drawing where it would be charged characters, and channel noise is
     off. The canvas size is read only under ``canvas``. ``canvas_charge`` sets
     how many pixels a drawing costs: the pixels it paints (``painted_pixels``),
-    the area of its bounding box, the smallest rectangle that holds every pixel
-    it paints (``bounding_box``), or the area of the whole canvas
-    (``canvas_area``). A text run sets ``painted_pixels``.
+    or the area of its bounding box, the smallest rectangle that holds every
+    pixel it paints (``bounding_box``). A text run sets ``painted_pixels``.
 
     ``postmortem_mode`` sets who posts in each discussion phase: every viewer
     on the team's discussion channel (``whole_team``), one viewer on it

@@ -5,9 +5,9 @@ charged one unit per character. With ``LinkMedium.CANVAS`` an agent sends
 drawings with ``send_drawing`` (see :mod:`glossogen.engine.drawing_sender`): it
 names the pixels to paint on a canvas, its teammates receive the drawing as an
 image, and its team is charged for the drawing by the run's ``CanvasCharge``:
-its painted pixels, the area of its bounding box, or the area of the whole
-canvas. A scenario's discussion phase carries text, or with a ``CANVAS``
-postmortem medium drawings, which cost nothing.
+its painted pixels or the area of its bounding box. A scenario's discussion
+phase carries text, or with a ``CANVAS`` postmortem medium drawings, which cost
+nothing.
 
 A scenario's scoring code may count a team's charge in fields called
 ``characters``. Under ``CANVAS`` those fields hold pixels.
@@ -33,15 +33,12 @@ class CanvasCharge(StrEnum):
 
     PAINTED_PIXELS = "painted_pixels"
     BOUNDING_BOX = "bounding_box"
-    CANVAS_AREA = "canvas_area"
 
 
 def drawing_charge(drawing: CanvasDrawing, canvas_charge: CanvasCharge) -> int:
     """What ``drawing`` costs its team under ``canvas_charge``."""
     if canvas_charge == CanvasCharge.BOUNDING_BOX:
         return drawing.bounding_box_area
-    if canvas_charge == CanvasCharge.CANVAS_AREA:
-        return drawing.width * drawing.height
     return drawing.pixel_count
 
 
@@ -140,22 +137,17 @@ def send_drawing_description(
         f"to paint black as [x, y] pairs, for example [[0, 0], [3, 1]]: x is the column (0 to "
         f"{width - 1}, left to right) and y the row (0 to {height - 1}, top to bottom). "
         f"{destination} The recipient sees only the image, never the coordinates. "
-        f"{_charge_sentence(width=width, height=height, canvas_charge=canvas_charge)}"
+        f"{_charge_sentence(canvas_charge=canvas_charge)}"
         f"{discussion} If new messages arrived since you last read them, the drawing is held "
         "and the new messages are returned; set force=true to send regardless."
     )
 
 
-def _charge_sentence(width: int, height: int, canvas_charge: CanvasCharge) -> str:
+def _charge_sentence(canvas_charge: CanvasCharge) -> str:
     """The tool description's sentence on what a drawing during a round costs."""
     if canvas_charge == CanvasCharge.BOUNDING_BOX:
         return (
             "Each drawing during a round is charged to your team one unit per pixel of its "
             "bounding box, the smallest rectangle that holds every pixel it paints."
-        )
-    if canvas_charge == CanvasCharge.CANVAS_AREA:
-        return (
-            f"Each drawing during a round is charged to your team {width * height} units, one "
-            f"per pixel of the {width}x{height} canvas, however many pixels it paints."
         )
     return "Each painted pixel during a round is charged to your team as one unit."

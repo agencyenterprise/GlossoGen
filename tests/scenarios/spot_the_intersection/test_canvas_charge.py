@@ -2,8 +2,8 @@
 
 A scripted viewer draws 3 pixels on the 16x16 canvas, spread over 3 columns
 and 3 rows, and every viewer submits the answer. The team is charged 3 pixels
-for the painted pixels, 9 for the bounding box or 256 for the canvas, and the
-log reader that resumes and metrics use charges the same.
+for the painted pixels or 9 for the bounding box. The log reader that resumes
+and metrics use charges the same.
 """
 
 import asyncio
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.xdist_group(SCENARIO)
 DRAWER = "viewer_a_1"
 LINK = "link_a"
 PIXELS = [[2, 1], [4, 3], [3, 2]]
-CHARGES = [("painted_pixels", 3), ("bounding_box", 9), ("canvas_area", 256)]
+CHARGES = [("painted_pixels", 3), ("bounding_box", 9)]
 
 
 def canvas_scenario(canvas_charge: str) -> SimulationScenario:
@@ -110,16 +110,10 @@ def test_the_viewers_are_told_a_drawing_costs_its_bounding_box() -> None:
     assert "bounding box" in scenario.scenario_description()
 
 
-def test_the_viewers_are_told_a_drawing_costs_the_canvas() -> None:
-    prompts = system_prompts(scenario=canvas_scenario(canvas_charge="canvas_area"))
-
-    assert all("Every drawing costs the area of the whole canvas, 256" in p for p in prompts)
-
-
 def test_the_painted_pixels_prompt_names_no_other_charge() -> None:
     prompts = system_prompts(scenario=canvas_scenario(canvas_charge="painted_pixels"))
 
-    assert not any("bounding box" in prompt or "whole canvas" in prompt for prompt in prompts)
+    assert not any("bounding box" in prompt for prompt in prompts)
 
 
 def test_the_debrief_question_names_the_bounding_box() -> None:
@@ -134,10 +128,10 @@ def test_the_debrief_question_names_the_bounding_box() -> None:
     assert "Each drawing cost the area of its bounding box" in question
 
 
-def test_a_text_run_refuses_a_canvas_area_charge() -> None:
+def test_a_text_run_refuses_a_bounding_box_charge() -> None:
     knobs: dict[str, Any] = dict(
         SpotTheIntersectionScenario.load_knobs_preset(preset_name="knobs_default")
     )
 
-    with pytest.raises(ValidationError, match="canvas_charge='canvas_area' needs link_medium"):
-        SpotTheIntersectionKnobs.model_validate({**knobs, "canvas_charge": "canvas_area"})
+    with pytest.raises(ValidationError, match="canvas_charge='bounding_box' needs link_medium"):
+        SpotTheIntersectionKnobs.model_validate({**knobs, "canvas_charge": "bounding_box"})

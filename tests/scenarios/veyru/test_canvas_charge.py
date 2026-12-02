@@ -1,8 +1,8 @@
 """Veyru's ``canvas_charge``: what a drawing on the link costs in seconds.
 
 The drawing paints 3 pixels on the 16x16 canvas, spread over 3 columns and 3
-rows: 3 seconds for its painted pixels, 9 for its bounding box, 256 for the
-canvas. The live world and the resume reader charge it the same.
+rows: 3 seconds for its painted pixels, 9 for its bounding box. The live world
+and the resume reader charge it the same.
 """
 
 from datetime import UTC, datetime
@@ -30,7 +30,7 @@ DRAWING = CanvasDrawing(
     height=16,
     pixels=[CanvasPixel(x=2, y=1), CanvasPixel(x=4, y=3), CanvasPixel(x=3, y=2)],
 )
-CHARGES = [("painted_pixels", 3), ("bounding_box", 9), ("canvas_area", 256)]
+CHARGES = [("painted_pixels", 3), ("bounding_box", 9)]
 
 
 def canvas_scenario(canvas_charge: str) -> VeyruScenario:
@@ -102,12 +102,6 @@ def test_the_agents_are_told_a_drawing_costs_its_bounding_box() -> None:
 
     assert all("for each pixel of its bounding box" in prompt for prompt in prompts)
     assert not any("Every pixel painted on the link" in prompt for prompt in prompts)
-
-
-def test_the_agents_are_told_a_drawing_costs_the_canvas() -> None:
-    prompts = system_prompts(scenario=canvas_scenario(canvas_charge="canvas_area"))
-
-    assert all("Every drawing on the link costs 256 seconds" in prompt for prompt in prompts)
 
 
 def test_the_painted_pixels_prompt_keeps_its_wording() -> None:

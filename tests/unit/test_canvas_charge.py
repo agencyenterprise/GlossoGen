@@ -1,7 +1,7 @@
 """What a drawing costs under each ``CanvasCharge``, and the rule's wording in ``send_drawing``.
 
 The drawing paints 3 pixels on a 16x16 canvas, spread over 3 columns and 3
-rows, so its bounding box holds 9 pixels and the canvas 256.
+rows, so its bounding box holds 9 pixels.
 """
 
 from datetime import UTC, datetime
@@ -31,7 +31,6 @@ DRAWING = CanvasDrawing(
     [
         (CanvasCharge.PAINTED_PIXELS, 3),
         (CanvasCharge.BOUNDING_BOX, 9),
-        (CanvasCharge.CANVAS_AREA, 256),
     ],
 )
 def test_a_drawing_costs_what_its_canvas_charge_counts(
@@ -63,7 +62,7 @@ def message(text: str, drawing: CanvasDrawing | None) -> SimulationMessage:
 def test_a_text_message_costs_its_characters_under_any_canvas_charge() -> None:
     assert (
         message_charge(
-            message=message(text="hello", drawing=None), canvas_charge=CanvasCharge.CANVAS_AREA
+            message=message(text="hello", drawing=None), canvas_charge=CanvasCharge.BOUNDING_BOX
         )
         == 5
     )
@@ -89,7 +88,6 @@ def test_a_text_link_takes_only_painted_pixels() -> None:
     [
         (CanvasCharge.PAINTED_PIXELS, "Each painted pixel during a round is charged"),
         (CanvasCharge.BOUNDING_BOX, "one unit per pixel of its bounding box"),
-        (CanvasCharge.CANVAS_AREA, "charged to your team 256 units"),
     ],
 )
 def test_the_tool_description_states_the_canvas_charge(

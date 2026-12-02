@@ -273,6 +273,8 @@ class SpotTheIntersectionScenario(SimulationScenario):
         return {
             "canvas": self._knobs.link_medium == LinkMedium.CANVAS,
             "canvas_postmortem": self._knobs.postmortem_medium == LinkMedium.CANVAS,
+            "canvas_width": self._knobs.canvas_width,
+            "canvas_height": self._knobs.canvas_height,
             **self._charge_variables(),
             "unit": charge_unit(medium=self._knobs.link_medium),
             "unit_singular": charge_unit_singular(medium=self._knobs.link_medium),
@@ -280,11 +282,7 @@ class SpotTheIntersectionScenario(SimulationScenario):
 
     def _charge_variables(self) -> dict[str, object]:
         """The template variables that word what a drawing costs."""
-        return {
-            "canvas_charge": self._knobs.canvas_charge.value,
-            "canvas_width": self._knobs.canvas_width,
-            "canvas_height": self._knobs.canvas_height,
-        }
+        return {"canvas_charge": self._knobs.canvas_charge.value}
 
     def _render_system_prompt(self, role: RoleSpec, channels: list[ChannelTemplateEntry]) -> str:
         """Render one viewer's system prompt over the channels it reaches and its teammates.
