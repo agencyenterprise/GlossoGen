@@ -67,7 +67,7 @@ make check-frontend    # frontend CI mode (prettier --check, no auto-fix)
 
 ## Running simulations and evaluations
 
-How to configure, resume, swap, fork and evaluate: [docs/running-simulations.md](docs/running-simulations.md), [docs/agent-swaps.md](docs/agent-swaps.md), [docs/evaluation.md](docs/evaluation.md). Launching a sweep of many runs: [docs/running-simulations.md#running-many-simulations](docs/running-simulations.md#running-many-simulations).
+How to configure, resume, swap, fork and evaluate: [docs/running-simulations.md](docs/running-simulations.md), [docs/agent-swaps.md](docs/agent-swaps.md), [docs/evaluation.md](docs/evaluation.md). Launching a sweep of many runs: [docs/running-simulations.md#running-many-simulations](docs/running-simulations.md#running-many-simulations). Reading what a run produced: [run-data.md](src/glossogen/agent_skills/analyze-runs/references/run-data.md) says which event holds the knobs, each agent's model, its tool calls, the round results and the run's cost, and which `glossogen` command reads each into a table or a transcript.
 
 ```bash
 VIRTUAL_ENV= uv run --no-sync python -m glossogen run <scenario> \

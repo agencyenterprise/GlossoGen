@@ -20,11 +20,12 @@ A local run lives in `<runs dir>/<scenario>/<run id>/`. The files that an analys
 | `agent_registered` | each agent's `model`, `provider`, `system_prompt` and tools. A resumed or derived run logs it again |
 | `injection_delivered` | the briefing that an agent got at the start of a round or a discussion phase |
 | `message_sent` | a channel message, as the channel delivered it |
+| `tool_call_invoked` | an agent's tool call: `agent_id`, `tool_name` and its `arguments`, such as a move or a message's text. Its `call_id` matches the `tool_result_received` that answers it |
 | `tool_result_received` | what an agent received from a tool call |
-| `llm_response_received` | an agent's reasoning (`thinking`), text and tool calls |
+| `llm_response_received` | an agent's reasoning (`thinking`), text, tool calls and token `usage` |
 | `round_result_recorded` | whether the round succeeded, and why |
 | `round_ended` | what ended the round (`trigger`) |
-| `simulation_ended` | why the run ended |
+| `simulation_ended` | why the run ended (`reason`: `scenario_complete`, `error` or `killed`), and the run's `total_messages` and `total_cost_usd`. A resumed run logs one per process, and the last one holds the total. A run without it has not finished |
 | events named after the scenario | the scenario's own records, often including each round's ground truth |
 
 A model's reasoning is in the log only when its provider returned it. An empty `thinking` does not show that the model did not reason.
