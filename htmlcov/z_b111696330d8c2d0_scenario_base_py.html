@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_b111696330d8c2d0_scenario_name_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-02 14:18 +0000
+            created at 2026-12-02 14:36 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -118,7 +118,7 @@
     <p class="run"><span class="n"><a id="t34" href="#t34">34</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">models</span><span class="op">.</span><span class="nam">canvas</span> <span class="key">import</span> <span class="nam">CanvasDrawing</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t35" href="#t35">35</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">models</span><span class="op">.</span><span class="nam">channel</span> <span class="key">import</span> <span class="nam">Channel</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t36" href="#t36">36</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">models</span><span class="op">.</span><span class="nam">event</span> <span class="key">import</span> <span class="nam">AgentSwappedMidRun</span><span class="op">,</span> <span class="nam">SimulationEvent</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t37" href="#t37">37</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">models</span><span class="op">.</span><span class="nam">mcp_responses</span> <span class="key">import</span> <span class="nam">SendMessageResult</span><span class="op">,</span> <span class="nam">SendReceipt</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t37" href="#t37">37</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">models</span><span class="op">.</span><span class="nam">mcp_responses</span> <span class="key">import</span> <span class="nam">DrawingSendResult</span><span class="op">,</span> <span class="nam">SendMessageResult</span><span class="op">,</span> <span class="nam">SendReceipt</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t38" href="#t38">38</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">models</span><span class="op">.</span><span class="nam">model_consumer</span> <span class="key">import</span> <span class="nam">ModelConsumer</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t39" href="#t39">39</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">models</span><span class="op">.</span><span class="nam">read_notifications_schema</span> <span class="key">import</span> <span class="nam">READ_NOTIFICATIONS_DESCRIPTION</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t40" href="#t40">40</a></span><span class="t"><span class="key">from</span> <span class="nam">glossogen</span><span class="op">.</span><span class="nam">models</span><span class="op">.</span><span class="nam">runner_prompts</span> <span class="key">import</span> <span class="nam">RunnerPrompts</span>&nbsp;</span><span class="r"></span></p>
@@ -218,7 +218,7 @@
     <p class="exc show_exc"><span class="n"><a id="t134" href="#t134">134</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="exc show_exc"><span class="n"><a id="t135" href="#t135">135</a></span><span class="t">    <span class="key">async</span> <span class="key">def</span> <span class="nam">publish_drawing</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="exc show_exc"><span class="n"><a id="t136" href="#t136">136</a></span><span class="t">        <span class="nam">self</span><span class="op">,</span> <span class="nam">agent_id</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">channel_id</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">drawing</span><span class="op">:</span> <span class="nam">CanvasDrawing</span><span class="op">,</span> <span class="nam">force</span><span class="op">:</span> <span class="nam">bool</span>&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t137" href="#t137">137</a></span><span class="t">    <span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">SendMessageResult</span><span class="op">:</span> <span class="op">...</span>&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t137" href="#t137">137</a></span><span class="t">    <span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">DrawingSendResult</span><span class="op">:</span> <span class="op">...</span>&nbsp;</span><span class="r"></span></p>
     <p class="exc show_exc"><span class="n"><a id="t138" href="#t138">138</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="exc show_exc"><span class="n"><a id="t139" href="#t139">139</a></span><span class="t">    <span class="key">async</span> <span class="key">def</span> <span class="nam">direct_channel_for</span><span class="op">(</span><span class="nam">self</span><span class="op">,</span> <span class="nam">agent_id</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">recipient_agent_ids</span><span class="op">:</span> <span class="nam">list</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">str</span><span class="op">:</span> <span class="op">...</span>&nbsp;</span><span class="r"></span></p>
     <p class="exc show_exc"><span class="n"><a id="t140" href="#t140">140</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -1119,7 +1119,7 @@
             <a class="nav" href="z_b111696330d8c2d0_scenario_name_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-02 14:18 +0000
+            created at 2026-12-02 14:36 +0000
         </p>
     </div>
 </footer>
