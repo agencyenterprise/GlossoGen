@@ -392,10 +392,11 @@ def _probe_prompts_render_for_every_question(built: BuiltScenario) -> str | None
 
 
 def _explanation_prompts_render(built: BuiltScenario) -> str | None:
-    """Every registered protocol-explanation template renders with no variables.
+    """Every registered protocol-explanation template renders with the config's variables.
 
-    That is how the metric renders them, so a template that grew a ``{{ ... }}``
-    raises there. Scenarios without an explanation config pass trivially.
+    That is how the metric renders them, so a template that names a variable the
+    config does not supply raises there. Scenarios without an explanation config
+    pass trivially.
     """
     config = built.scenario.get_protocol_explanation_config()
     if config is None:
@@ -403,7 +404,9 @@ def _explanation_prompts_render(built: BuiltScenario) -> str | None:
     renderer = TemplateRenderer(prompts_dirs=[config.prompts_dir])
     for template_name in sorted(set(config.role_templates.values())):
         try:
-            renderer.render(template_name=template_name, template_variables={})
+            renderer.render(
+                template_name=template_name, template_variables=config.template_variables
+            )
         except Exception as exc:
             logger.exception("Rendering explanation template %s failed", template_name)
             return f"{template_name} raised {type(exc).__name__}: {exc}"

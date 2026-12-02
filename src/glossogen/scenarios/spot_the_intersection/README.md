@@ -185,8 +185,15 @@ round. `knobs_canvas.json` sets it, with two viewers per team.
   an empty text and an image number, and the drawing is attached to the same
   result as a PNG. The PNG shows each painted pixel as a black square on white,
   with grey lines between the squares and no labels.
-- The team is charged one unit per painted pixel. A text run charges one unit
-  per character. `team_characters`, `round_time_budget_seconds` and the
+- `canvas_charge` sets how many pixels a drawing costs its team:
+  - `painted_pixels`: one per painted pixel. Every preset sets it.
+  - `bounding_box`: the area of the drawing's bounding box, the smallest
+    rectangle that holds every pixel it paints. Three pixels spread over 3
+    columns and 3 rows cost 9.
+
+  A text run charges one unit per character and needs `painted_pixels`. The
+  system prompt, the `send_drawing` description, the scenario description and
+  the `protocol_explanation` question state the rule. `team_characters`, `round_time_budget_seconds` and the
   fewest-wins rule count pixels in the same way. The prompts, the budget
   notices and the round results say "pixels".
 - During a round, text on the link or on a direct channel is refused. With
@@ -280,6 +287,8 @@ and `-1`.
   1 to 256, which only a canvas run reads. See [Canvas drawings](#canvas-drawings).
 - `postmortem_medium`: `text` or `canvas`, what viewers send in the discussion
   phase. See [Canvas drawings](#canvas-drawings).
+- `canvas_charge`: `painted_pixels` or `bounding_box`, how many
+  pixels a drawing costs. See [Canvas drawings](#canvas-drawings).
 - `simulated_opponent_ratio`: `null` plays both teams. With `two_teams: true`,
   a positive number simulates Team B at that fixed share of Team A's characters,
   and a `[low, high]` pair with `0 < low <= high` draws the share each round in

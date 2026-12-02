@@ -1481,11 +1481,18 @@ export interface components {
             derived_count: number;
         };
         /**
+         * CanvasCharge
+         * @description What a drawing sent during a round costs its team, in pixels.
+         * @enum {string}
+         */
+        CanvasCharge: "painted_pixels" | "bounding_box";
+        /**
          * CanvasDrawing
          * @description The pixels one message paints on a ``width`` x ``height`` canvas.
          *
          *     A drawing paints at least one pixel, each pixel inside the canvas, and no
-         *     pixel twice.
+         *     pixel twice. ``canvas_charge`` is the rule its run charged drawings by; a
+         *     drawing recorded without one was charged its painted pixels.
          */
         CanvasDrawing: {
             /** Width */
@@ -1494,6 +1501,7 @@ export interface components {
             height: number;
             /** Pixels */
             pixels: components["schemas"]["CanvasPixel"][];
+            canvas_charge: components["schemas"]["CanvasCharge"];
         };
         /**
          * CanvasPixel

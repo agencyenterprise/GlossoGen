@@ -1,7 +1,7 @@
 """The messages a recorded log shows a team was charged for.
 
-A member's message on its team's link or on a direct channel costs its team,
-its characters or, for a drawing, its painted pixels (the message's ``size``),
+A member's message on its team's link or on a direct channel costs its team
+its characters or, for a drawing, the charge that the drawing records,
 and stops costing once every member has submitted for the round. The live world
 applies that rule as messages arrive; this module applies it to an event log,
 for a resume and for the metrics that split a team's count by member.
@@ -55,7 +55,7 @@ def read_metered_messages(
                 team_id=team_id,
                 sender_agent_id=event.message.sender_agent_id,
                 channel_id=event.message.channel_id,
-                charge=event.message.size,
+                charge=event.message.charge,
             )
         )
     return metered

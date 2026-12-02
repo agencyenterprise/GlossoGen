@@ -19,9 +19,9 @@ from glossogen.engine.canvas_link import (
     LinkMedium,
     send_drawing_description,
 )
-from glossogen.models.canvas import CanvasDrawing, CanvasPixel
+from glossogen.models.canvas import CanvasCharge, CanvasDrawing, CanvasPixel
 from glossogen.models.channel import DIRECT_CHANNEL_PREFIX
-from glossogen.models.mcp_responses import SendMessageResult, SendStatus
+from glossogen.models.mcp_responses import DrawingSendResult, SendMessageResult, SendStatus
 from glossogen.scenario_contract.scenario_base import ScenarioRuntimeHandle
 from glossogen.scenario_contract.scenario_tool import ScenarioTool
 
@@ -41,6 +41,8 @@ class DrawingSender:
     ``link_channel_ids`` are the channels a drawing may go on during a round
     besides direct channels. With ``postmortem_medium`` set to ``CANVAS``, a
     drawing in the discussion phase goes on one of ``discussion_channel_ids``.
+    Each drawing records ``canvas_charge``, which the tool description states
+    and the scenario's world charges by.
     """
 
     def __init__(
@@ -50,6 +52,7 @@ class DrawingSender:
         link_channel_ids: frozenset[str],
         discussion_channel_ids: frozenset[str],
         postmortem_medium: LinkMedium,
+        canvas_charge: CanvasCharge,
         in_postmortem: Callable[[], bool],
         get_runtime: Callable[[], ScenarioRuntimeHandle],
     ) -> None:
@@ -58,6 +61,7 @@ class DrawingSender:
         self._link_channel_ids = link_channel_ids
         self._discussion_channel_ids = discussion_channel_ids
         self._draws_in_discussion = postmortem_medium == LinkMedium.CANVAS
+        self._canvas_charge = canvas_charge
         self._in_postmortem = in_postmortem
         self._get_runtime = get_runtime
 
@@ -70,6 +74,7 @@ class DrawingSender:
                 height=self._height,
                 one_to_one=False,
                 draws_in_discussion=self._draws_in_discussion,
+                canvas_charge=self._canvas_charge,
             ),
             executor=self.draw_on_channel,
         )
@@ -79,7 +84,7 @@ class DrawingSender:
 
         async def draw_to_teammate(
             agent_id: str, to: str, pixels: list[PixelPair], force: bool
-        ) -> SendMessageResult:
+        ) -> DrawingSendResult:
             channel_id = await channel_for_recipient(agent_id, to)
             return await self._send(
                 agent_id=agent_id, channel_id=channel_id, pixels=pixels, force=force
@@ -92,13 +97,14 @@ class DrawingSender:
                 height=self._height,
                 one_to_one=True,
                 draws_in_discussion=self._draws_in_discussion,
+                canvas_charge=self._canvas_charge,
             ),
             executor=draw_to_teammate,
         )
 
     async def draw_on_channel(
         self, agent_id: str, channel_id: str, pixels: list[PixelPair], force: bool
-    ) -> SendMessageResult:
+    ) -> DrawingSendResult:
         """Post a drawing of ``pixels`` on ``channel_id``."""
         return await self._send(
             agent_id=agent_id, channel_id=channel_id, pixels=pixels, force=force
@@ -106,7 +112,7 @@ class DrawingSender:
 
     async def _send(
         self, agent_id: str, channel_id: str, pixels: list[PixelPair], force: bool
-    ) -> SendMessageResult:
+    ) -> DrawingSendResult:
         """Publish the drawing, or refuse it on a channel the current phase does not draw on.
 
         Raises ``ValueError`` for pixels that do not make a drawing on this
@@ -115,12 +121,13 @@ class DrawingSender:
         runtime = self._get_runtime()
         refusal = self._channel_refusal(channel_id=channel_id)
         if refusal is not None:
-            return rejected_send(detail=refusal, current_round=runtime.current_round)
+            return _rejected_drawing(detail=refusal, current_round=runtime.current_round)
         try:
             drawing = CanvasDrawing(
                 width=self._width,
                 height=self._height,
                 pixels=[CanvasPixel(x=x, y=y) for x, y in pixels],
+                canvas_charge=self._canvas_charge,
             )
         except ValidationError as error:
             raise ValueError(_drawing_error(error=error)) from error
@@ -142,7 +149,7 @@ class DrawingSender:
 
 
 def rejected_send(detail: str, current_round: int) -> SendMessageResult:
-    """A refused send, with the reason the agent reads."""
+    """A refused text send, with the reason the agent reads."""
     return SendMessageResult(
         status=SendStatus.REJECTED,
         detail=detail,
@@ -150,6 +157,18 @@ def rejected_send(detail: str, current_round: int) -> SendMessageResult:
         token_count=0,
         current_round=current_round,
         message_id=None,
+    )
+
+
+def _rejected_drawing(detail: str, current_round: int) -> DrawingSendResult:
+    """A refused drawing, which cost nothing, with the reason the agent reads."""
+    return DrawingSendResult(
+        status=SendStatus.REJECTED,
+        detail=detail,
+        new_messages=[],
+        current_round=current_round,
+        message_id=None,
+        drawing_charge=0,
     )
 
 

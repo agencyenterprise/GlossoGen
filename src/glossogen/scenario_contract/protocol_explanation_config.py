@@ -10,7 +10,8 @@ agent is asked to describe its protocol in terms grounded in the scenario.
 string to the set of role names it covers (e.g. ``"field_observer"`` expanding
 to ``{"Field Observer", "Field Observer A", "Field Observer B"}`` in two-team
 scenarios); ``role_templates`` maps each filter to its template file name inside
-``prompts_dir``. Agents whose role name is not covered by any filter fall back
+``prompts_dir``; ``template_variables`` are the variables every template is
+rendered with. Agents whose role name is not covered by any filter fall back
 to the metric's generic prompt.
 """
 
@@ -24,3 +25,4 @@ class ProtocolExplanationConfig(NamedTuple):
     prompts_dir: Path
     role_groups: dict[str, frozenset[str]]
     role_templates: dict[str, str]
+    template_variables: dict[str, object]

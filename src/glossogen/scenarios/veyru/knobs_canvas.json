@@ -3,6 +3,7 @@
   "canvas_width": 16,
   "link_medium": "canvas",
   "postmortem_medium": "text",
+  "canvas_charge": "painted_pixels",
   "announce_swap": false,
   "channel_noise_level": 0.0,
   "easy_round_numbers": [],

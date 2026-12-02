@@ -87,7 +87,8 @@ def restore_outcomes_from_events(
     a team already knows the channel it works on.
 
     Walks the events once, groups per-round/per-team data from
-    ``message_sent`` (character totals on link channels),
+    ``message_sent`` (charge totals on link channels: characters, or for a
+    drawing its recorded charge),
     ``veyru_stabilization_judged`` (per-team stages stabilized), and
     ``round_ended`` (which rounds completed), then appends one
     ``VeyruOutcome`` per completed round per team. A team is stabilized when
@@ -110,7 +111,7 @@ def restore_outcomes_from_events(
             if channel_id in channels_by_team:
                 team_id = channels_by_team[channel_id]
                 bucket = characters_by_round_team.setdefault(round_number, {})
-                bucket[team_id] = bucket.get(team_id, 0) + len(event.message.text)
+                bucket[team_id] = bucket.get(team_id, 0) + event.message.charge
         elif isinstance(event, VeyruStabilizationJudged):
             if not event.judge_match:
                 continue

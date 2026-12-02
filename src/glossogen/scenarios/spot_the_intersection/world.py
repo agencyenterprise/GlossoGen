@@ -14,10 +14,7 @@ from its log.
 from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
-from glossogen.engine.canvas_link import (
-    LinkMedium,
-    charge_unit,
-)
+from glossogen.engine.canvas_link import LinkMedium, charge_unit
 from glossogen.engine.round_outcome_log import RoundOutcomeLog
 from glossogen.engine.round_world import RoundWorld
 from glossogen.engine.team_declaration import TeamSpec
@@ -318,13 +315,18 @@ class SpotTheIntersectionWorld(RoundWorld):
         )
         self._charge(team=team, agent_id=agent_id, amount=len(text))
 
-    def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> None:
-        """Meter a drawing by its painted pixels until its team locks, as ``on_message`` does."""
+    def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> int:
+        """Meter a drawing by its recorded charge until its team locks.
+
+        Returns the pixels charged, 0 when the drawing costs no team.
+        """
         team = self._charged_team(agent_id=agent_id, channel_id=channel_id)
         if team is None:
-            return
-        super().on_drawing(agent_id=agent_id, channel_id=team.link_channel_id, drawing=drawing)
-        self._charge(team=team, agent_id=agent_id, amount=drawing.pixel_count)
+            return 0
+        amount = drawing.charge
+        self.charge_team_budget(agent_id=agent_id, channel_id=team.link_channel_id, amount=amount)
+        self._charge(team=team, agent_id=agent_id, amount=amount)
+        return amount
 
     def _charged_team(self, agent_id: str, channel_id: str) -> TeamState | None:
         """The team a message costs, or ``None`` when it costs no team.

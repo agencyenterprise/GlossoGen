@@ -12,8 +12,9 @@ from typing import Annotated, Self
 
 from pydantic import Field, model_validator
 
-from glossogen.engine.canvas_link import LinkMedium
+from glossogen.engine.canvas_link import LinkMedium, check_canvas_charge
 from glossogen.engine.drawing_sender import MAX_CANVAS_SIDE
+from glossogen.models.canvas import CanvasCharge
 from glossogen.scenario_contract.base_knobs import BaseKnobs
 from glossogen.scenarios.spot_the_intersection.board_generation import (
     BoardSettings,
@@ -65,9 +66,12 @@ class SpotTheIntersectionKnobs(BaseKnobs):
 
     ``link_medium`` sets what a viewer sends during a round: text (``text``), or
     drawings on a ``canvas_width`` x ``canvas_height`` canvas (``canvas``), which
-    its teammates receive as images. Under ``canvas`` a team is charged a pixel
-    for each painted pixel where it would be charged a character, and channel
-    noise is off. The canvas size is read only under ``canvas``.
+    its teammates receive as images. Under ``canvas`` a team is charged pixels
+    for each drawing where it would be charged characters, and channel noise is
+    off. The canvas size is read only under ``canvas``. ``canvas_charge`` sets
+    how many pixels a drawing costs: the pixels it paints (``painted_pixels``),
+    or the area of its bounding box, the smallest rectangle that holds every
+    pixel it paints (``bounding_box``). A text run sets ``painted_pixels``.
 
     ``postmortem_mode`` sets who posts in each discussion phase: every viewer
     on the team's discussion channel (``whole_team``), one viewer on it
@@ -102,6 +106,7 @@ class SpotTheIntersectionKnobs(BaseKnobs):
     postmortem_character_limit: int
     link_medium: LinkMedium
     postmortem_medium: LinkMedium
+    canvas_charge: CanvasCharge
     canvas_width: int = Field(ge=1, le=MAX_CANVAS_SIDE)
     canvas_height: int = Field(ge=1, le=MAX_CANVAS_SIDE)
 
@@ -213,6 +218,11 @@ class SpotTheIntersectionKnobs(BaseKnobs):
                 "direct channels are closed in the discussion phase "
                 f"(got messaging={self.messaging.value!r})"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_canvas_charge(self) -> Self:
+        check_canvas_charge(link_medium=self.link_medium, canvas_charge=self.canvas_charge)
         return self
 
     @model_validator(mode="after")

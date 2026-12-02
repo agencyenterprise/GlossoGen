@@ -70,7 +70,7 @@ def probe_tree(tmp_path: Path, template_body: str, inputs: dict[str, str]) -> Pr
 
 
 def explanation_tree(tmp_path: Path, template_body: str) -> ProtocolExplanationConfig:
-    """One registered explanation template, which the metric renders with no variables."""
+    """One registered explanation template, which the metric renders with no variables here."""
     prompts = tmp_path / "explain"
     prompts.mkdir(parents=True, exist_ok=True)
     (prompts / "engineer_describe.jinja").write_text(template_body, encoding="utf-8")
@@ -78,6 +78,7 @@ def explanation_tree(tmp_path: Path, template_body: str) -> ProtocolExplanationC
         prompts_dir=prompts,
         role_groups={"engineer": frozenset({"Stabilization Engineer"})},
         role_templates={"engineer": "engineer_describe.jinja"},
+        template_variables={},
     )
 
 

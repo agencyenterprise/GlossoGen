@@ -3557,6 +3557,15 @@
         "title": "BranchSourceSummary",
         "description": "One source run that has been used as a derivation parent.\n\n``source_run`` is the parent's full summary; ``derived_count`` is how many\nruns (replace-agent, fork-at-round, cross-run-replace-agent source A)\nbranch from it."
       },
+      "CanvasCharge": {
+        "type": "string",
+        "enum": [
+          "painted_pixels",
+          "bounding_box"
+        ],
+        "title": "CanvasCharge",
+        "description": "What a drawing sent during a round costs its team, in pixels."
+      },
       "CanvasDrawing": {
         "properties": {
           "width": {
@@ -3576,16 +3585,20 @@
             "type": "array",
             "minItems": 1,
             "title": "Pixels"
+          },
+          "canvas_charge": {
+            "$ref": "#/components/schemas/CanvasCharge"
           }
         },
         "type": "object",
         "required": [
           "width",
           "height",
-          "pixels"
+          "pixels",
+          "canvas_charge"
         ],
         "title": "CanvasDrawing",
-        "description": "The pixels one message paints on a ``width`` x ``height`` canvas.\n\nA drawing paints at least one pixel, each pixel inside the canvas, and no\npixel twice."
+        "description": "The pixels one message paints on a ``width`` x ``height`` canvas.\n\nA drawing paints at least one pixel, each pixel inside the canvas, and no\npixel twice. ``canvas_charge`` is the rule its run charged drawings by; a\ndrawing recorded without one was charged its painted pixels."
       },
       "CanvasPixel": {
         "properties": {

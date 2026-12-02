@@ -188,6 +188,7 @@ class ProtocolExplanationMetric(Metric):
                 renderer=renderer,
                 role_to_template=role_to_template,
                 role_name=agent.role_name,
+                config=config,
             )
             try:
                 probe = await run_structured_probe(
@@ -290,12 +291,15 @@ def _resolve_probe_prompt(
     renderer: TemplateRenderer | None,
     role_to_template: dict[str, str],
     role_name: str,
+    config: ProtocolExplanationConfig | None,
 ) -> _ResolvedPrompt:
     """Render the scenario template for this role, or fall back to the generic prompt."""
     template_name = role_to_template.get(role_name)
-    if renderer is None or template_name is None:
+    if renderer is None or template_name is None or config is None:
         return _ResolvedPrompt(prompt_text=_GENERIC_PROBE_PROMPT, template_name=None)
-    prompt_text = renderer.render(template_name=template_name, template_variables={})
+    prompt_text = renderer.render(
+        template_name=template_name, template_variables=config.template_variables
+    )
     return _ResolvedPrompt(prompt_text=prompt_text, template_name=template_name)
 
 

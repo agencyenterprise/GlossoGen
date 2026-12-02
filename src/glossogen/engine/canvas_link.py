@@ -4,15 +4,18 @@ With ``LinkMedium.TEXT`` an agent sends text with ``send_message`` and its team 
 charged one unit per character. With ``LinkMedium.CANVAS`` an agent sends
 drawings with ``send_drawing`` (see :mod:`glossogen.engine.drawing_sender`): it
 names the pixels to paint on a canvas, its teammates receive the drawing as an
-image, and its team is charged one unit per painted pixel. A scenario's
-discussion phase carries text, or with a ``CANVAS`` postmortem medium drawings,
-which cost nothing.
+image, and its team is charged for the drawing by the run's ``CanvasCharge``,
+which the drawing records: its painted pixels or the area of its bounding box.
+A scenario's discussion phase carries text, or with a ``CANVAS`` postmortem
+medium drawings, which cost nothing.
 
 A scenario's scoring code may count a team's charge in fields called
 ``characters``. Under ``CANVAS`` those fields hold pixels.
 """
 
 from enum import StrEnum
+
+from glossogen.models.canvas import CanvasCharge
 
 SEND_DRAWING_TOOL = "send_drawing"
 
@@ -22,6 +25,17 @@ class LinkMedium(StrEnum):
 
     TEXT = "text"
     CANVAS = "canvas"
+
+
+def check_canvas_charge(link_medium: LinkMedium, canvas_charge: CanvasCharge) -> None:
+    """Raise ``ValueError`` for a ``canvas_charge`` other than painted pixels on a text link."""
+    if canvas_charge == CanvasCharge.PAINTED_PIXELS or link_medium == LinkMedium.CANVAS:
+        return
+    raise ValueError(
+        f"canvas_charge={canvas_charge.value!r} needs link_medium={LinkMedium.CANVAS.value!r}: "
+        "a text run sends no drawings to charge "
+        f"(got link_medium={link_medium.value!r})"
+    )
 
 
 def charge_unit(medium: LinkMedium) -> str:
@@ -70,11 +84,16 @@ DRAWING_REFUSED_OFF_DISCUSSION = (
 
 
 def send_drawing_description(
-    width: int, height: int, one_to_one: bool, draws_in_discussion: bool
+    width: int,
+    height: int,
+    one_to_one: bool,
+    draws_in_discussion: bool,
+    canvas_charge: CanvasCharge,
 ) -> str:
     """The ``send_drawing`` tool description for a ``width`` x ``height`` canvas.
 
-    With ``draws_in_discussion`` it also tells the agent to draw on the discussion
+    It states what a drawing during a round costs under ``canvas_charge``. With
+    ``draws_in_discussion`` it also tells the agent to draw on the discussion
     channel during the discussion phase, where drawings cost nothing.
     """
     if one_to_one:
@@ -95,8 +114,18 @@ def send_drawing_description(
         f"Send a drawing on a blank {width}x{height} canvas of white pixels. List the pixels "
         f"to paint black as [x, y] pairs, for example [[0, 0], [3, 1]]: x is the column (0 to "
         f"{width - 1}, left to right) and y the row (0 to {height - 1}, top to bottom). "
-        f"{destination} The recipient sees only the "
-        "image, never the coordinates. Each painted pixel during a round is charged to your "
-        f"team as one unit.{discussion} If new messages arrived since you last read them, the "
-        "drawing is held and the new messages are returned; set force=true to send regardless."
+        f"{destination} The recipient sees only the image, never the coordinates. "
+        f"{_charge_sentence(canvas_charge=canvas_charge)}"
+        f"{discussion} If new messages arrived since you last read them, the drawing is held "
+        "and the new messages are returned; set force=true to send regardless."
     )
+
+
+def _charge_sentence(canvas_charge: CanvasCharge) -> str:
+    """The tool description's sentence on what a drawing during a round costs."""
+    if canvas_charge == CanvasCharge.BOUNDING_BOX:
+        return (
+            "Each drawing during a round is charged to your team one unit per pixel of its "
+            "bounding box, the smallest rectangle that holds every pixel it paints."
+        )
+    return "Each painted pixel during a round is charged to your team as one unit."

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from glossogen.models.canvas import CanvasDrawing, CanvasPixel
+from glossogen.models.canvas import CanvasCharge, CanvasDrawing, CanvasPixel
 from glossogen.models.event import MessageSent, ToolResultReceived, WorldEventDelivered
 from glossogen.scenario_contract.protocol import SimulationScenario
 from glossogen.scenarios.veyru.ids import (
@@ -196,13 +196,21 @@ def test_each_link_bills_its_drawings_to_its_own_team_after_the_swap() -> None:
         agent_id=arrived_on_a,
         channel_id=LINK_A_CHANNEL_ID,
         drawing=CanvasDrawing(
-            width=16, height=16, pixels=[CanvasPixel(x=x, y=0) for x in range(5)]
+            width=16,
+            height=16,
+            pixels=[CanvasPixel(x=x, y=0) for x in range(5)],
+            canvas_charge=CanvasCharge.PAINTED_PIXELS,
         ),
     )
     world.on_drawing(
         agent_id=arrived_on_b,
         channel_id=LINK_B_CHANNEL_ID,
-        drawing=CanvasDrawing(width=16, height=16, pixels=[CanvasPixel(x=0, y=0)]),
+        drawing=CanvasDrawing(
+            width=16,
+            height=16,
+            pixels=[CanvasPixel(x=0, y=0)],
+            canvas_charge=CanvasCharge.PAINTED_PIXELS,
+        ),
     )
 
     assert world.characters_used(team_id=TEAM_A_ID) == 5
