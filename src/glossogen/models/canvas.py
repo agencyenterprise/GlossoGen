@@ -52,6 +52,13 @@ class CanvasDrawing(BaseModel):
         """How many pixels the drawing paints."""
         return len(self.pixels)
 
+    @property
+    def bounding_box_area(self) -> int:
+        """The pixels in the smallest rectangle that holds every painted pixel."""
+        columns = [pixel.x for pixel in self.pixels]
+        rows = [pixel.y for pixel in self.pixels]
+        return (max(columns) - min(columns) + 1) * (max(rows) - min(rows) + 1)
+
     def as_text(self) -> str:
         """The drawing as one line: its size, pixel count and each painted pixel as ``[x, y]``."""
         pixels = " ".join(f"[{pixel.x}, {pixel.y}]" for pixel in self.pixels)

@@ -8,7 +8,7 @@ LLM judge, and whether the agents send text or canvas drawings.
 
 from pydantic import Field, model_validator
 
-from glossogen.engine.canvas_link import LinkMedium
+from glossogen.engine.canvas_link import CanvasCharge, LinkMedium, check_canvas_charge
 from glossogen.engine.drawing_sender import MAX_CANVAS_SIDE
 from glossogen.model_catalog.provider_catalog import Provider
 from glossogen.models.agent_model_settings import JudgeModelSettings
@@ -63,8 +63,12 @@ class VeyruKnobs(BaseKnobs):
     ``link_medium`` sets what the agents send on the comm link during a round:
     text (``text``), or drawings on a ``canvas_width`` x ``canvas_height``
     canvas (``canvas``), which the other agent receives as an image. Under
-    ``canvas`` every painted pixel costs one simulated second where a
-    character would, channel noise is off, and the intern is off.
+    ``canvas`` a drawing costs one simulated second per pixel where a message
+    costs one per character, channel noise is off, and the intern is off.
+    ``canvas_charge`` sets how many pixels a drawing costs: the pixels it paints
+    (``painted_pixels``), the area of its bounding box, the smallest rectangle
+    that holds every pixel it paints (``bounding_box``), or the area of the
+    whole canvas (``canvas_area``). A text run sets ``painted_pixels``.
     ``postmortem_medium`` sets what the agents send on the discussion channel
     in the discussion phase: text (``text``), or drawings on the same canvas
     (``canvas``), which cost nothing. ``canvas`` needs ``link_medium`` set to
@@ -86,6 +90,7 @@ class VeyruKnobs(BaseKnobs):
     easy_round_numbers: frozenset[int]
     link_medium: LinkMedium
     postmortem_medium: LinkMedium
+    canvas_charge: CanvasCharge
     canvas_width: int = Field(ge=1, le=MAX_CANVAS_SIDE)
     canvas_height: int = Field(ge=1, le=MAX_CANVAS_SIDE)
 
@@ -121,6 +126,11 @@ class VeyruKnobs(BaseKnobs):
                 f"link_medium={LinkMedium.CANVAS.value!r} needs intern_enabled=false: the "
                 "intern's prompt describes a text link"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_canvas_charge(self) -> "VeyruKnobs":
+        check_canvas_charge(link_medium=self.link_medium, canvas_charge=self.canvas_charge)
         return self
 
     @model_validator(mode="after")

@@ -16,6 +16,7 @@ from glossogen.engine.canvas_link import (
     DRAWING_REFUSED_OFF_DISCUSSION,
     DRAWING_REFUSED_ON_CHANNEL,
     SEND_DRAWING_TOOL,
+    CanvasCharge,
     LinkMedium,
     send_drawing_description,
 )
@@ -41,6 +42,8 @@ class DrawingSender:
     ``link_channel_ids`` are the channels a drawing may go on during a round
     besides direct channels. With ``postmortem_medium`` set to ``CANVAS``, a
     drawing in the discussion phase goes on one of ``discussion_channel_ids``.
+    ``canvas_charge`` is what the tool description says a drawing costs; the
+    scenario's world does the charging.
     """
 
     def __init__(
@@ -50,6 +53,7 @@ class DrawingSender:
         link_channel_ids: frozenset[str],
         discussion_channel_ids: frozenset[str],
         postmortem_medium: LinkMedium,
+        canvas_charge: CanvasCharge,
         in_postmortem: Callable[[], bool],
         get_runtime: Callable[[], ScenarioRuntimeHandle],
     ) -> None:
@@ -58,6 +62,7 @@ class DrawingSender:
         self._link_channel_ids = link_channel_ids
         self._discussion_channel_ids = discussion_channel_ids
         self._draws_in_discussion = postmortem_medium == LinkMedium.CANVAS
+        self._canvas_charge = canvas_charge
         self._in_postmortem = in_postmortem
         self._get_runtime = get_runtime
 
@@ -70,6 +75,7 @@ class DrawingSender:
                 height=self._height,
                 one_to_one=False,
                 draws_in_discussion=self._draws_in_discussion,
+                canvas_charge=self._canvas_charge,
             ),
             executor=self.draw_on_channel,
         )
@@ -92,6 +98,7 @@ class DrawingSender:
                 height=self._height,
                 one_to_one=True,
                 draws_in_discussion=self._draws_in_discussion,
+                canvas_charge=self._canvas_charge,
             ),
             executor=draw_to_teammate,
         )

@@ -224,6 +224,7 @@ class VeyruScenario(SimulationScenario):
             postmortem_channel_ids=type(self).postmortem_channel_ids,
             postmortem_globally_disabled=knobs.postmortem_disabled_at_start,
             link_medium=knobs.link_medium,
+            canvas_charge=knobs.canvas_charge,
         )
         self._drawing_sender = DrawingSender(
             width=knobs.canvas_width,
@@ -231,6 +232,7 @@ class VeyruScenario(SimulationScenario):
             link_channel_ids=LINK_CHANNEL_IDS,
             discussion_channel_ids=POSTMORTEM_CHANNEL_IDS,
             postmortem_medium=knobs.postmortem_medium,
+            canvas_charge=knobs.canvas_charge,
             in_postmortem=lambda: self._world.in_postmortem,
             get_runtime=lambda: self.runtime,
         )
@@ -240,10 +242,17 @@ class VeyruScenario(SimulationScenario):
         return {
             "canvas": self._knobs.link_medium == LinkMedium.CANVAS,
             "canvas_postmortem": self._knobs.postmortem_medium == LinkMedium.CANVAS,
-            "canvas_width": self._knobs.canvas_width,
-            "canvas_height": self._knobs.canvas_height,
+            **self._charge_variables(),
             "unit_singular": charge_unit_singular(medium=self._knobs.link_medium),
             "no_budget": self._knobs.round_time_budget_seconds == NO_TIME_BUDGET,
+        }
+
+    def _charge_variables(self) -> dict[str, object]:
+        """The template variables that word what a drawing cost."""
+        return {
+            "canvas_charge": self._knobs.canvas_charge.value,
+            "canvas_width": self._knobs.canvas_width,
+            "canvas_height": self._knobs.canvas_height,
         }
 
     def scenario_description(self) -> str:
@@ -652,4 +661,5 @@ class VeyruScenario(SimulationScenario):
                 "field_observer": observer_template,
                 "stabilization_engineer": engineer_template,
             },
+            template_variables=self._charge_variables(),
         )

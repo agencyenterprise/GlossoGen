@@ -5,14 +5,14 @@ team whose budget it spends, counting task channels only, and tracks which
 points in the round budget each team has already been told about.
 
 A scenario adds its own budget rule by overriding ``on_message`` and calling up,
-which is what makes the total accumulate. A canvas drawing is charged its
-painted pixels through ``on_drawing``, into the same total. ``characters_used``
+which is what makes the total accumulate. A scenario with a canvas link
+overrides ``on_drawing`` and adds the drawing's charge to the same total with
+``charge_team_budget``. ``characters_used``
 reads the running total, ``claim_round_budget_threshold`` answers whether an announcement is still
 owed, and ``begin_round`` clears both at a round boundary.
 """
 
 from glossogen.engine.team_declaration import TeamSpec
-from glossogen.models.canvas import CanvasDrawing
 from glossogen.scenario_contract.scenario_world import ScenarioWorld
 
 
@@ -140,16 +140,14 @@ class RoundWorld(ScenarioWorld):
         message was sent.
         """
         _ = token_count
-        self._charge_team_budget(agent_id=agent_id, channel_id=channel_id, amount=len(text))
+        self.charge_team_budget(agent_id=agent_id, channel_id=channel_id, amount=len(text))
 
-    def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> None:
-        """Charge a drawing's painted pixels as ``on_message`` charges characters."""
-        self._charge_team_budget(
-            agent_id=agent_id, channel_id=channel_id, amount=drawing.pixel_count
-        )
+    def charge_team_budget(self, agent_id: str, channel_id: str, amount: int) -> None:
+        """Add ``amount`` to the team whose budget a message on ``channel_id`` spends.
 
-    def _charge_team_budget(self, agent_id: str, channel_id: str, amount: int) -> None:
-        """Add ``amount`` to the team whose budget a message on ``channel_id`` spends."""
+        The team is found as ``on_message`` describes. Nothing is charged off a
+        task channel.
+        """
         if channel_id not in self._task_channel_ids:
             return
         team_id = self._team_id_by_task_channel_id.get(channel_id)

@@ -1,5 +1,6 @@
 """Rebuilding veyru outcomes from an event log decides stabilization per team."""
 
+from glossogen.engine.canvas_link import CanvasCharge
 from glossogen.engine.round_outcome_log import RoundOutcomeLog
 from glossogen.models.event import RoundEnded
 from glossogen.scenarios.veyru.events import VeyruStabilizationJudged
@@ -65,7 +66,11 @@ def test_a_mixed_outcome_round_records_the_stabilized_team_as_stabilized() -> No
     ]
 
     restore_outcomes_from_events(
-        teams=teams, veyru_cases=cases, events=events, outcome_log=outcome_log
+        teams=teams,
+        veyru_cases=cases,
+        events=events,
+        outcome_log=outcome_log,
+        canvas_charge=CanvasCharge.PAINTED_PIXELS,
     )
 
     team_a = outcome_log.recorded_for(team_id=TEAM_A_ID, round_number=1)
@@ -92,7 +97,11 @@ def test_a_team_short_of_the_last_stage_is_not_stabilized() -> None:
     ]
 
     restore_outcomes_from_events(
-        teams=teams, veyru_cases=cases, events=events, outcome_log=outcome_log
+        teams=teams,
+        veyru_cases=cases,
+        events=events,
+        outcome_log=outcome_log,
+        canvas_charge=CanvasCharge.PAINTED_PIXELS,
     )
 
     team_b = outcome_log.recorded_for(team_id=TEAM_B_ID, round_number=1)

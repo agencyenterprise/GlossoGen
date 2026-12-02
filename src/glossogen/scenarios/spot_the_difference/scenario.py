@@ -419,6 +419,7 @@ class SpotTheDifferenceScenario(SimulationScenario):
             prompts_dir=scenario_root / "prompts" / "describe",
             role_groups={"viewer": _VIEWER_ROLE_NAMES},
             role_templates={"viewer": "viewer_describe.jinja"},
+            template_variables={},
         )
 
     def get_world(self) -> ScenarioWorld:

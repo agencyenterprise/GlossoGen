@@ -321,6 +321,7 @@ class DriveModuleRepairScenario(SimulationScenario):
                 "diagnostics_engineer": "diagnostics_engineer_describe.jinja",
                 "spec_engineer": "spec_engineer_describe.jinja",
             },
+            template_variables={},
         )
 
     def get_protocol_probe_config(self) -> ProtocolProbeConfig | None:

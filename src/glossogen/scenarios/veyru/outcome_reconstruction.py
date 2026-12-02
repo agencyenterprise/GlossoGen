@@ -14,6 +14,7 @@ Each entry point returns the same ``VeyruOutcome`` shape:
 
 from typing import Any
 
+from glossogen.engine.canvas_link import CanvasCharge, message_charge
 from glossogen.engine.round_outcome_log import RoundOutcomeLog
 from glossogen.models.event import MessageSent, RoundEnded
 from glossogen.scenarios.veyru.events import VeyruStabilizationJudged
@@ -80,6 +81,7 @@ def restore_outcomes_from_events(
     veyru_cases: list[VeyruCase],
     events: list[Any],
     outcome_log: RoundOutcomeLog[VeyruOutcome],
+    canvas_charge: CanvasCharge,
 ) -> None:
     """Seed per-team ``outcomes`` from a JSONL event list.
 
@@ -87,7 +89,8 @@ def restore_outcomes_from_events(
     a team already knows the channel it works on.
 
     Walks the events once, groups per-round/per-team data from
-    ``message_sent`` (character totals on link channels),
+    ``message_sent`` (charge totals on link channels: characters, or for a
+    drawing its charge under ``canvas_charge``),
     ``veyru_stabilization_judged`` (per-team stages stabilized), and
     ``round_ended`` (which rounds completed), then appends one
     ``VeyruOutcome`` per completed round per team. A team is stabilized when
@@ -110,7 +113,9 @@ def restore_outcomes_from_events(
             if channel_id in channels_by_team:
                 team_id = channels_by_team[channel_id]
                 bucket = characters_by_round_team.setdefault(round_number, {})
-                bucket[team_id] = bucket.get(team_id, 0) + len(event.message.text)
+                bucket[team_id] = bucket.get(team_id, 0) + message_charge(
+                    message=event.message, canvas_charge=canvas_charge
+                )
         elif isinstance(event, VeyruStabilizationJudged):
             if not event.judge_match:
                 continue
