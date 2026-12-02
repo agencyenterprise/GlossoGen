@@ -2735,14 +2735,16 @@ pixels to paint, and the recipients receive the drawing as an image.</p>
   height and the painted pixels) and posts it with
   <code>self.runtime.publish_drawing(agent_id, channel_id, drawing, force)</code>. The
   call applies <code>validate_outgoing_message</code> and the unread-messages check as
-  <code>publish_message</code> does. The tool can return the <code>SendMessageResult</code> it gets
+  <code>publish_message</code> does. The tool can return the <code>DrawingSendResult</code> it gets
   back.</li>
 <li>The stored message has an empty <code>text</code> and the drawing in its <code>drawing</code>
   field. <code>transform_outgoing_message</code> does not run on it.</li>
 <li>The world receives <code>on_drawing(agent_id, channel_id, drawing)</code> in place of
   <code>on_message</code>, then <code>on_message_async</code> with the drawing on the <code>MessageEvent</code>.
-  The default <code>on_drawing</code> does nothing, so a world that charges for drawings
-  overrides it.</li>
+  <code>on_drawing</code> returns what the drawing cost the sender's team, and the send
+  result gives that number to the sender as <code>drawing_charge</code>. The default
+  <code>on_drawing</code> charges nothing and returns 0, so a world that charges for
+  drawings overrides it.</li>
 <li><code>read_channel</code> and a held send list a drawing with an empty text and an image
   number, and attach the drawing as a PNG to the same tool result. The model
   receives the image, not the coordinates. The event log records the PNG on
