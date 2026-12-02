@@ -104,6 +104,24 @@ def test_the_agents_are_told_a_drawing_costs_its_bounding_box() -> None:
     assert not any("Every pixel painted on the link" in prompt for prompt in prompts)
 
 
+def test_the_round_briefing_prices_a_second_by_the_bounding_box() -> None:
+    scenario = canvas_scenario(canvas_charge="bounding_box")
+
+    briefing = scenario.get_injection(round_number=1, agent_id=OBSERVER)
+
+    assert briefing is not None
+    assert "one pixel of a drawing's bounding box = one second" in briefing
+
+
+def test_the_painted_pixels_briefing_keeps_its_wording() -> None:
+    briefing = canvas_scenario(canvas_charge="painted_pixels").get_injection(
+        round_number=1, agent_id=OBSERVER
+    )
+
+    assert briefing is not None
+    assert "one pixel = one second" in briefing
+
+
 def test_the_painted_pixels_prompt_keeps_its_wording() -> None:
     prompts = system_prompts(scenario=canvas_scenario(canvas_charge="painted_pixels"))
 

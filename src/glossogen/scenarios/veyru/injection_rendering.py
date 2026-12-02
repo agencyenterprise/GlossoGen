@@ -280,4 +280,5 @@ def _unit_variables(knobs: VeyruKnobs) -> dict[str, str | bool]:
         "unit": charge_unit(medium=knobs.link_medium),
         "unit_singular": charge_unit_singular(medium=knobs.link_medium),
         "unit_abbreviation": charge_unit_abbreviation(medium=knobs.link_medium),
+        "canvas_charge": knobs.canvas_charge.value,
     }

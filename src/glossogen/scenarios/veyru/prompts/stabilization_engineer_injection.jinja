@@ -10,7 +10,7 @@ Veyru {{ round_number - 1 }}: {% if previous_outcome.stabilized %}STABILIZED{% e
 {% if current_case is not none %}
 --- INCOMING VEYRU ---
 Veyru {{ round_number }}
-{% if no_budget %}No time budget: drawings are free.{% else %}Time budget: {{ current_case.time_budget_seconds }}s (one {{ unit_singular }} = one second; this is the total for both of you){% endif %}
+{% if no_budget %}No time budget: drawings are free.{% else %}Time budget: {{ current_case.time_budget_seconds }}s (one {% if canvas_charge == "bounding_box" %}pixel of a drawing's bounding box{% else %}{{ unit_singular }}{% endif %} = one second; this is the total for both of you){% endif %}
 
 {% if engineer_addendum %}
 ADDITIONAL FAILURE MOTIFS — extends the symptom glossary in your system prompt:
