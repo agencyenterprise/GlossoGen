@@ -80,7 +80,7 @@ jobs:
       # PR compares against, on the python-coverage-comment-action-data branch.
       - name: Coverage comment
         id: coverage_comment
-        uses: py-cov-action/python-coverage-comment-action@v4.5
+        uses: py-cov-action/python-coverage-comment-action@v4.7
         with:
           GITHUB_TOKEN: ${{ github.token }}
 
