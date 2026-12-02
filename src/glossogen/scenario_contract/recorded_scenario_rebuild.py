@@ -3,8 +3,10 @@
 The config of a run older than the scenario's current knobs is missing whatever
 knobs were added since, and validation rejects it. The recorded config is tried
 first, then that config backfilled from each preset the scenario ships, until one
-rebuilds. Only keys the run is missing are filled, so its own values always win.
-Each filled knob is logged with the preset its value came from.
+rebuilds. ``knobs_default`` is tried before the other presets, since a knob added
+later keeps there the value runs had before it existed. Only keys the run is
+missing are filled, so its own values always win. Each filled knob is logged with
+the preset its value came from.
 
 Every preset is tried rather than the first because a backfill can produce a
 combination a cross-field validator rejects (a run's own `yard_slot_count` merged
@@ -22,6 +24,9 @@ from glossogen.scenario_contract.protocol import SimulationScenario
 logger = logging.getLogger(__name__)
 
 ScenarioT = TypeVar("ScenarioT", bound=SimulationScenario)
+
+DEFAULT_PRESET = "knobs_default"
+"""The preset a scenario's baseline runs use, tried first when filling a missing knob."""
 
 
 class CandidateConfig(NamedTuple):
@@ -44,12 +49,12 @@ def named_candidate_configs(
 ) -> Iterator[CandidateConfig]:
     """Yield the configs to try rebuilding from, most faithful to the run first.
 
-    The recorded config, then it backfilled from each preset the scenario ships.
-    A preset that fills nothing is skipped, since it would repeat the attempt
-    just made.
+    The recorded config, then it backfilled from each preset the scenario ships,
+    ``knobs_default`` first. A preset that fills nothing is skipped, since it
+    would repeat the attempt just made.
     """
     yield CandidateConfig(preset_name=None, config=scenario_config)
-    for preset_name in scenario_cls.knobs_preset_names():
+    for preset_name in _default_preset_first(preset_names=scenario_cls.knobs_preset_names()):
         try:
             preset = scenario_cls.load_knobs_preset(preset_name=preset_name)
         except Exception:
@@ -59,6 +64,13 @@ def named_candidate_configs(
         if merged == scenario_config:
             continue
         yield CandidateConfig(preset_name=preset_name, config=merged)
+
+
+def _default_preset_first(preset_names: list[str]) -> list[str]:
+    """``preset_names`` with ``knobs_default`` moved to the front when the scenario ships it."""
+    if DEFAULT_PRESET not in preset_names:
+        return preset_names
+    return [DEFAULT_PRESET, *(name for name in preset_names if name != DEFAULT_PRESET)]
 
 
 def fill_missing_knobs(

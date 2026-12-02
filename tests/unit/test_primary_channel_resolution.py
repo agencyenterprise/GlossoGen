@@ -17,7 +17,10 @@ from glossogen.scenario_contract.primary_channel_resolution import (
     resolve_recorded_primary_channels,
 )
 from glossogen.scenario_contract.protocol import SimulationScenario
-from glossogen.scenario_contract.recorded_scenario_rebuild import named_candidate_configs
+from glossogen.scenario_contract.recorded_scenario_rebuild import (
+    build_recorded_scenario,
+    named_candidate_configs,
+)
 
 # --- resolving the primary channel across knob-schema drift ---------------------
 
@@ -205,3 +208,20 @@ def test_a_scenario_that_raises_for_its_primary_channels_is_unresolved(
 
     assert resolved == UNRESOLVED
     assert "no primary channels today" in caplog.text
+
+
+def test_the_default_preset_fills_a_knob_before_the_others() -> None:
+    """An old spot_the_intersection text run rebuilds as text, not from the canvas preset.
+
+    ``knobs_canvas`` comes first in file-name order, so filling from it would turn
+    a run recorded before ``link_medium`` existed into a canvas run.
+    """
+    scenario_cls = get_scenario_class(name="spot_the_intersection")
+    aged = dict(scenario_cls.load_knobs_preset(preset_name="knobs_default"))
+    for knob in ("link_medium", "postmortem_medium", "canvas_width", "canvas_height"):
+        del aged[knob]
+
+    rebuilt = build_recorded_scenario(scenario_cls=scenario_cls, scenario_config=aged)
+
+    assert scenario_cls.knobs_preset_names()[0] != "knobs_default"
+    assert rebuilt.get_scenario_config()["link_medium"] == "text"
