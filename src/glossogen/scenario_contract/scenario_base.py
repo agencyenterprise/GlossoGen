@@ -34,7 +34,7 @@ from glossogen.models.agent_model_settings import JudgeModelSettings
 from glossogen.models.canvas import CanvasDrawing
 from glossogen.models.channel import Channel
 from glossogen.models.event import AgentSwappedMidRun, SimulationEvent
-from glossogen.models.mcp_responses import SendMessageResult, SendReceipt
+from glossogen.models.mcp_responses import DrawingSendResult, SendMessageResult, SendReceipt
 from glossogen.models.model_consumer import ModelConsumer
 from glossogen.models.read_notifications_schema import READ_NOTIFICATIONS_DESCRIPTION
 from glossogen.models.runner_prompts import RunnerPrompts
@@ -134,7 +134,7 @@ class ScenarioRuntimeHandle(Protocol):
 
     async def publish_drawing(
         self, agent_id: str, channel_id: str, drawing: CanvasDrawing, force: bool
-    ) -> SendMessageResult: ...
+    ) -> DrawingSendResult: ...
 
     async def direct_channel_for(self, agent_id: str, recipient_agent_ids: list[str]) -> str: ...
 

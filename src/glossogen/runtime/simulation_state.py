@@ -15,7 +15,7 @@ from uuid import uuid4
 
 from glossogen.llm.token_counter import TokenCounter, create_token_counter
 from glossogen.models.agent_config import AgentConfig
-from glossogen.models.canvas import CanvasDrawing
+from glossogen.models.canvas import CanvasDrawing, ToolResultImage
 from glossogen.models.channel import DIRECT_CHANNEL_PREFIX, Channel
 from glossogen.models.event import (
     ChannelCreated,
@@ -23,7 +23,12 @@ from glossogen.models.event import (
     MessageSent,
     PostmortemStarted,
 )
-from glossogen.models.mcp_responses import SendMessageResult, SendStatus
+from glossogen.models.mcp_responses import (
+    ChannelMessage,
+    DrawingSendResult,
+    SendMessageResult,
+    SendStatus,
+)
 from glossogen.models.message import SimulationMessage
 from glossogen.models.unread_channel_messages import UnreadChannelMessages
 from glossogen.runtime.agent_session import AgentSession
@@ -49,6 +54,24 @@ class OutgoingMessage(NamedTuple):
 
     text: str
     drawing: CanvasDrawing | None
+
+
+class PublishedSend(NamedTuple):
+    """What ``_publish`` did with one send, before it becomes the result the agent reads.
+
+    ``token_count`` is 0 for a drawing and for a send that posted nothing.
+    ``drawing_charge`` is what the world charged for a sent drawing, and 0
+    otherwise.
+    """
+
+    status: SendStatus
+    detail: str
+    new_messages: list[ChannelMessage]
+    attached_images: list[ToolResultImage]
+    current_round: int
+    message_id: str | None
+    token_count: int
+    drawing_charge: int
 
 
 class SimulationRuntime:
@@ -320,31 +343,50 @@ class SimulationRuntime:
         """
         if not text.strip():
             raise ValueError("text is empty")
-        return await self._publish(
+        published = await self._publish(
             agent_id=agent_id,
             channel_id=channel_id,
             outgoing=OutgoingMessage(text=text, drawing=None),
             force=force,
         )
+        return SendMessageResult(
+            status=published.status,
+            detail=published.detail,
+            new_messages=published.new_messages,
+            token_count=published.token_count,
+            current_round=published.current_round,
+            message_id=published.message_id,
+            attached_images=published.attached_images,
+        )
 
     async def publish_drawing(
         self, agent_id: str, channel_id: str, drawing: CanvasDrawing, force: bool
-    ) -> SendMessageResult:
+    ) -> DrawingSendResult:
         """Post ``drawing`` from ``agent_id`` to ``channel_id`` and tell the other members.
 
         The message's text is empty and its token count zero. A reader receives
-        the drawing as an image. Otherwise follows ``_publish``.
+        the drawing as an image. The result gives the sender what the world
+        charged for the drawing. Otherwise follows ``_publish``.
         """
-        return await self._publish(
+        published = await self._publish(
             agent_id=agent_id,
             channel_id=channel_id,
             outgoing=OutgoingMessage(text="", drawing=drawing),
             force=force,
         )
+        return DrawingSendResult(
+            status=published.status,
+            detail=published.detail,
+            new_messages=published.new_messages,
+            current_round=published.current_round,
+            message_id=published.message_id,
+            drawing_charge=published.drawing_charge,
+            attached_images=published.attached_images,
+        )
 
     async def _publish(
         self, agent_id: str, channel_id: str, outgoing: OutgoingMessage, force: bool
-    ) -> SendMessageResult:
+    ) -> PublishedSend:
         """Store ``outgoing`` on ``channel_id`` unless the channel or the scenario refuses it.
 
         Refuses a channel the agent does not belong to with ``ValueError``.
@@ -396,33 +438,38 @@ class SimulationRuntime:
             message = await self._store_message(
                 session=session, channel_id=channel_id, outgoing=outgoing, token_count=token_count
             )
-        drawing_charge = await self.notify_world_of_message(
+        charged = await self.notify_world_of_message(
             agent_id=agent_id, channel_id=channel_id, outgoing=outgoing, token_count=token_count
         )
         logger.info("Agent %s sent %d tokens to channel %s", agent_id, token_count, channel_id)
-        return SendMessageResult(
+        drawing_charge = 0
+        if charged is not None:
+            drawing_charge = charged
+        return PublishedSend(
             status=SendStatus.SENT,
             detail=f"Message sent to channel '{channel_id}'",
             new_messages=[],
-            token_count=token_count,
+            attached_images=[],
             current_round=self._current_round,
             message_id=message.message_id,
+            token_count=token_count,
             drawing_charge=drawing_charge,
         )
 
-    def _rejected_result(self, detail: str) -> SendMessageResult:
+    def _rejected_result(self, detail: str) -> PublishedSend:
         """The ``rejected`` answer to a send the scenario refused, with its reason."""
-        return SendMessageResult(
+        return PublishedSend(
             status=SendStatus.REJECTED,
             detail=detail,
             new_messages=[],
-            token_count=0,
+            attached_images=[],
             current_round=self._current_round,
             message_id=None,
-            drawing_charge=None,
+            token_count=0,
+            drawing_charge=0,
         )
 
-    def _conflict_result(self, agent_id: str, channel_id: str, last_seen: int) -> SendMessageResult:
+    def _conflict_result(self, agent_id: str, channel_id: str, last_seen: int) -> PublishedSend:
         """The ``conflict`` answer carrying the visible messages the sender has not seen."""
         history = self._channel_router.get_history(channel_id=channel_id)
         visible = self._channel_router.get_visible_history(channel_id=channel_id, agent_id=agent_id)
@@ -437,18 +484,18 @@ class SimulationRuntime:
         views = channel_message_views(
             messages=unseen, simulation_start_time=self._simulation_start_time
         )
-        return SendMessageResult(
+        return PublishedSend(
             status=SendStatus.CONFLICT,
             detail=(
                 f"{len(unseen)} new message(s) arrived since your last read. "
                 "Review them and either revise your message or re-send with force=true."
             ),
             new_messages=views.messages,
-            token_count=0,
+            attached_images=views.images,
             current_round=self._current_round,
             message_id=None,
-            drawing_charge=None,
-            attached_images=views.images,
+            token_count=0,
+            drawing_charge=0,
         )
 
     async def _store_message(

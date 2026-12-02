@@ -534,7 +534,7 @@ pixels to paint, and the recipients receive the drawing as an image.
   height and the painted pixels) and posts it with
   `self.runtime.publish_drawing(agent_id, channel_id, drawing, force)`. The
   call applies `validate_outgoing_message` and the unread-messages check as
-  `publish_message` does. The tool can return the `SendMessageResult` it gets
+  `publish_message` does. The tool can return the `DrawingSendResult` it gets
   back.
 - The stored message has an empty `text` and the drawing in its `drawing`
   field. `transform_outgoing_message` does not run on it.

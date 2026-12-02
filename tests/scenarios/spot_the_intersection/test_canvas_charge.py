@@ -102,12 +102,13 @@ async def test_the_drawer_reads_what_its_drawing_cost(
     scenario = canvas_scenario(canvas_charge=canvas_charge)
     result = await play_drawing_round(scenario=scenario, tmp_path=tmp_path, monkeypatch=monkeypatch)
 
-    charges = [
-        json.loads(event.result)["drawing_charge"]
+    results = [
+        json.loads(event.result)
         for event in result.of_type(event_type=ToolResultReceived)
         if event.tool_name == SEND_DRAWING_TOOL
     ]
-    assert charges == [pixels]
+    assert [sent["drawing_charge"] for sent in results] == [pixels]
+    assert ["token_count" in sent for sent in results] == [False]
 
 
 def system_prompts(scenario: SimulationScenario) -> list[str]:

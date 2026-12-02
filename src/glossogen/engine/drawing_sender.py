@@ -21,7 +21,7 @@ from glossogen.engine.canvas_link import (
 )
 from glossogen.models.canvas import CanvasCharge, CanvasDrawing, CanvasPixel
 from glossogen.models.channel import DIRECT_CHANNEL_PREFIX
-from glossogen.models.mcp_responses import SendMessageResult, SendStatus
+from glossogen.models.mcp_responses import DrawingSendResult, SendMessageResult, SendStatus
 from glossogen.scenario_contract.scenario_base import ScenarioRuntimeHandle
 from glossogen.scenario_contract.scenario_tool import ScenarioTool
 
@@ -84,7 +84,7 @@ class DrawingSender:
 
         async def draw_to_teammate(
             agent_id: str, to: str, pixels: list[PixelPair], force: bool
-        ) -> SendMessageResult:
+        ) -> DrawingSendResult:
             channel_id = await channel_for_recipient(agent_id, to)
             return await self._send(
                 agent_id=agent_id, channel_id=channel_id, pixels=pixels, force=force
@@ -104,7 +104,7 @@ class DrawingSender:
 
     async def draw_on_channel(
         self, agent_id: str, channel_id: str, pixels: list[PixelPair], force: bool
-    ) -> SendMessageResult:
+    ) -> DrawingSendResult:
         """Post a drawing of ``pixels`` on ``channel_id``."""
         return await self._send(
             agent_id=agent_id, channel_id=channel_id, pixels=pixels, force=force
@@ -112,7 +112,7 @@ class DrawingSender:
 
     async def _send(
         self, agent_id: str, channel_id: str, pixels: list[PixelPair], force: bool
-    ) -> SendMessageResult:
+    ) -> DrawingSendResult:
         """Publish the drawing, or refuse it on a channel the current phase does not draw on.
 
         Raises ``ValueError`` for pixels that do not make a drawing on this
@@ -121,7 +121,7 @@ class DrawingSender:
         runtime = self._get_runtime()
         refusal = self._channel_refusal(channel_id=channel_id)
         if refusal is not None:
-            return rejected_send(detail=refusal, current_round=runtime.current_round)
+            return _rejected_drawing(detail=refusal, current_round=runtime.current_round)
         try:
             drawing = CanvasDrawing(
                 width=self._width,
@@ -149,7 +149,7 @@ class DrawingSender:
 
 
 def rejected_send(detail: str, current_round: int) -> SendMessageResult:
-    """A refused send, with the reason the agent reads."""
+    """A refused text send, with the reason the agent reads."""
     return SendMessageResult(
         status=SendStatus.REJECTED,
         detail=detail,
@@ -157,7 +157,18 @@ def rejected_send(detail: str, current_round: int) -> SendMessageResult:
         token_count=0,
         current_round=current_round,
         message_id=None,
-        drawing_charge=None,
+    )
+
+
+def _rejected_drawing(detail: str, current_round: int) -> DrawingSendResult:
+    """A refused drawing, which cost nothing, with the reason the agent reads."""
+    return DrawingSendResult(
+        status=SendStatus.REJECTED,
+        detail=detail,
+        new_messages=[],
+        current_round=current_round,
+        message_id=None,
+        drawing_charge=0,
     )
 
 

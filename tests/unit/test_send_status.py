@@ -18,7 +18,6 @@ def _result(status: SendStatus, message_id: str | None) -> SendMessageResult:
         token_count=1,
         current_round=1,
         message_id=message_id,
-        drawing_charge=None,
     )
 
 
@@ -33,7 +32,7 @@ def test_status_serializes_as_the_bare_word() -> None:
     }
     assert (
         SendMessageResult.model_validate_json(
-            '{"status":"conflict","detail":"","new_messages":[],"token_count":0,"current_round":1,"message_id":null,"drawing_charge":null}'
+            '{"status":"conflict","detail":"","new_messages":[],"token_count":0,"current_round":1,"message_id":null}'
         ).status
         is SendStatus.CONFLICT
     )

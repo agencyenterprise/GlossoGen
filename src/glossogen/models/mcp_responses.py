@@ -88,18 +88,13 @@ class ReadChannelResult(CarriesImages):
     messages: list[ChannelMessage]
 
 
-class SendMessageResult(SendReceipt, CarriesImages):
-    """Response from the send_message MCP tool.
+class ChannelSendResult(SendReceipt, CarriesImages):
+    """The fields that a text send and a drawing send both answer with.
 
     On success, status is ``SendStatus.SENT`` and new_messages is empty.
     On conflict (new messages arrived since the agent's last read_channel),
     status is ``SendStatus.CONFLICT`` and new_messages contains the unseen messages,
     with the drawings among them rendered in ``attached_images``.
-    The token_count reports the word count of the original text as a proxy
-    for LLM tokens, or zero when the message was not delivered. ``current_round``
-    is the round the simulation is in at send time, mirroring the field on
-    ``ReadChannelResult`` and ``read_notifications`` so the agent always has
-    a consistent reference for the current round.
 
     ``message_id`` is the id of the persisted ``SimulationMessage`` when
     ``status`` is ``SENT``; it is ``None`` for ``CONFLICT`` / ``REJECTED``
@@ -109,15 +104,33 @@ class SendMessageResult(SendReceipt, CarriesImages):
     agent sent to the persisted ``MessageSent`` (whose ``message.text`` may
     have been transformed by ``transform_outgoing_message``, e.g. channel
     noise).
-
-    ``drawing_charge`` is what a sent drawing cost the sender's team, as the
-    scenario's world charged it, 0 included. It is ``None``, and left out of
-    the JSON the agent reads, for a text message and for a send that posted
-    nothing.
     """
 
     detail: str
     new_messages: list[ChannelMessage]
+
+
+class SendMessageResult(ChannelSendResult):
+    """Response from the send_message MCP tool.
+
+    ``token_count`` is the sender's provider's token count for the original
+    text, or zero when the message was not delivered. ``current_round`` is the
+    round the simulation is in at send time, mirroring the field on
+    ``ReadChannelResult`` and ``read_notifications`` so the agent always has a
+    consistent reference for the current round.
+    """
+
     token_count: int
     current_round: int
-    drawing_charge: int | None = Field(exclude_if=lambda charge: charge is None)
+
+
+class DrawingSendResult(ChannelSendResult):
+    """Response from a tool that sends a canvas drawing.
+
+    ``current_round`` is as on ``SendMessageResult``. ``drawing_charge`` is what
+    the drawing cost the sender's team, as the scenario's world charged it: 0
+    for a drawing that cost nothing or was not sent.
+    """
+
+    current_round: int
+    drawing_charge: int
