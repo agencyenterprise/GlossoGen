@@ -25,10 +25,7 @@ from glossogen.run_replay.resume_state_loader import (
     rebuild_fork_state,
     seeded_seat_filters,
 )
-from glossogen.scenario_contract.platform_runner_prompts import (
-    build_full_system_prompt,
-    registered_runner_prompts,
-)
+from glossogen.scenario_contract.platform_runner_prompts import registered_prompts
 
 
 class CopiedContext(NamedTuple):
@@ -89,17 +86,15 @@ def build_swap_seed(
     registration: AgentRegistered,
 ) -> list[ModelMessage]:
     """The history an in-run swap seeded the new agent with, as ``execute_agent_swap`` built it."""
+    prompts = registered_prompts(registration=registration)
     swap_index = next(
         index for index, event in enumerate(events) if event.event_id == swap.event_id
     )
     return build_message_history(
         events=events[:swap_index],
         agent_id=swap.agent_id,
-        system_prompt=build_full_system_prompt(
-            base_prompt=registration.system_prompt,
-            prompts=registered_runner_prompts(registration=registration),
-        ),
-        runner_prompts=registered_runner_prompts(registration=registration),
+        system_prompt=prompts.full_system_prompt,
+        runner_prompts=prompts.runner_prompts,
         target_timestamp=swap.timestamp,
         cutoff_round=swap.round_number,
         tool_calls_only=True,

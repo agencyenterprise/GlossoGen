@@ -1,7 +1,7 @@
 """Orchestrate exporting one agent's thread from a finished run into a provider request.
 
 Reuses the protocol probe's reconstruction path: ``build_message_history`` with the
-same exclusive ``cutoff_round`` semantics and ``build_full_system_prompt``, then
+same exclusive ``cutoff_round`` semantics and ``prompts_from_events``, then
 serializes the result with ``provider_thread_serializer`` into a ``ThreadExport``.
 ``export_agent_thread_from_run_dir`` loads the JSONL itself; ``export_agent_thread``
 takes already-loaded events for callers (the web server) that have them in hand.
@@ -22,8 +22,7 @@ from glossogen.run_replay.message_history_builder import (
 from glossogen.run_storage.event_log_reader import extract_agent_configs, load_events
 from glossogen.run_storage.run_file_paths import event_log_path
 from glossogen.scenario_contract.platform_runner_prompts import (
-    build_full_system_prompt,
-    runner_prompts_from_events,
+    prompts_from_events,
 )
 from glossogen.thread_export.provider_thread_serializer import (
     to_anthropic_request,
@@ -91,17 +90,12 @@ def export_agent_thread(
     ``None`` exports the full end-of-run thread.
     """
     agent_config = _resolve_agent_config(agent_configs=agent_configs, agent_id=agent_id)
-    runner_prompts = runner_prompts_from_events(
-        events=events, agent_id=agent_id, role_name=agent_config.role_name
-    )
-    full_system_prompt = build_full_system_prompt(
-        base_prompt=agent_config.system_prompt, prompts=runner_prompts
-    )
+    prompts = prompts_from_events(events=events, agent_config=agent_config)
     history = build_message_history(
         events=events,
         agent_id=agent_id,
-        system_prompt=full_system_prompt,
-        runner_prompts=runner_prompts,
+        system_prompt=prompts.full_system_prompt,
+        runner_prompts=prompts.runner_prompts,
         target_timestamp=resolve_history_timestamp(events=events),
         cutoff_round=cutoff_round,
         tool_calls_only=False,

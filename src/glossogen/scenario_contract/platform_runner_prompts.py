@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
+from glossogen.models.agent_config import AgentConfig
 from glossogen.models.event import AgentRegistered, SimulationEvent
 from glossogen.models.runner_prompts import RunnerPrompts
 from glossogen.template_renderer import TemplateRenderer
@@ -91,6 +92,25 @@ def runner_prompts_from_events(
         if isinstance(event, AgentRegistered) and event.agent_id == agent_id:
             replacement = event.runner_prompts
     return runner_prompts_for(role_name=role_name, replacement=replacement)
+
+
+def prompts_from_events(
+    events: Sequence[SimulationEvent], agent_config: AgentConfig
+) -> RegisteredPrompts:
+    """The full system prompt and runner prompts of the agent ``agent_config`` describes.
+
+    The base prompt is ``agent_config.system_prompt``; the runner prompts are those
+    of the agent's latest registration in ``events``.
+    """
+    runner_prompts = runner_prompts_from_events(
+        events=events, agent_id=agent_config.agent_id, role_name=agent_config.role_name
+    )
+    return RegisteredPrompts(
+        full_system_prompt=build_full_system_prompt(
+            base_prompt=agent_config.system_prompt, prompts=runner_prompts
+        ),
+        runner_prompts=runner_prompts,
+    )
 
 
 def build_full_system_prompt(base_prompt: str, prompts: RunnerPrompts) -> str:
