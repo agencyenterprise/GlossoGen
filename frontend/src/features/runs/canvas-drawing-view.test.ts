@@ -28,6 +28,18 @@ const DRAWING = {
     { x: 0, y: 0 },
     { x: 3, y: 2 },
   ],
+  canvas_charge: "painted_pixels" as const,
+};
+
+const BOX_DRAWING = {
+  width: 16,
+  height: 16,
+  pixels: [
+    { x: 2, y: 1 },
+    { x: 4, y: 3 },
+    { x: 3, y: 2 },
+  ],
+  canvas_charge: "bounding_box" as const,
 };
 
 it("paints one black square per pixel at the pixel's column and row", async () => {
@@ -46,7 +58,12 @@ it("paints one black square per pixel at the pixel's column and row", async () =
 });
 
 it("leaves out the grid on a canvas too large for it, so the pixels stay visible", async () => {
-  const large = { width: 256, height: 256, pixels: [{ x: 255, y: 0 }] };
+  const large = {
+    width: 256,
+    height: 256,
+    pixels: [{ x: 255, y: 0 }],
+    canvas_charge: "painted_pixels" as const,
+  };
 
   await act(async () => root.render(createElement(CanvasDrawingView, { drawing: large })));
 
@@ -61,6 +78,26 @@ it("draws the grid under the pixels on a small canvas", async () => {
   const shapes = [...container.querySelectorAll("svg > *")].map(shape => shape.tagName);
   expect(shapes.lastIndexOf("line")).toBeLessThan(shapes.indexOf("rect", 1));
   expect(container.querySelectorAll("line")).toHaveLength(5 + 4);
+});
+
+it("shows no bounding box for a drawing charged its painted pixels", async () => {
+  await act(async () => root.render(createElement(CanvasDrawingView, { drawing: DRAWING })));
+
+  expect(container.querySelector('[data-role="bounding-box-outline"]')).toBeNull();
+});
+
+it("outlines the bounding box and captions its area for a drawing charged by it", async () => {
+  await act(async () => root.render(createElement(CanvasDrawingView, { drawing: BOX_DRAWING })));
+
+  const outline = container.querySelector('[data-role="bounding-box-outline"]');
+  expect(["x", "y", "width", "height"].map(attribute => outline?.getAttribute(attribute))).toEqual([
+    "2",
+    "1",
+    "3",
+    "3",
+  ]);
+  expect(container.querySelector('[data-role="bounding-box-fill"]')).not.toBeNull();
+  expect(container.textContent).toContain("bounding box 3x3 = 9 pixels · 3 painted · 16x16 canvas");
 });
 
 it("carries a drawing message's pixels into its chat entry", () => {
