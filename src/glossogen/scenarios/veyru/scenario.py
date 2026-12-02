@@ -28,6 +28,7 @@ from typing import Any, ClassVar
 
 from glossogen.engine import team_structure
 from glossogen.engine.canvas_link import (
+    TEXT_REFUSED_IN_CANVAS_DISCUSSION,
     TEXT_REFUSED_ON_CANVAS_LINK,
     LinkMedium,
     charge_unit_singular,
@@ -228,6 +229,8 @@ class VeyruScenario(SimulationScenario):
             width=knobs.canvas_width,
             height=knobs.canvas_height,
             link_channel_ids=LINK_CHANNEL_IDS,
+            discussion_channel_ids=POSTMORTEM_CHANNEL_IDS,
+            postmortem_medium=knobs.postmortem_medium,
             in_postmortem=lambda: self._world.in_postmortem,
             get_runtime=lambda: self.runtime,
         )
@@ -236,6 +239,7 @@ class VeyruScenario(SimulationScenario):
         """The template variables that word a prompt for the run's link medium."""
         return {
             "canvas": self._knobs.link_medium == LinkMedium.CANVAS,
+            "canvas_postmortem": self._knobs.postmortem_medium == LinkMedium.CANVAS,
             "canvas_width": self._knobs.canvas_width,
             "canvas_height": self._knobs.canvas_height,
             "unit_singular": charge_unit_singular(medium=self._knobs.link_medium),
@@ -521,16 +525,27 @@ class VeyruScenario(SimulationScenario):
         return None
 
     def send_message_executor(self) -> SendMessageExecutor:
-        """Post text, refused on the comm link during a canvas run's rounds."""
+        """Post text, refused where a canvas run takes drawings."""
         return self.post_text
 
     async def post_text(
         self, agent_id: str, channel_id: str, text: str, force: bool
     ) -> SendMessageResult:
-        """Post ``text`` on ``channel_id``; under the canvas medium the comm link takes drawings."""
+        """Post ``text`` on ``channel_id``, unless the channel takes drawings in this run.
+
+        Under the canvas medium the comm link takes drawings, and under a canvas
+        postmortem medium so does the discussion channel.
+        """
         if self._knobs.link_medium == LinkMedium.CANVAS and channel_id in LINK_CHANNEL_IDS:
             return rejected_send(
                 detail=TEXT_REFUSED_ON_CANVAS_LINK, current_round=self.runtime.current_round
+            )
+        if (
+            self._knobs.postmortem_medium == LinkMedium.CANVAS
+            and channel_id in POSTMORTEM_CHANNEL_IDS
+        ):
+            return rejected_send(
+                detail=TEXT_REFUSED_IN_CANVAS_DISCUSSION, current_round=self.runtime.current_round
             )
         return await self.default_send_message(
             agent_id=agent_id, channel_id=channel_id, text=text, force=force

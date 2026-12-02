@@ -11,6 +11,7 @@ agent), and hand variables to the renderer.
 import logging
 
 from glossogen.engine.canvas_link import (
+    LinkMedium,
     charge_unit,
     charge_unit_abbreviation,
     charge_unit_singular,
@@ -257,6 +258,7 @@ def render_postmortem_injection(
         template_variables={
             "round_number": round_number,
             "previous_outcome": outcome,
+            "canvas_postmortem": knobs.postmortem_medium == LinkMedium.CANVAS,
             **_unit_variables(knobs=knobs),
         },
     )

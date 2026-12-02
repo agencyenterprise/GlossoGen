@@ -151,8 +151,11 @@ That is
 `model_overrides`, `scheduled_events` and the other shared fields. A key the model does not declare is refused
 when a run is configured, so a misspelled knob in a preset or a `key=value`
 override is an error rather than a silent fallback to the default; a config a
-run recorded is read through `create_from_recorded_config`, which drops and logs
-a knob you have since removed.
+run recorded is read through `build_recorded_scenario`, which drops and logs a
+knob you have since removed. It fills a knob you have since added from
+`knobs_default.json` first, then from your other presets, and logs each value it
+fills. So when you add a knob, give it in `knobs_default.json` the value that
+matches how the scenario behaved before the knob existed.
 
 In `knobs_default.json`, every `BaseKnobs` field without a default has to be
 present (`model_overrides` is `{}` when there are none), and the conventions are

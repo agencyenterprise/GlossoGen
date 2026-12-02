@@ -77,6 +77,12 @@ class SpotTheIntersectionKnobs(BaseKnobs):
     in one discussion phase (``-1`` for none). A run with no discussion phase,
     because ``postmortem_enabled`` is off or ``postmortem_disabled_at_start`` is
     on, sets ``whole_team`` and ``-1``.
+
+    ``postmortem_medium`` sets what viewers send on the discussion channel in
+    each discussion phase: text (``text``), or drawings on the same canvas
+    (``canvas``), which cost nothing. ``canvas`` needs ``link_medium`` set to
+    ``canvas``, a discussion phase, ``whole_team``, no character limit and
+    broadcast messaging, because the other discussion rules are written for text.
     """
 
     round_time_budget_seconds: int
@@ -95,6 +101,7 @@ class SpotTheIntersectionKnobs(BaseKnobs):
     postmortem_mode: PostmortemMode
     postmortem_character_limit: int
     link_medium: LinkMedium
+    postmortem_medium: LinkMedium
     canvas_width: int = Field(ge=1, le=MAX_CANVAS_SIDE)
     canvas_height: int = Field(ge=1, le=MAX_CANVAS_SIDE)
 
@@ -205,6 +212,41 @@ class SpotTheIntersectionKnobs(BaseKnobs):
                 "viewer to name a teammate by agent id, which reaches their direct channel, and "
                 "direct channels are closed in the discussion phase "
                 f"(got messaging={self.messaging.value!r})"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_canvas_postmortem(self) -> Self:
+        if self.postmortem_medium != LinkMedium.CANVAS:
+            return self
+        canvas = LinkMedium.CANVAS.value
+        if self.link_medium != LinkMedium.CANVAS:
+            raise ValueError(
+                f"postmortem_medium={canvas!r} needs link_medium={canvas!r}: the discussion "
+                "phase draws on the canvas of the round "
+                f"(got link_medium={self.link_medium.value!r})"
+            )
+        if not self.postmortem_enabled or self.postmortem_disabled_at_start:
+            raise ValueError(
+                f"postmortem_medium={canvas!r} needs a discussion phase: set "
+                "postmortem_enabled=true and postmortem_disabled_at_start=false "
+                f"(got postmortem_enabled={self.postmortem_enabled}, "
+                f"postmortem_disabled_at_start={self.postmortem_disabled_at_start})"
+            )
+        if (
+            self.postmortem_mode != PostmortemMode.WHOLE_TEAM
+            or self.postmortem_character_limit != NO_CHARACTER_LIMIT
+            or self.messaging != Messaging.BROADCAST
+        ):
+            raise ValueError(
+                f"postmortem_medium={canvas!r} is written for "
+                f"postmortem_mode={PostmortemMode.WHOLE_TEAM.value!r}, "
+                f"postmortem_character_limit={NO_CHARACTER_LIMIT} and "
+                f"messaging={Messaging.BROADCAST.value!r}: the other discussion rules count "
+                "characters or name a teammate in text "
+                f"(got postmortem_mode={self.postmortem_mode.value!r}, "
+                f"postmortem_character_limit={self.postmortem_character_limit}, "
+                f"messaging={self.messaging.value!r})"
             )
         return self
 

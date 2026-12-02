@@ -2,8 +2,9 @@
 
 An agent lists the pixels to paint on the run's canvas. The drawing goes on its
 team's link channel, or with one-to-one addressing to one named teammate, and
-the runtime delivers it to the recipients as an image. A drawing is refused in
-the discussion phase and on any channel other than a link or a direct channel.
+the runtime delivers it to the recipients as an image. During a round a drawing
+goes only on a link or a direct channel. In the discussion phase it goes only on a
+discussion channel, and only when the scenario's postmortem medium is the canvas.
 """
 
 from collections.abc import Awaitable, Callable
@@ -12,8 +13,10 @@ from pydantic import ValidationError
 
 from glossogen.engine.canvas_link import (
     DRAWING_REFUSED_IN_DISCUSSION,
+    DRAWING_REFUSED_OFF_DISCUSSION,
     DRAWING_REFUSED_ON_CHANNEL,
     SEND_DRAWING_TOOL,
+    LinkMedium,
     send_drawing_description,
 )
 from glossogen.models.canvas import CanvasDrawing, CanvasPixel
@@ -35,8 +38,9 @@ ChannelForRecipient = Callable[[str, str], Awaitable[str]]
 class DrawingSender:
     """Posts agents' drawings on a ``width`` x ``height`` canvas through the runtime.
 
-    ``link_channel_ids`` are the channels a drawing may go on besides direct
-    channels.
+    ``link_channel_ids`` are the channels a drawing may go on during a round
+    besides direct channels. With ``postmortem_medium`` set to ``CANVAS``, a
+    drawing in the discussion phase goes on one of ``discussion_channel_ids``.
     """
 
     def __init__(
@@ -44,12 +48,16 @@ class DrawingSender:
         width: int,
         height: int,
         link_channel_ids: frozenset[str],
+        discussion_channel_ids: frozenset[str],
+        postmortem_medium: LinkMedium,
         in_postmortem: Callable[[], bool],
         get_runtime: Callable[[], ScenarioRuntimeHandle],
     ) -> None:
         self._width = width
         self._height = height
         self._link_channel_ids = link_channel_ids
+        self._discussion_channel_ids = discussion_channel_ids
+        self._draws_in_discussion = postmortem_medium == LinkMedium.CANVAS
         self._in_postmortem = in_postmortem
         self._get_runtime = get_runtime
 
@@ -58,7 +66,10 @@ class DrawingSender:
         return ScenarioTool(
             name=SEND_DRAWING_TOOL,
             description=send_drawing_description(
-                width=self._width, height=self._height, one_to_one=False
+                width=self._width,
+                height=self._height,
+                one_to_one=False,
+                draws_in_discussion=self._draws_in_discussion,
             ),
             executor=self.draw_on_channel,
         )
@@ -77,7 +88,10 @@ class DrawingSender:
         return ScenarioTool(
             name=SEND_DRAWING_TOOL,
             description=send_drawing_description(
-                width=self._width, height=self._height, one_to_one=True
+                width=self._width,
+                height=self._height,
+                one_to_one=True,
+                draws_in_discussion=self._draws_in_discussion,
             ),
             executor=draw_to_teammate,
         )
@@ -93,22 +107,15 @@ class DrawingSender:
     async def _send(
         self, agent_id: str, channel_id: str, pixels: list[PixelPair], force: bool
     ) -> SendMessageResult:
-        """Publish the drawing, or refuse it in the discussion phase or off the round channels.
+        """Publish the drawing, or refuse it on a channel the current phase does not draw on.
 
         Raises ``ValueError`` for pixels that do not make a drawing on this
         canvas, which reaches the agent as the tool's error.
         """
         runtime = self._get_runtime()
-        if self._in_postmortem():
-            return rejected_send(
-                detail=DRAWING_REFUSED_IN_DISCUSSION, current_round=runtime.current_round
-            )
-        if channel_id not in self._link_channel_ids and not channel_id.startswith(
-            DIRECT_CHANNEL_PREFIX
-        ):
-            return rejected_send(
-                detail=DRAWING_REFUSED_ON_CHANNEL, current_round=runtime.current_round
-            )
+        refusal = self._channel_refusal(channel_id=channel_id)
+        if refusal is not None:
+            return rejected_send(detail=refusal, current_round=runtime.current_round)
         try:
             drawing = CanvasDrawing(
                 width=self._width,
@@ -120,6 +127,18 @@ class DrawingSender:
         return await runtime.publish_drawing(
             agent_id=agent_id, channel_id=channel_id, drawing=drawing, force=force
         )
+
+    def _channel_refusal(self, channel_id: str) -> str | None:
+        """Why a drawing may not go on ``channel_id`` now, or None when it may."""
+        if self._in_postmortem():
+            if not self._draws_in_discussion:
+                return DRAWING_REFUSED_IN_DISCUSSION
+            if channel_id not in self._discussion_channel_ids:
+                return DRAWING_REFUSED_OFF_DISCUSSION
+            return None
+        if channel_id in self._link_channel_ids or channel_id.startswith(DIRECT_CHANNEL_PREFIX):
+            return None
+        return DRAWING_REFUSED_ON_CHANNEL
 
 
 def rejected_send(detail: str, current_round: int) -> SendMessageResult:

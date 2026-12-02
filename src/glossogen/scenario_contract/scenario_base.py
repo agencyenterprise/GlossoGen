@@ -439,11 +439,6 @@ class ScenarioBase(ABC):
         return {key: value for key, value in config.items() if key in known}
 
     @classmethod
-    def create_from_recorded_config(cls, config: dict[str, Any]) -> Self:
-        """``create_from_config`` over a config a run recorded, unknown knobs dropped."""
-        return cls.create_from_config(config=cls.strip_unknown_knobs(config=config))
-
-    @classmethod
     def name(cls) -> str:
         """Return the unique identifier for this scenario.
 

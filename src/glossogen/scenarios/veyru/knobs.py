@@ -65,6 +65,10 @@ class VeyruKnobs(BaseKnobs):
     canvas (``canvas``), which the other agent receives as an image. Under
     ``canvas`` every painted pixel costs one simulated second where a
     character would, channel noise is off, and the intern is off.
+    ``postmortem_medium`` sets what the agents send on the discussion channel
+    in the discussion phase: text (``text``), or drawings on the same canvas
+    (``canvas``), which cost nothing. ``canvas`` needs ``link_medium`` set to
+    ``canvas`` and a run with a discussion phase.
     """
 
     judge_model: str
@@ -81,6 +85,7 @@ class VeyruKnobs(BaseKnobs):
     intern_takeover_round: int | None
     easy_round_numbers: frozenset[int]
     link_medium: LinkMedium
+    postmortem_medium: LinkMedium
     canvas_width: int = Field(ge=1, le=MAX_CANVAS_SIDE)
     canvas_height: int = Field(ge=1, le=MAX_CANVAS_SIDE)
 
@@ -115,6 +120,25 @@ class VeyruKnobs(BaseKnobs):
             raise ValueError(
                 f"link_medium={LinkMedium.CANVAS.value!r} needs intern_enabled=false: the "
                 "intern's prompt describes a text link"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_canvas_postmortem(self) -> "VeyruKnobs":
+        if self.postmortem_medium != LinkMedium.CANVAS:
+            return self
+        if self.link_medium != LinkMedium.CANVAS:
+            raise ValueError(
+                f"postmortem_medium={LinkMedium.CANVAS.value!r} needs "
+                f"link_medium={LinkMedium.CANVAS.value!r}: the discussion phase draws on the "
+                f"canvas of the round (got link_medium={self.link_medium.value!r})"
+            )
+        if not self.postmortem_enabled or self.postmortem_disabled_at_start:
+            raise ValueError(
+                f"postmortem_medium={LinkMedium.CANVAS.value!r} needs a discussion phase: set "
+                "postmortem_enabled=true and postmortem_disabled_at_start=false "
+                f"(got postmortem_enabled={self.postmortem_enabled}, "
+                f"postmortem_disabled_at_start={self.postmortem_disabled_at_start})"
             )
         return self
 

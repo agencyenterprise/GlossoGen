@@ -282,6 +282,9 @@ These notes are for reading veyru runs, for example with the `analyze-runs` skil
 | `intern_takeover_round` | Round at which the intern replaces the field observer (must be ≤ `round_count`) |
 | `channel_noise_level` | Per-character drop probability on the link channel(s) only (postmortem stays clean). Must be in `[0.0, 1.0]`. At `0.0` the channel is lossless. When > 0, agents receive a system-prompt note that the link is lossy |
 | `noise_replacement_mode` | What each dropped character becomes: `mask` (default) replaces it with `_` so loss is visible (erasure channel); `random_letter` replaces it with a different random letter, leaving no marker (substitution channel). The agent system-prompt note describes whichever mode is active |
+| `link_medium` | What the agents send on the comm link during a round: `text`, or `canvas` drawings that the other agent receives as images. Under `canvas` each painted pixel costs one simulated second where a character would, `channel_noise_level` must be 0 and the intern must be off |
+| `canvas_width` / `canvas_height` | The canvas size, 1 to 256 pixels a side, read only under `link_medium: canvas` |
+| `postmortem_medium` | What the agents send on the discussion channel: `text`, or `canvas` drawings on the same canvas, which cost no time. `canvas` needs `link_medium: canvas` and a discussion phase. Under `canvas`, text on the discussion channel is refused |
 | `scheduled_events` | Platform knob (on `BaseKnobs`) for in-run agent swaps and runtime toggles fired at round boundaries. Each entry is a `swap_agent` (replaces one agent's seat with a fresh instance + reconstructed history) or `set_postmortem` (toggles postmortem mid-run via `disable_postmortem_globally`). See "Multi-Phase Protocol Transmission" below |
 
 ## Two-Team Mode (opt-in)
@@ -310,6 +313,8 @@ At `swap_round + 1`, the two observers swap teams:
 - `knobs_two_team_swap.json` — two teams, observer swap at round 10 of 20, announced.
 - `knobs_two_team_silent_swap.json` — two teams, observer swap at round 10 of 20, silent, postmortem closed after swap.
 - `knobs_intern.json` — single-team with intern observer mode, intern joins at round 3, takes over at round 8 of 12.
+- `knobs_canvas.json` — single team on a 16×16 canvas with a 150-pixel budget per Veyru; the discussion phase stays text.
+- `knobs_canvas_postmortem.json` — as `knobs_canvas.json`, with the discussion phase on the canvas too.
 
 ## Intern Observer Mode (opt-in)
 

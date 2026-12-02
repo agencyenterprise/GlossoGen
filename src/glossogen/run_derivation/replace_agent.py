@@ -80,6 +80,7 @@ from glossogen.runtime.glossogen_build_reader import read_glossogen_build
 from glossogen.scenario_contract.base_knobs import AgentModelOverride
 from glossogen.scenario_contract.loader import get_scenario_class
 from glossogen.scenario_contract.protocol import SimulationScenario
+from glossogen.scenario_contract.recorded_scenario_rebuild import fill_missing_knobs
 
 logger = logging.getLogger(__name__)
 
@@ -781,13 +782,19 @@ def build_fork_run_config(
 ) -> ForkRunConfig:
     """Merge ``knobs`` over the source's config, pin every seat's model, and validate it.
 
+    Knobs the scenario no longer declares are dropped from the source's config,
+    and knobs added since the source ran are filled from a preset (see
+    :func:`fill_missing_knobs`), so a fork of an older run builds.
+
     Sets ``round_count`` to the entry round plus the fork's window and
     ``model_overrides`` to :func:`build_model_overrides` of the source agents.
     Raises when the scenario rejects the config or a model it names has no
     reachable credentials.
     """
     entry_round = after_round + 1
-    merged_scenario_config: dict[str, Any] = dict(source_scenario_config)
+    merged_scenario_config: dict[str, Any] = scenario_cls.strip_unknown_knobs(
+        config=dict(source_scenario_config)
+    )
     if knobs is not None:
         merged_scenario_config.update(knobs)
     rounds_after_swap = resolve_rounds_after(
@@ -815,9 +822,10 @@ def build_fork_run_config(
     merged_scenario_config["model_overrides"] = model_overrides_config_value(
         overrides=model_overrides
     )
+    filled = fill_missing_knobs(scenario_cls=scenario_cls, scenario_config=merged_scenario_config)
     validated = validate_run_config(
         scenario_cls=scenario_cls,
-        scenario_config=merged_scenario_config,
+        scenario_config=filled.config,
         default_provider=default_provider,
         valid_providers=set(SIMULATION_PROVIDERS),
     )

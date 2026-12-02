@@ -18,6 +18,7 @@ from glossogen.run_storage.event_log_reader import extract_scenario_config, load
 from glossogen.run_storage.run_file_paths import evaluation_report_path, event_log_path
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenario_contract.protocol import SimulationScenario
+from glossogen.scenario_contract.recorded_scenario_rebuild import build_recorded_scenario
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +134,7 @@ async def handle_evaluate(
                 overrides.source,
                 sorted(overrides.config),
             )
-        scenario = scenario_cls.create_from_config(config=config)
+        scenario = build_recorded_scenario(scenario_cls=scenario_cls, scenario_config=config)
 
         judge_settings = parse_judge_settings(raw=args.judge_settings)
         options = MetricRunOptions(
