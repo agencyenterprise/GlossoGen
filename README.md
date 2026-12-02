@@ -22,7 +22,7 @@
 | src/glossogen/cli/analyze\_command.py                                                                  |       59 |        4 |        8 |        1 |     93% |138-139, 157-158 |
 | src/glossogen/cli/cli\_entry.py                                                                        |      102 |        5 |        6 |        0 |     95% |195-197, 226-227 |
 | src/glossogen/cli/derivation\_commands.py                                                              |      165 |       73 |       30 |        0 |     52% |372-384, 393-400, 411-468, 479-516, 607-612, 625-631, 645-723 |
-| src/glossogen/cli/evaluate\_command.py                                                                 |       48 |       11 |        2 |        0 |     74% |   125-157 |
+| src/glossogen/cli/evaluate\_command.py                                                                 |       49 |       11 |        2 |        0 |     75% |   126-158 |
 | src/glossogen/cli/export\_commands.py                                                                  |      125 |       26 |       28 |        5 |     75% |252, 271, 273, 327-329, 347, 355, 362-366, 390-412 |
 | src/glossogen/cli/frontend\_container.py                                                               |       95 |       37 |       24 |        3 |     58% |86, 104-108, 110, 123, 128-137, 144-148, 221-228, 237-254, 262-268, 273-279 |
 | src/glossogen/cli/install\_skill\_command.py                                                           |       18 |        0 |        2 |        0 |    100% |           |
@@ -48,8 +48,8 @@
 | src/glossogen/db/run\_registry.py                                                                      |       22 |       11 |        6 |        1 |     43% |37-59, 86-87 |
 | src/glossogen/dotenv\_loader.py                                                                        |       11 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/engine/\_\_init\_\_.py                                                                   |        0 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/engine/canvas\_link.py                                                                   |       25 |        1 |        8 |        1 |     94% |        65 |
-| src/glossogen/engine/drawing\_sender.py                                                                |       45 |        6 |        4 |        2 |     84% |69-77, 103, 109 |
+| src/glossogen/engine/canvas\_link.py                                                                   |       30 |        1 |       10 |        1 |     95% |        81 |
+| src/glossogen/engine/drawing\_sender.py                                                                |       56 |        6 |       10 |        2 |     88% |80-88, 137, 141 |
 | src/glossogen/engine/fewest\_characters\_winner.py                                                     |        6 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/engine/round\_outcome\_log.py                                                            |       22 |        1 |        4 |        0 |     96% |        55 |
 | src/glossogen/engine/round\_world.py                                                                   |       45 |        1 |       10 |        1 |     96% |       159 |
@@ -201,7 +201,7 @@
 | src/glossogen/run\_derivation/\_\_init\_\_.py                                                          |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/run\_derivation/cross\_run\_replace\_agent.py                                            |       86 |       10 |       16 |        6 |     84% |141, 146, 159, 198, 204, 215, 304-307 |
 | src/glossogen/run\_derivation/history\_transfer.py                                                     |       83 |        3 |       26 |        3 |     94% |109, 165, 184 |
-| src/glossogen/run\_derivation/replace\_agent.py                                                        |      320 |       23 |      166 |       21 |     91% |224, 239, 288-\>287, 290, 296, 494-\>504, 499, 506, 540, 543, 582, 584, 624, 643, 648, 653, 658, 686, 948, 973, 984, 1076-1079 |
+| src/glossogen/run\_derivation/replace\_agent.py                                                        |      322 |       23 |      166 |       21 |     91% |225, 240, 289-\>288, 291, 297, 495-\>505, 500, 507, 541, 544, 583, 585, 625, 644, 649, 654, 659, 687, 956, 981, 992, 1084-1087 |
 | src/glossogen/run\_derivation/run\_jsonl\_rewriter.py                                                  |       77 |        2 |       28 |        2 |     96% |   92, 175 |
 | src/glossogen/run\_derivation/run\_launching.py                                                        |        8 |        2 |        0 |        0 |     75% |     35-36 |
 | src/glossogen/run\_export/\_\_init\_\_.py                                                              |        0 |        0 |        0 |        0 |    100% |           |
@@ -332,11 +332,11 @@
 | src/glossogen/scenario\_contract/protocol\_boundary.py                                                 |        2 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/protocol\_explanation\_config.py                                      |        3 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/protocol\_probe\_config.py                                            |        9 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/scenario\_contract/recorded\_scenario\_rebuild.py                                        |       31 |        5 |        8 |        1 |     85% |38-40, 73-78 |
+| src/glossogen/scenario\_contract/recorded\_scenario\_rebuild.py                                        |       57 |        8 |       14 |        2 |     86% |60-62, 72, 101, 153-158 |
 | src/glossogen/scenario\_contract/registration.py                                                       |       47 |        3 |       12 |        3 |     90% |42, 92, 120 |
 | src/glossogen/scenario\_contract/run\_detail\_extension.py                                             |       22 |        0 |        8 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/run\_detail\_types.py                                                 |        7 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/scenario\_contract/scenario\_base.py                                                     |      252 |        7 |       36 |        5 |     96% |198, 319, 333, 362, 590, 821, 893 |
+| src/glossogen/scenario\_contract/scenario\_base.py                                                     |      249 |        7 |       36 |        5 |     96% |198, 319, 333, 362, 585, 816, 888 |
 | src/glossogen/scenario\_contract/scenario\_name.py                                                     |        4 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/scenario\_source\_kinds.py                                            |      224 |       22 |       82 |        5 |     91% |92-94, 126-128, 304-305, 321-323, 337, 356-358, 373, 382, 443-445, 529-530 |
 | src/glossogen/scenario\_contract/scenario\_sources.py                                                  |      109 |        5 |       40 |        2 |     95% |231, 307-309, 323 |
@@ -400,7 +400,7 @@
 | src/glossogen/scenarios/move\_a\_box/knobs.py                                                          |      136 |        6 |       88 |        6 |     95% |233, 235, 285, 287, 291, 297 |
 | src/glossogen/scenarios/move\_a\_box/planned\_action.py                                                |       30 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/move\_a\_box/run\_detail\_extension.py                                         |      115 |        2 |       46 |        6 |     95% |206-\>205, 208, 290-\>293, 319, 365-\>367, 386-\>389 |
-| src/glossogen/scenarios/move\_a\_box/scenario.py                                                       |      760 |       43 |      276 |       25 |     93% |193, 200, 461, 554-555, 676, 682-683, 685, 758, 784-785, 1036, 1037-\>1040, 1065, 1201, 1206, 1209, 1212, 1235, 1244, 1247, 1250, 1266-1276, 1317, 1323, 1341-1344, 1354-\>1363, 1365, 1401, 1462, 1503, 1542, 1579, 1599, 1757, 1780, 1818-1819, 1828, 2023, 2083 |
+| src/glossogen/scenarios/move\_a\_box/scenario.py                                                       |      760 |       45 |      276 |       26 |     93% |193, 200, 216, 461, 554-555, 676, 682-683, 685, 758, 784-785, 1036, 1037-\>1040, 1065, 1201, 1206, 1209, 1212, 1235, 1244, 1247, 1250, 1266-1276, 1317, 1323, 1341-1344, 1354-\>1363, 1365, 1401, 1462, 1503, 1542, 1579, 1599, 1757, 1780, 1818-1819, 1828, 2023, 2075, 2083 |
 | src/glossogen/scenarios/move\_a\_box/wake\_package.py                                                  |        3 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/move\_a\_box/world.py                                                          |      219 |       15 |       66 |       15 |     89% |153, 187, 243, 250, 279, 288, 303, 327, 343, 384, 390, 397, 415, 422, 464 |
 | src/glossogen/scenarios/orbital\_anomaly/\_\_init\_\_.py                                               |        0 |        0 |        0 |        0 |    100% |           |
@@ -442,7 +442,7 @@
 | src/glossogen/scenarios/signal\_game/ids.py                                                            |       31 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/knobs.py                                                          |       32 |        0 |       10 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/run\_detail\_extension.py                                         |      128 |        3 |       52 |        5 |     96% |143, 151, 282, 324-\>326, 326-\>328 |
-| src/glossogen/scenarios/signal\_game/scenario.py                                                       |      271 |       18 |       68 |       11 |     90% |142, 290-291, 378, 380, 389, 446, 475, 477, 498, 504-519, 684, 721, 726, 731 |
+| src/glossogen/scenarios/signal\_game/scenario.py                                                       |      271 |       17 |       68 |       10 |     91% |142, 290-291, 380, 389, 446, 475, 477, 498, 504-519, 684, 721, 726, 731 |
 | src/glossogen/scenarios/signal\_game/wake\_package.py                                                  |        3 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/word\_list.py                                                     |        1 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/world.py                                                          |      101 |        8 |       20 |        7 |     88% |80, 114, 128, 141, 166, 179, 186, 218 |
@@ -491,17 +491,17 @@
 | src/glossogen/scenarios/spot\_the\_intersection/evaluation/team\_traffic.py                            |       19 |        2 |        6 |        2 |     84% |    24, 30 |
 | src/glossogen/scenarios/spot\_the\_intersection/events.py                                              |       10 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/spot\_the\_intersection/ids.py                                                 |       27 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/scenarios/spot\_the\_intersection/injection\_rendering.py                                |       23 |        2 |        6 |        2 |     86% |   98, 102 |
-| src/glossogen/scenarios/spot\_the\_intersection/knobs.py                                               |       88 |        7 |       34 |        7 |     89% |108, 110, 115, 117, 123, 161, 225 |
+| src/glossogen/scenarios/spot\_the\_intersection/injection\_rendering.py                                |       23 |        2 |        6 |        2 |     86% |  100, 104 |
+| src/glossogen/scenarios/spot\_the\_intersection/knobs.py                                               |      100 |        7 |       42 |        7 |     90% |115, 117, 122, 124, 130, 168, 267 |
 | src/glossogen/scenarios/spot\_the\_intersection/messaging.py                                           |       18 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/scenarios/spot\_the\_intersection/metered\_messages.py                                   |       21 |        0 |       10 |        0 |    100% |           |
 | src/glossogen/scenarios/spot\_the\_intersection/outcome\_reconstruction.py                             |       64 |        2 |       24 |        2 |     95% |  112, 115 |
 | src/glossogen/scenarios/spot\_the\_intersection/partner\_channels.py                                   |       27 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/scenarios/spot\_the\_intersection/postmortem\_modes.py                                   |       21 |        0 |        4 |        0 |    100% |           |
-| src/glossogen/scenarios/spot\_the\_intersection/recorded\_board\_audit.py                              |       72 |        0 |       22 |        0 |    100% |           |
+| src/glossogen/scenarios/spot\_the\_intersection/recorded\_board\_audit.py                              |       71 |        0 |       22 |        0 |    100% |           |
 | src/glossogen/scenarios/spot\_the\_intersection/round\_event\_conversion.py                            |       18 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/scenarios/spot\_the\_intersection/run\_detail\_extension.py                              |       45 |        1 |        8 |        1 |     96% |       127 |
-| src/glossogen/scenarios/spot\_the\_intersection/scenario.py                                            |      279 |        8 |       84 |        8 |     96% |152, 354, 373, 407, 422, 438, 627, 722 |
+| src/glossogen/scenarios/spot\_the\_intersection/scenario.py                                            |      281 |        8 |       86 |        8 |     96% |153, 358, 377, 412, 427, 443, 640, 735 |
 | src/glossogen/scenarios/spot\_the\_intersection/scripts/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/spot\_the\_intersection/scripts/audit\_recorded\_boards.py                     |       36 |       36 |       12 |        0 |      0% |     15-66 |
 | src/glossogen/scenarios/spot\_the\_intersection/scripts/certify\_boards.py                             |       89 |       89 |       32 |        0 |      0% |    20-207 |
@@ -509,7 +509,7 @@
 | src/glossogen/scenarios/spot\_the\_intersection/single\_board\_guessers.py                             |       75 |        1 |       10 |        1 |     98% |        58 |
 | src/glossogen/scenarios/spot\_the\_intersection/team\_declaration.py                                   |       23 |        0 |        6 |        0 |    100% |           |
 | src/glossogen/scenarios/spot\_the\_intersection/tools.py                                               |       41 |        6 |       18 |        6 |     80% |54, 56, 58, 60, 63, 109 |
-| src/glossogen/scenarios/spot\_the\_intersection/world.py                                               |      196 |       17 |       72 |       11 |     87% |159, 194, 221, 263-264, 267-273, 292, 296, 325, 368-\>exit, 380, 431-436 |
+| src/glossogen/scenarios/spot\_the\_intersection/world.py                                               |      196 |       16 |       72 |       10 |     88% |159, 194, 221, 263-264, 267-273, 292, 296, 368-\>exit, 380, 431-436 |
 | src/glossogen/scenarios/spot\_the\_intersection/world\_state.py                                        |      115 |        3 |       42 |        3 |     96% |52, 318, 349 |
 | src/glossogen/scenarios/textcraft\_shared\_workspace/\_\_init\_\_.py                                   |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/textcraft\_shared\_workspace/events.py                                         |       22 |        0 |        0 |        0 |    100% |           |
@@ -530,11 +530,11 @@
 | src/glossogen/scenarios/veyru/evaluation/metrics/\_\_init\_\_.py                                       |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/veyru/events.py                                                                |       12 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/veyru/ids.py                                                                   |       44 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/scenarios/veyru/injection\_rendering.py                                                  |      110 |       31 |       62 |       14 |     66% |48, 58-64, 74, 91, 129, 140, 142, 146, 165-180, 185-195, 221, 242, 247, 264 |
-| src/glossogen/scenarios/veyru/knobs.py                                                                 |       61 |       12 |       34 |       12 |     75% |91, 98, 109, 115, 126, 128, 148, 154, 156, 161, 163, 169 |
+| src/glossogen/scenarios/veyru/injection\_rendering.py                                                  |      110 |       31 |       62 |       14 |     66% |49, 59-65, 75, 92, 130, 141, 143, 147, 166-181, 186-196, 222, 243, 248, 266 |
+| src/glossogen/scenarios/veyru/knobs.py                                                                 |       70 |       12 |       40 |       12 |     78% |96, 103, 114, 120, 150, 152, 172, 178, 180, 185, 187, 193 |
 | src/glossogen/scenarios/veyru/outcome\_reconstruction.py                                               |       68 |       13 |       36 |       10 |     76% |44, 51, 107, 109-113, 116, 119, 122-\>104, 132, 164, 167 |
 | src/glossogen/scenarios/veyru/run\_detail\_extension.py                                                |       46 |        1 |       12 |        0 |     98% |       161 |
-| src/glossogen/scenarios/veyru/scenario.py                                                              |      226 |       19 |       66 |       12 |     89% |307, 334, 376, 381, 385, 393, 410, 415, 422, 425, 441, 454-455, 470-483, 503-504 |
+| src/glossogen/scenarios/veyru/scenario.py                                                              |      228 |       19 |       68 |       12 |     89% |311, 338, 380, 385, 389, 397, 414, 419, 426, 429, 445, 458-459, 474-487, 507-508 |
 | src/glossogen/scenarios/veyru/scripts/\_\_init\_\_.py                                                  |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/veyru/scripts/build\_probe\_questions.py                                       |       28 |       28 |        4 |        0 |      0% |    12-105 |
 | src/glossogen/scenarios/veyru/scripts/inspect\_replaced\_agent\_input.py                               |       76 |       76 |       30 |        0 |      0% |    22-149 |
@@ -548,7 +548,7 @@
 | src/glossogen/scenarios/veyru/team\_lifecycle.py                                                       |       55 |       28 |       24 |        4 |     44% |71, 78, 86-96, 102, 107-119, 130-158 |
 | src/glossogen/scenarios/veyru/tools.py                                                                 |       63 |       20 |       20 |        9 |     65% |42-55, 59, 62-72, 74-84, 88-98, 107-\>118, 138-148, 178, 199-201 |
 | src/glossogen/scenarios/veyru/veyru\_cases.py                                                          |       71 |        7 |        8 |        1 |     90% |435, 520-551 |
-| src/glossogen/scenarios/veyru/world.py                                                                 |      183 |       31 |       56 |       14 |     80% |135-137, 170, 178, 197, 213-219, 229, 242, 288, 295, 305, 308, 331, 337-342, 382, 384, 404, 418, 437, 441-442, 457 |
+| src/glossogen/scenarios/veyru/world.py                                                                 |      183 |       30 |       56 |       13 |     81% |135-137, 170, 178, 197, 213-219, 229, 242, 288, 295, 305, 308, 331, 337-342, 382, 384, 418, 437, 441-442, 457 |
 | src/glossogen/scenarios/veyru/world\_state.py                                                          |       20 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/warehouse\_robot\_recovery/\_\_init\_\_.py                                     |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/warehouse\_robot\_recovery/evaluation/\_\_init\_\_.py                          |        0 |        0 |        0 |        0 |    100% |           |
@@ -643,7 +643,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       57 |        1 |       18 |        1 |     97% |        73 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **31901** | **3929** | **9214** | **1216** | **85%** |           |
+| **TOTAL**                                                                                              | **31967** | **3931** | **9246** | **1215** | **85%** |           |
 
 
 ## Setup coverage badge
