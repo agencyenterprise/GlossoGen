@@ -4,10 +4,10 @@ With ``LinkMedium.TEXT`` an agent sends text with ``send_message`` and its team 
 charged one unit per character. With ``LinkMedium.CANVAS`` an agent sends
 drawings with ``send_drawing`` (see :mod:`glossogen.engine.drawing_sender`): it
 names the pixels to paint on a canvas, its teammates receive the drawing as an
-image, and its team is charged for the drawing by the run's ``CanvasCharge``:
-its painted pixels or the area of its bounding box. A scenario's discussion
-phase carries text, or with a ``CANVAS`` postmortem medium drawings, which cost
-nothing.
+image, and its team is charged for the drawing by the run's ``CanvasCharge``,
+which the drawing records: its painted pixels or the area of its bounding box.
+A scenario's discussion phase carries text, or with a ``CANVAS`` postmortem
+medium drawings, which cost nothing.
 
 A scenario's scoring code may count a team's charge in fields called
 ``characters``. Under ``CANVAS`` those fields hold pixels.
@@ -15,8 +15,7 @@ A scenario's scoring code may count a team's charge in fields called
 
 from enum import StrEnum
 
-from glossogen.models.canvas import CanvasDrawing
-from glossogen.models.message import SimulationMessage
+from glossogen.models.canvas import CanvasCharge
 
 SEND_DRAWING_TOOL = "send_drawing"
 
@@ -26,27 +25,6 @@ class LinkMedium(StrEnum):
 
     TEXT = "text"
     CANVAS = "canvas"
-
-
-class CanvasCharge(StrEnum):
-    """What a drawing sent during a round costs its team, in pixels."""
-
-    PAINTED_PIXELS = "painted_pixels"
-    BOUNDING_BOX = "bounding_box"
-
-
-def drawing_charge(drawing: CanvasDrawing, canvas_charge: CanvasCharge) -> int:
-    """What ``drawing`` costs its team under ``canvas_charge``."""
-    if canvas_charge == CanvasCharge.BOUNDING_BOX:
-        return drawing.bounding_box_area
-    return drawing.pixel_count
-
-
-def message_charge(message: SimulationMessage, canvas_charge: CanvasCharge) -> int:
-    """What ``message`` costs its team: its characters, or for a drawing its ``drawing_charge``."""
-    if message.drawing is not None:
-        return drawing_charge(drawing=message.drawing, canvas_charge=canvas_charge)
-    return len(message.text)
 
 
 def check_canvas_charge(link_medium: LinkMedium, canvas_charge: CanvasCharge) -> None:

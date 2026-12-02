@@ -16,11 +16,10 @@ from glossogen.engine.canvas_link import (
     DRAWING_REFUSED_OFF_DISCUSSION,
     DRAWING_REFUSED_ON_CHANNEL,
     SEND_DRAWING_TOOL,
-    CanvasCharge,
     LinkMedium,
     send_drawing_description,
 )
-from glossogen.models.canvas import CanvasDrawing, CanvasPixel
+from glossogen.models.canvas import CanvasCharge, CanvasDrawing, CanvasPixel
 from glossogen.models.channel import DIRECT_CHANNEL_PREFIX
 from glossogen.models.mcp_responses import SendMessageResult, SendStatus
 from glossogen.scenario_contract.scenario_base import ScenarioRuntimeHandle
@@ -42,8 +41,8 @@ class DrawingSender:
     ``link_channel_ids`` are the channels a drawing may go on during a round
     besides direct channels. With ``postmortem_medium`` set to ``CANVAS``, a
     drawing in the discussion phase goes on one of ``discussion_channel_ids``.
-    ``canvas_charge`` is what the tool description says a drawing costs; the
-    scenario's world does the charging.
+    Each drawing records ``canvas_charge``, which the tool description states
+    and the scenario's world charges by.
     """
 
     def __init__(
@@ -128,6 +127,7 @@ class DrawingSender:
                 width=self._width,
                 height=self._height,
                 pixels=[CanvasPixel(x=x, y=y) for x, y in pixels],
+                canvas_charge=self._canvas_charge,
             )
         except ValidationError as error:
             raise ValueError(_drawing_error(error=error)) from error

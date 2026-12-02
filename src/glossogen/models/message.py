@@ -37,6 +37,13 @@ class SimulationMessage(BaseModel):
         return len(self.text)
 
     @property
+    def charge(self) -> int:
+        """What the message costs its team when charged: its characters, or its drawing's charge."""
+        if self.drawing is not None:
+            return self.drawing.charge
+        return len(self.text)
+
+    @property
     def readable_text(self) -> str:
         """The message as a reader sees it in plain text: its text, or the drawing written out."""
         if self.drawing is not None:

@@ -8,10 +8,11 @@ LLM judge, and whether the agents send text or canvas drawings.
 
 from pydantic import Field, model_validator
 
-from glossogen.engine.canvas_link import CanvasCharge, LinkMedium, check_canvas_charge
+from glossogen.engine.canvas_link import LinkMedium, check_canvas_charge
 from glossogen.engine.drawing_sender import MAX_CANVAS_SIDE
 from glossogen.model_catalog.provider_catalog import Provider
 from glossogen.models.agent_model_settings import JudgeModelSettings
+from glossogen.models.canvas import CanvasCharge
 from glossogen.scenario_contract.base_knobs import BaseKnobs
 
 NO_TIME_BUDGET = -1

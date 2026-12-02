@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 from glossogen.models.agent_model_settings import AgentModelSettings
-from glossogen.models.canvas import CanvasDrawing, CanvasPixel
+from glossogen.models.canvas import CanvasCharge, CanvasDrawing, CanvasPixel
 from glossogen.models.event import (
     AgentRegistered,
     AgentResumed,
@@ -199,7 +199,10 @@ def test_a_drawing_is_written_out_as_its_size_and_pixels() -> None:
             timestamp=datetime(2026, 8, 1, tzinfo=UTC),
             round_number=1,
             drawing=CanvasDrawing(
-                width=16, height=16, pixels=[CanvasPixel(x=2, y=5), CanvasPixel(x=3, y=5)]
+                width=16,
+                height=16,
+                pixels=[CanvasPixel(x=2, y=5), CanvasPixel(x=3, y=5)],
+                canvas_charge=CanvasCharge.PAINTED_PIXELS,
             ),
         ),
         token_count=0,

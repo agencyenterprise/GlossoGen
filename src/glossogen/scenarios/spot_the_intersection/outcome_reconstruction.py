@@ -21,7 +21,6 @@ played.
 from collections.abc import Sequence
 from typing import Any, NamedTuple
 
-from glossogen.engine.canvas_link import CanvasCharge
 from glossogen.engine.round_outcome_log import RoundOutcomeLog
 from glossogen.models.event import RoundEnded
 from glossogen.scenarios.spot_the_intersection.board_model import BoardObject
@@ -97,7 +96,6 @@ def restore_rounds_from_events(
     budget: int,
     team_characters: TeamCharacters,
     events: list[Any],
-    canvas_charge: CanvasCharge,
 ) -> RestoredRounds:
     """Record an outcome for every round ``events`` shows finished.
 
@@ -105,7 +103,7 @@ def restore_rounds_from_events(
     stopped in. Raises ``ValueError`` for a finished round whose start was never
     recorded, since there is then no answer to score it against.
     """
-    recorded = _read_rounds(teams=teams, events=events, canvas_charge=canvas_charge)
+    recorded = _read_rounds(teams=teams, events=events)
     for round_number in sorted(recorded.ended):
         if any(
             outcome_log.recorded_for(team_id=team_id, round_number=round_number) is not None
@@ -141,9 +139,7 @@ def restore_rounds_from_events(
     )
 
 
-def _read_rounds(
-    teams: dict[str, TeamState], events: list[Any], canvas_charge: CanvasCharge
-) -> _RecordedRounds:
+def _read_rounds(teams: dict[str, TeamState], events: list[Any]) -> _RecordedRounds:
     """Index the log's round starts, submissions, per-member spend and round ends."""
     recorded = _RecordedRounds(started={}, submissions={}, characters_sent={}, ended=set())
     for event in events:
@@ -154,7 +150,7 @@ def _read_rounds(
             by_team.setdefault(event.team_id, []).append(event)
         elif isinstance(event, RoundEnded):
             recorded.ended.add(event.round_number)
-    for message in read_metered_messages(teams=teams, events=events, canvas_charge=canvas_charge):
+    for message in read_metered_messages(teams=teams, events=events):
         by_team = recorded.characters_sent.setdefault(message.round_number, {})
         by_agent = by_team.setdefault(message.team_id, {})
         sender = message.sender_agent_id

@@ -14,12 +14,7 @@ from its log.
 from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
-from glossogen.engine.canvas_link import (
-    CanvasCharge,
-    LinkMedium,
-    charge_unit,
-    drawing_charge,
-)
+from glossogen.engine.canvas_link import LinkMedium, charge_unit
 from glossogen.engine.round_outcome_log import RoundOutcomeLog
 from glossogen.engine.round_world import RoundWorld
 from glossogen.engine.team_declaration import TeamSpec
@@ -85,7 +80,6 @@ class SpotTheIntersectionWorld(RoundWorld):
         round_time_budget_seconds: int,
         team_characters: TeamCharacters,
         link_medium: LinkMedium,
-        canvas_charge: CanvasCharge,
     ) -> None:
         super().__init__(
             team_specs=team_specs,
@@ -99,7 +93,6 @@ class SpotTheIntersectionWorld(RoundWorld):
         self._budget = round_time_budget_seconds
         self._team_characters = team_characters
         self._unit = charge_unit(medium=link_medium)
-        self._canvas_charge = canvas_charge
         self._seats = seats_by_agent_id(teams=team_specs)
         self._role_names = {
             role.agent_id: role.role_name for spec in team_specs for role in spec.roles
@@ -145,9 +138,7 @@ class SpotTheIntersectionWorld(RoundWorld):
 
     def metered_messages(self, events: Sequence[Any]) -> list[MeteredMessage]:
         """Every message in a recorded log that cost one of this world's teams."""
-        return read_metered_messages(
-            teams=self._teams, events=events, canvas_charge=self._canvas_charge
-        )
+        return read_metered_messages(teams=self._teams, events=events)
 
     def has_submitted(self, agent_id: str) -> bool:
         """Whether ``agent_id`` has submitted this round."""
@@ -251,7 +242,6 @@ class SpotTheIntersectionWorld(RoundWorld):
             budget=self._budget,
             team_characters=self._team_characters,
             events=events,
-            canvas_charge=self._canvas_charge,
         )
 
     def _continue_round(self, in_progress: RoundInProgress) -> None:
@@ -326,11 +316,11 @@ class SpotTheIntersectionWorld(RoundWorld):
         self._charge(team=team, agent_id=agent_id, amount=len(text))
 
     def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> None:
-        """Meter a drawing by the run's ``CanvasCharge`` until its team locks."""
+        """Meter a drawing by its recorded charge until its team locks."""
         team = self._charged_team(agent_id=agent_id, channel_id=channel_id)
         if team is None:
             return
-        amount = drawing_charge(drawing=drawing, canvas_charge=self._canvas_charge)
+        amount = drawing.charge
         self.charge_team_budget(agent_id=agent_id, channel_id=team.link_channel_id, amount=amount)
         self._charge(team=team, agent_id=agent_id, amount=amount)
 

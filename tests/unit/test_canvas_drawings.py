@@ -22,7 +22,13 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 
-from glossogen.models.canvas import PNG_MEDIA_TYPE, CanvasDrawing, CanvasPixel, ToolResultImage
+from glossogen.models.canvas import (
+    PNG_MEDIA_TYPE,
+    CanvasCharge,
+    CanvasDrawing,
+    CanvasPixel,
+    ToolResultImage,
+)
 from glossogen.models.mcp_responses import ChannelMessage, ReadChannelResult
 from glossogen.run_replay.tool_return_images import split_tool_return, tool_return_with_images
 from glossogen.runners.history_cleanup_processor import clean_history
@@ -31,7 +37,12 @@ from glossogen.runtime.canvas_rendering import block_size_px, render_drawing_png
 
 def drawing(pixels: list[tuple[int, int]]) -> CanvasDrawing:
     """A drawing on a 4x3 canvas painting ``pixels``."""
-    return CanvasDrawing(width=4, height=3, pixels=[CanvasPixel(x=x, y=y) for x, y in pixels])
+    return CanvasDrawing(
+        width=4,
+        height=3,
+        pixels=[CanvasPixel(x=x, y=y) for x, y in pixels],
+        canvas_charge=CanvasCharge.PAINTED_PIXELS,
+    )
 
 
 def test_a_drawing_counts_its_painted_pixels() -> None:

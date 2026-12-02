@@ -20,12 +20,7 @@ Heavy logic lives in dedicated sibling modules: :mod:`world_state` (the
 
 import logging
 
-from glossogen.engine.canvas_link import (
-    CanvasCharge,
-    LinkMedium,
-    charge_unit_abbreviation,
-    drawing_charge,
-)
+from glossogen.engine.canvas_link import LinkMedium, charge_unit_abbreviation
 from glossogen.engine.round_outcome_log import RoundOutcomeLog
 from glossogen.engine.round_world import RoundWorld
 from glossogen.engine.team_declaration import TeamSpec
@@ -84,7 +79,6 @@ class VeyruWorld(RoundWorld):
         postmortem_channel_ids: frozenset[str],
         postmortem_globally_disabled: bool,
         link_medium: LinkMedium,
-        canvas_charge: CanvasCharge,
     ) -> None:
         super().__init__(
             team_specs=team_specs,
@@ -94,7 +88,6 @@ class VeyruWorld(RoundWorld):
         )
         self._veyru_cases = veyru_cases
         self._unit = charge_unit_abbreviation(medium=link_medium)
-        self._canvas_charge = canvas_charge
         # Both this and ``team_specs`` are projections of one layout in
         # ``team_declaration``, so neither can name a channel the other does not.
         self._teams = teams
@@ -304,7 +297,6 @@ class VeyruWorld(RoundWorld):
             veyru_cases=self._veyru_cases,
             events=events,
             outcome_log=self._outcome_log,
-            canvas_charge=self._canvas_charge,
         )
 
     def get_current_stage(self, team_id: TeamId) -> VeyruStage | None:
@@ -374,12 +366,8 @@ class VeyruWorld(RoundWorld):
         self._collapse_if_over_budget(channel_id=channel_id)
 
     def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> None:
-        """Charge a drawing as seconds by the ``CanvasCharge``; collapse an over-budget Veyru."""
-        self.charge_team_budget(
-            agent_id=agent_id,
-            channel_id=channel_id,
-            amount=drawing_charge(drawing=drawing, canvas_charge=self._canvas_charge),
-        )
+        """Charge a drawing's charge as seconds, then collapse an over-budget Veyru."""
+        self.charge_team_budget(agent_id=agent_id, channel_id=channel_id, amount=drawing.charge)
         self._collapse_if_over_budget(channel_id=channel_id)
 
     def _collapse_if_over_budget(self, channel_id: str) -> None:

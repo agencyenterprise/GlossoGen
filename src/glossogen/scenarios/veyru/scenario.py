@@ -224,7 +224,6 @@ class VeyruScenario(SimulationScenario):
             postmortem_channel_ids=type(self).postmortem_channel_ids,
             postmortem_globally_disabled=knobs.postmortem_disabled_at_start,
             link_medium=knobs.link_medium,
-            canvas_charge=knobs.canvas_charge,
         )
         self._drawing_sender = DrawingSender(
             width=knobs.canvas_width,

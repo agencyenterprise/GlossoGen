@@ -1,7 +1,8 @@
 """What a drawing costs under each ``CanvasCharge``, and the rule's wording in ``send_drawing``.
 
 The drawing paints 3 pixels on a 16x16 canvas, spread over 3 columns and 3
-rows, so its bounding box holds 9 pixels.
+rows, so its bounding box holds 9 pixels. A drawing recorded before drawings
+carried a ``canvas_charge`` reads as charged its painted pixels.
 """
 
 from datetime import UTC, datetime
@@ -9,21 +10,19 @@ from datetime import UTC, datetime
 import pytest
 
 from glossogen.engine.canvas_link import (
-    CanvasCharge,
     LinkMedium,
     check_canvas_charge,
-    drawing_charge,
-    message_charge,
     send_drawing_description,
 )
-from glossogen.models.canvas import CanvasDrawing, CanvasPixel
+from glossogen.models.canvas import CanvasCharge, CanvasDrawing, CanvasPixel
 from glossogen.models.message import SimulationMessage
 
-DRAWING = CanvasDrawing(
-    width=16,
-    height=16,
-    pixels=[CanvasPixel(x=2, y=1), CanvasPixel(x=4, y=3), CanvasPixel(x=3, y=2)],
-)
+PIXELS = [CanvasPixel(x=2, y=1), CanvasPixel(x=4, y=3), CanvasPixel(x=3, y=2)]
+
+
+def drawing(canvas_charge: CanvasCharge) -> CanvasDrawing:
+    """The 3-pixel drawing, charged by ``canvas_charge``."""
+    return CanvasDrawing(width=16, height=16, pixels=PIXELS, canvas_charge=canvas_charge)
 
 
 @pytest.mark.parametrize(
@@ -36,17 +35,31 @@ DRAWING = CanvasDrawing(
 def test_a_drawing_costs_what_its_canvas_charge_counts(
     canvas_charge: CanvasCharge, expected: int
 ) -> None:
-    assert drawing_charge(drawing=DRAWING, canvas_charge=canvas_charge) == expected
+    assert drawing(canvas_charge=canvas_charge).charge == expected
 
 
 def test_a_single_pixel_has_a_one_pixel_bounding_box() -> None:
-    drawing = CanvasDrawing(width=16, height=16, pixels=[CanvasPixel(x=7, y=7)])
+    dot = CanvasDrawing(
+        width=16,
+        height=16,
+        pixels=[CanvasPixel(x=7, y=7)],
+        canvas_charge=CanvasCharge.BOUNDING_BOX,
+    )
 
-    assert drawing_charge(drawing=drawing, canvas_charge=CanvasCharge.BOUNDING_BOX) == 1
+    assert dot.charge == 1
 
 
-def message(text: str, drawing: CanvasDrawing | None) -> SimulationMessage:
-    """A message on the link with ``text`` and ``drawing``."""
+def test_a_drawing_recorded_without_a_canvas_charge_is_charged_its_painted_pixels() -> None:
+    recorded = CanvasDrawing.model_validate(
+        {"width": 16, "height": 16, "pixels": [{"x": 2, "y": 1}, {"x": 4, "y": 3}]}
+    )
+
+    assert recorded.canvas_charge == CanvasCharge.PAINTED_PIXELS
+    assert recorded.charge == 2
+
+
+def message(text: str, drawn: CanvasDrawing | None) -> SimulationMessage:
+    """A message on the link with ``text`` and the drawing ``drawn``."""
     return SimulationMessage(
         message_id="m1",
         channel_id="link",
@@ -55,26 +68,16 @@ def message(text: str, drawing: CanvasDrawing | None) -> SimulationMessage:
         text=text,
         timestamp=datetime(2026, 1, 1, tzinfo=UTC),
         round_number=1,
-        drawing=drawing,
+        drawing=drawn,
     )
 
 
-def test_a_text_message_costs_its_characters_under_any_canvas_charge() -> None:
-    assert (
-        message_charge(
-            message=message(text="hello", drawing=None), canvas_charge=CanvasCharge.BOUNDING_BOX
-        )
-        == 5
-    )
+def test_a_text_message_costs_its_characters() -> None:
+    assert message(text="hello", drawn=None).charge == 5
 
 
 def test_a_drawing_message_costs_its_drawing_charge() -> None:
-    assert (
-        message_charge(
-            message=message(text="", drawing=DRAWING), canvas_charge=CanvasCharge.BOUNDING_BOX
-        )
-        == 9
-    )
+    assert message(text="", drawn=drawing(canvas_charge=CanvasCharge.BOUNDING_BOX)).charge == 9
 
 
 def test_a_text_link_takes_only_painted_pixels() -> None:

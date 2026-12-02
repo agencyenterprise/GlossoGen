@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from glossogen.models.canvas import CanvasDrawing, CanvasPixel
+from glossogen.models.canvas import CanvasCharge, CanvasDrawing, CanvasPixel
 from glossogen.models.event import MessageSent, RoundEnded
 from glossogen.models.message import SimulationMessage
 from glossogen.scenario_contract.recorded_scenario_rebuild import build_recorded_scenario
@@ -25,11 +25,7 @@ from glossogen.testing.scenario_runtime import build_scenario
 pytestmark = pytest.mark.xdist_group("veyru")
 
 OBSERVER = "field_observer"
-DRAWING = CanvasDrawing(
-    width=16,
-    height=16,
-    pixels=[CanvasPixel(x=2, y=1), CanvasPixel(x=4, y=3), CanvasPixel(x=3, y=2)],
-)
+PIXELS = [CanvasPixel(x=2, y=1), CanvasPixel(x=4, y=3), CanvasPixel(x=3, y=2)]
 CHARGES = [("painted_pixels", 3), ("bounding_box", 9)]
 
 
@@ -42,6 +38,13 @@ def canvas_scenario(canvas_charge: str) -> VeyruScenario:
     )
     assert isinstance(scenario, VeyruScenario)
     return scenario
+
+
+def drawing(canvas_charge: str) -> CanvasDrawing:
+    """The 3-pixel drawing as the run's send_drawing records it under ``canvas_charge``."""
+    return CanvasDrawing(
+        width=16, height=16, pixels=PIXELS, canvas_charge=CanvasCharge(canvas_charge)
+    )
 
 
 def world_of(scenario: VeyruScenario) -> VeyruWorld:
@@ -57,7 +60,9 @@ def test_a_drawing_costs_the_seconds_its_canvas_charge_counts(
 ) -> None:
     world = world_of(scenario=canvas_scenario(canvas_charge=canvas_charge))
 
-    world.on_drawing(agent_id=OBSERVER, channel_id=LINK_CHANNEL_ID, drawing=DRAWING)
+    world.on_drawing(
+        agent_id=OBSERVER, channel_id=LINK_CHANNEL_ID, drawing=drawing(canvas_charge=canvas_charge)
+    )
 
     assert world.characters_used(team_id=TEAM_SOLO_ID) == seconds
 
@@ -75,7 +80,7 @@ def test_a_resume_charges_a_recorded_drawing_as_the_live_world_did(
         text="",
         timestamp=datetime(2026, 1, 1, tzinfo=UTC),
         round_number=1,
-        drawing=DRAWING,
+        drawing=drawing(canvas_charge=canvas_charge),
     )
 
     world.restore_outcomes_from_events(

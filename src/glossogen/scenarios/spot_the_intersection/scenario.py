@@ -233,7 +233,6 @@ class SpotTheIntersectionScenario(SimulationScenario):
             round_time_budget_seconds=knobs.round_time_budget_seconds,
             team_characters=knobs.team_characters,
             link_medium=knobs.link_medium,
-            canvas_charge=knobs.canvas_charge,
         )
         self._drawing_sender = DrawingSender(
             width=knobs.canvas_width,
