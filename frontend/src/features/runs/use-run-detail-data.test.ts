@@ -94,7 +94,7 @@ it("ends the last generation of a finished run that sent no channel message", as
           status: "scenario_complete",
           messages: [],
           reasoning: [],
-          tool_use: [{ round_number: 3 }],
+          tool_use: [{ round_number: 3, arguments: {} }],
           round_endings: [{ round_number: 3 }],
           round_results: [{ round_number: 3 }],
           round_injections: [{ round_number: 3 }],

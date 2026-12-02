@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { moveABoxToolCaption } from "./tool-caption";
+import { reasoningArgumentCaption } from "./reasoning-tool-caption";
 
-describe("moveABoxToolCaption", () => {
+describe("reasoningArgumentCaption", () => {
   it("captions a call with its reasoning argument", () => {
-    const caption = moveABoxToolCaption({
+    const caption = reasoningArgumentCaption({
       toolName: "act",
       toolArguments: {
         steps: [{ action: "drag", direction: "up" }],
@@ -14,10 +14,14 @@ describe("moveABoxToolCaption", () => {
   });
 
   it("gives no caption when the reasoning is missing, blank or not text", () => {
-    expect(moveABoxToolCaption({ toolName: "read_notifications", toolArguments: {} })).toBeNull();
     expect(
-      moveABoxToolCaption({ toolName: "act", toolArguments: { reasoning: "   " } })
+      reasoningArgumentCaption({ toolName: "read_notifications", toolArguments: {} })
     ).toBeNull();
-    expect(moveABoxToolCaption({ toolName: "act", toolArguments: { reasoning: 3 } })).toBeNull();
+    expect(
+      reasoningArgumentCaption({ toolName: "act", toolArguments: { reasoning: "   " } })
+    ).toBeNull();
+    expect(
+      reasoningArgumentCaption({ toolName: "act", toolArguments: { reasoning: 3 } })
+    ).toBeNull();
   });
 });

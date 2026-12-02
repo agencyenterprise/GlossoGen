@@ -9,13 +9,13 @@
 
 import type { ScenarioPlugin } from "../scenario-plugin";
 import { MoveABoxRoundDetailPanel } from "./move-a-box-round-detail-panel";
-import { moveABoxToolCaption } from "./tool-caption";
+import { reasoningArgumentCaption } from "../reasoning-tool-caption";
 
 export const moveABoxPlugin: ScenarioPlugin = {
   scenarioName: "move_a_box",
   RoundDetailPanel: MoveABoxRoundDetailPanel,
   renderToolMetadata: () => null,
-  toolCaption: moveABoxToolCaption,
+  toolCaption: reasoningArgumentCaption,
   summarizeToolVerdict: () => null,
   liveJudge: null,
   getTimelineMarkers: () => [],
