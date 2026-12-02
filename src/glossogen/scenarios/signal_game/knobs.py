@@ -18,6 +18,17 @@ class PartnerFraming(StrEnum):
     AI = "ai"
 
 
+class ProtocolHelp(StrEnum):
+    """How much of a move code the system prompt hands both players, from none to a
+    whole worked round."""
+
+    NONE = "none"
+    HINT = "hint"
+    CODE = "code"
+    CODE_AND_ROLES = "code_and_roles"
+    CODE_ROLES_AND_EXAMPLE = "code_roles_and_example"
+
+
 class SignalGameKnobs(BaseKnobs):
     """The factors of one embodied-signalling run.
 
@@ -37,11 +48,15 @@ class SignalGameKnobs(BaseKnobs):
     ``partner_framing`` adds one sentence to both players' prompts saying the partner
     is a human or an AI agent, whatever the partner actually is; ``unspecified`` says
     nothing about it.
+    ``protocol_help`` adds instructions for signalling with moves to both players'
+    prompts: ``hint`` says that moves can carry a code, ``code`` gives a code for
+    coloured shapes, ``code_and_roles`` also says which player sends and which
+    answers, and ``code_roles_and_example`` also walks through one round.
 
     ``shape_count``, ``fill_count``, ``word_count`` and ``max_moves_per_call`` default
     to the game played before they were knobs (no shapes, fills or words, 10 steps a
-    call), and ``partner_framing`` to ``unspecified``, so a config recorded without
-    them forks and resumes as that game.
+    call), ``partner_framing`` to ``unspecified`` and ``protocol_help`` to ``none``, so
+    a config recorded without them forks and resumes as that game.
     """
 
     grid_size: int = Field(ge=2, le=5)
@@ -54,12 +69,14 @@ class SignalGameKnobs(BaseKnobs):
     partner_colours_visible: bool
     move_reasoning: bool
     partner_framing: PartnerFraming = Field(default=PartnerFraming.UNSPECIFIED)
+    protocol_help: ProtocolHelp = Field(default=ProtocolHelp.NONE)
     seed: int
 
     @model_validator(mode="after")
     def _validate_combinations(self) -> Self:
         """Refuse a debrief channel, compaction, fills on squares without shapes, words
-        mixed with shapes, and a vocabulary too small to fill a grid with different words."""
+        mixed with shapes, a move code for items other than coloured shapes, and a
+        vocabulary too small to fill a grid with different words."""
         if self.postmortem_enabled:
             raise ValueError("postmortem_enabled must be false: a debrief is a channel")
         if self.compaction.enabled:
@@ -71,6 +88,12 @@ class SignalGameKnobs(BaseKnobs):
             raise ValueError("fill_count needs shape_count above 0: a fill is a shape's")
         if self.word_count > 0 and (self.shape_count > 0 or self.fill_count > 0):
             raise ValueError("word_count cannot be combined with shape_count or fill_count")
+        code_help = self.protocol_help not in (ProtocolHelp.NONE, ProtocolHelp.HINT)
+        if code_help and (self.shape_count == 0 or self.fill_count > 0):
+            raise ValueError(
+                "protocol_help code, code_and_roles and code_roles_and_example need "
+                "coloured shapes without fills: the code sends a colour and a shape"
+            )
         if 0 < self.word_count < self.grid_size * self.grid_size:
             raise ValueError(
                 "word_count must be at least the number of squares in a grid: each grid "
