@@ -2283,8 +2283,11 @@ recorded config does not say what it ran with.</p>
 <code>model_overrides</code>, <code>scheduled_events</code> and the other shared fields. A key the model does not declare is refused
 when a run is configured, so a misspelled knob in a preset or a <code>key=value</code>
 override is an error rather than a silent fallback to the default; a config a
-run recorded is read through <code>create_from_recorded_config</code>, which drops and logs
-a knob you have since removed.</p>
+run recorded is read through <code>build_recorded_scenario</code>, which drops and logs a
+knob you have since removed. It fills a knob you have since added from
+<code>knobs_default.json</code> first, then from your other presets, and logs each value it
+fills. So when you add a knob, give it in <code>knobs_default.json</code> the value that
+matches how the scenario behaved before the knob existed.</p>
 <p>In <code>knobs_default.json</code>, every <code>BaseKnobs</code> field without a default has to be
 present (<code>model_overrides</code> is <code>{}</code> when there are none), and the conventions are
 <code>seed: 42</code> and <code>judge_model: "claude-haiku-4-5-20251001"</code> /
