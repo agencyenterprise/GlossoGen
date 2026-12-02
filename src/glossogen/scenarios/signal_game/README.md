@@ -156,6 +156,27 @@ is the same sentence whatever model plays the other seat, so with `human` both p
 are told something false. It exists to test whether a player plays differently
 depending on who it believes its partner is.
 
+By default the prompt does not say that moves can carry a message. `protocol_help`
+appends instructions for signalling with moves to both players' prompts, after the
+rules. It exists to measure how much of a code a model has to be told before it
+communicates:
+
+- `hint` says that the partner sees every move, so moves can carry a code, and that
+  moves that go out and come back can be counted.
+- `code` gives a code for coloured shapes. The colours and the shapes are numbered in
+  alphabetical order, so both players get the same numbers although their lists are
+  shuffled. A vertical bounce (up then down, or down then up) counts 1 towards the
+  colour, and a horizontal bounce (left then right, or right then left) counts 1
+  towards the shape. A vertical bounce after a horizontal one starts the next item.
+- `code_and_roles` also says how to play a round with the code. player_a sends every
+  different item on its grid. player_b sends back the first item it reads that is
+  also on its grid, and both finish on that item.
+- `code_roles_and_example` also walks through one round with two items, spelled out
+  move by move.
+
+The code levels need coloured shapes without fills; the validator refuses them for
+colours, fills and words. `hint` works with every kind of item.
+
 ## Tools
 
 | Tool | What it does |
@@ -218,11 +239,12 @@ the other platform knobs. The scenario adds:
 | `partner_colours_visible` | Show each player the partner's colours (or coloured shapes) too | `false` |
 | `move_reasoning` | `move` and `end_round` take a `reasoning`: one sentence, logged and never shown to the partner. Off, `move` takes only `directions` and `end_round` nothing | `true` |
 | `partner_framing` | `human` adds "Your partner is a human." to both players' prompts, `ai` adds "Your partner is an AI agent.", whatever the partner actually is; `unspecified` adds nothing | `unspecified` |
+| `protocol_help` | Instructions for signalling with moves: `none`, `hint`, `code`, `code_and_roles` or `code_roles_and_example` (see above) | `none` |
 | `seed` | The grids and start squares | 42 |
 
 A config recorded before `shape_count`, `fill_count`, `word_count`,
-`max_moves_per_call` and `partner_framing` existed reads as 0, 0, 0, 10 and
-`unspecified`, the game it played, so its runs still fork and resume. A grid can
+`max_moves_per_call`, `partner_framing` and `protocol_help` existed reads as 0, 0, 0,
+10, `unspecified` and `none`, the game it played, so its runs still fork and resume. A grid can
 hold fewer squares than there are items; every round still shares at least one item.
 
 `knobs_default` also sets `round_count` 10 and `max_round_duration_seconds` 600. The
