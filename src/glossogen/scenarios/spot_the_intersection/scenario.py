@@ -633,6 +633,7 @@ class SpotTheIntersectionScenario(SimulationScenario):
                 token_count=0,
                 current_round=self.runtime.current_round,
                 message_id=None,
+                drawing_charge=None,
             )
         claim = phase.claim(agent_id=agent_id, channel_id=channel_id, characters=len(text))
         sent = False

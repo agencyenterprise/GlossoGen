@@ -142,17 +142,19 @@ class RoundWorld(ScenarioWorld):
         _ = token_count
         self.charge_team_budget(agent_id=agent_id, channel_id=channel_id, amount=len(text))
 
-    def charge_team_budget(self, agent_id: str, channel_id: str, amount: int) -> None:
+    def charge_team_budget(self, agent_id: str, channel_id: str, amount: int) -> int:
         """Add ``amount`` to the team whose budget a message on ``channel_id`` spends.
 
         The team is found as ``on_message`` describes. Nothing is charged off a
-        task channel.
+        task channel. Returns the amount charged: ``amount``, or 0 when no team
+        was charged.
         """
         if channel_id not in self._task_channel_ids:
-            return
+            return 0
         team_id = self._team_id_by_task_channel_id.get(channel_id)
         if team_id is None:
             team_id = self._team_id_by_agent_id.get(agent_id)
         if team_id is None:
-            return
+            return 0
         self._characters_used_by_team_id[team_id] += amount
+        return amount

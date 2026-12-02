@@ -168,13 +168,15 @@ class ScenarioWorld(ABC):
         """
         _ = agent_id, channel_id, text, token_count
 
-    def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> None:
+    def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> int:
         """Called from ``publish_drawing`` in place of ``on_message``, before ``on_message_async``.
 
-        Override this to charge a drawing as it is sent, for example by the
-        pixels it paints. The default is a no-op.
+        Returns what the drawing cost the sender's team, which the sender reads
+        in the send result. Override this to charge a drawing as it is sent, for
+        example by the pixels it paints. The default charges nothing and returns 0.
         """
         _ = agent_id, channel_id, drawing
+        return 0
 
     async def on_message_async(self, event: MessageEvent, context: WorldContext) -> None:
         """React asynchronously to an agent message, after ``on_message``.

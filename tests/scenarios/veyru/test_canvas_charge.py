@@ -60,10 +60,11 @@ def test_a_drawing_costs_the_seconds_its_canvas_charge_counts(
 ) -> None:
     world = world_of(scenario=canvas_scenario(canvas_charge=canvas_charge))
 
-    world.on_drawing(
+    charged = world.on_drawing(
         agent_id=OBSERVER, channel_id=LINK_CHANNEL_ID, drawing=drawing(canvas_charge=canvas_charge)
     )
 
+    assert charged == seconds
     assert world.characters_used(team_id=TEAM_SOLO_ID) == seconds
 
 

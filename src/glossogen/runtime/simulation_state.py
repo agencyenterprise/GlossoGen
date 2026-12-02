@@ -274,16 +274,18 @@ class SimulationRuntime:
         channel_id: str,
         outgoing: OutgoingMessage,
         token_count: int,
-    ) -> None:
+    ) -> int | None:
         """Update world state, then let the world react, before the send returns.
 
         The world sees a message twice: once for state the sending agent must
         observe on its own turn (``on_message``, or ``on_drawing`` for a
         drawing), and once for the reactions, which is where budget
         notifications come from. Both happen here, in that order, while the
-        sender waits.
+        sender waits. Returns what the world charged for a drawing, and
+        ``None`` for a text message.
         """
         world = self._scenario.get_world()
+        drawing_charge: int | None = None
         if outgoing.drawing is None:
             world.on_message(
                 agent_id=agent_id,
@@ -292,7 +294,9 @@ class SimulationRuntime:
                 token_count=token_count,
             )
         else:
-            world.on_drawing(agent_id=agent_id, channel_id=channel_id, drawing=outgoing.drawing)
+            drawing_charge = world.on_drawing(
+                agent_id=agent_id, channel_id=channel_id, drawing=outgoing.drawing
+            )
         await world.on_message_async(
             event=MessageEvent(
                 agent_id=agent_id,
@@ -303,6 +307,7 @@ class SimulationRuntime:
             ),
             context=self._world_context,
         )
+        return drawing_charge
 
     async def publish_message(
         self, agent_id: str, channel_id: str, text: str, force: bool
@@ -391,7 +396,7 @@ class SimulationRuntime:
             message = await self._store_message(
                 session=session, channel_id=channel_id, outgoing=outgoing, token_count=token_count
             )
-        await self.notify_world_of_message(
+        drawing_charge = await self.notify_world_of_message(
             agent_id=agent_id, channel_id=channel_id, outgoing=outgoing, token_count=token_count
         )
         logger.info("Agent %s sent %d tokens to channel %s", agent_id, token_count, channel_id)
@@ -402,6 +407,7 @@ class SimulationRuntime:
             token_count=token_count,
             current_round=self._current_round,
             message_id=message.message_id,
+            drawing_charge=drawing_charge,
         )
 
     def _rejected_result(self, detail: str) -> SendMessageResult:
@@ -413,6 +419,7 @@ class SimulationRuntime:
             token_count=0,
             current_round=self._current_round,
             message_id=None,
+            drawing_charge=None,
         )
 
     def _conflict_result(self, agent_id: str, channel_id: str, last_seen: int) -> SendMessageResult:
@@ -440,6 +447,7 @@ class SimulationRuntime:
             token_count=0,
             current_round=self._current_round,
             message_id=None,
+            drawing_charge=None,
             attached_images=views.images,
         )
 

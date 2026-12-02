@@ -315,14 +315,18 @@ class SpotTheIntersectionWorld(RoundWorld):
         )
         self._charge(team=team, agent_id=agent_id, amount=len(text))
 
-    def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> None:
-        """Meter a drawing by its recorded charge until its team locks."""
+    def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> int:
+        """Meter a drawing by its recorded charge until its team locks.
+
+        Returns the pixels charged, 0 when the drawing costs no team.
+        """
         team = self._charged_team(agent_id=agent_id, channel_id=channel_id)
         if team is None:
-            return
+            return 0
         amount = drawing.charge
         self.charge_team_budget(agent_id=agent_id, channel_id=team.link_channel_id, amount=amount)
         self._charge(team=team, agent_id=agent_id, amount=amount)
+        return amount
 
     def _charged_team(self, agent_id: str, channel_id: str) -> TeamState | None:
         """The team a message costs, or ``None`` when it costs no team.

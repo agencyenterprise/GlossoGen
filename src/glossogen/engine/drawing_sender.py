@@ -157,6 +157,7 @@ def rejected_send(detail: str, current_round: int) -> SendMessageResult:
         token_count=0,
         current_round=current_round,
         message_id=None,
+        drawing_charge=None,
     )
 
 

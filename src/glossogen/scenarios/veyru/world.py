@@ -365,10 +365,16 @@ class VeyruWorld(RoundWorld):
         )
         self._collapse_if_over_budget(channel_id=channel_id)
 
-    def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> None:
-        """Charge a drawing's charge as seconds, then collapse an over-budget Veyru."""
-        self.charge_team_budget(agent_id=agent_id, channel_id=channel_id, amount=drawing.charge)
+    def on_drawing(self, agent_id: str, channel_id: str, drawing: CanvasDrawing) -> int:
+        """Charge a drawing's charge as seconds, then collapse an over-budget Veyru.
+
+        Returns the seconds charged, 0 for a drawing off the team's link.
+        """
+        charged = self.charge_team_budget(
+            agent_id=agent_id, channel_id=channel_id, amount=drawing.charge
+        )
         self._collapse_if_over_budget(channel_id=channel_id)
+        return charged
 
     def _collapse_if_over_budget(self, channel_id: str) -> None:
         """Mark the Veyru of the team billed for ``channel_id`` collapsed once over budget."""

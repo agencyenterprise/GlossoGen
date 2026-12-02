@@ -2,11 +2,13 @@
 
 A scripted viewer draws 3 pixels on the 16x16 canvas, spread over 3 columns
 and 3 rows, and every viewer submits the answer. The team is charged 3 pixels
-for the painted pixels or 9 for the bounding box. The log reader that resumes
-and metrics use charges the same.
+for the painted pixels or 9 for the bounding box. The drawer reads that charge
+in the send result, and the log reader that resumes and metrics use charges
+the same.
 """
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +16,7 @@ import pytest
 from pydantic import ValidationError
 
 from glossogen.engine.canvas_link import SEND_DRAWING_TOOL
+from glossogen.models.event import ToolResultReceived
 from glossogen.scenario_contract.protocol import SimulationScenario
 from glossogen.scenarios.spot_the_intersection.events import IntersectionSubmissionRecorded
 from glossogen.scenarios.spot_the_intersection.knobs import SpotTheIntersectionKnobs
@@ -90,6 +93,21 @@ async def test_a_team_is_charged_what_its_canvas_charge_counts(
     world = scenario.get_world()
     assert isinstance(world, SpotTheIntersectionWorld)
     assert [message.charge for message in world.metered_messages(events=result.events)] == [pixels]
+
+
+@pytest.mark.parametrize(("canvas_charge", "pixels"), CHARGES)
+async def test_the_drawer_reads_what_its_drawing_cost(
+    canvas_charge: str, pixels: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = canvas_scenario(canvas_charge=canvas_charge)
+    result = await play_drawing_round(scenario=scenario, tmp_path=tmp_path, monkeypatch=monkeypatch)
+
+    charges = [
+        json.loads(event.result)["drawing_charge"]
+        for event in result.of_type(event_type=ToolResultReceived)
+        if event.tool_name == SEND_DRAWING_TOOL
+    ]
+    assert charges == [pixels]
 
 
 def system_prompts(scenario: SimulationScenario) -> list[str]:

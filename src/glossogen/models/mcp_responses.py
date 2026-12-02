@@ -109,9 +109,15 @@ class SendMessageResult(SendReceipt, CarriesImages):
     agent sent to the persisted ``MessageSent`` (whose ``message.text`` may
     have been transformed by ``transform_outgoing_message``, e.g. channel
     noise).
+
+    ``drawing_charge`` is what a sent drawing cost the sender's team, as the
+    scenario's world charged it, 0 included. It is ``None``, and left out of
+    the JSON the agent reads, for a text message and for a send that posted
+    nothing.
     """
 
     detail: str
     new_messages: list[ChannelMessage]
     token_count: int
     current_round: int
+    drawing_charge: int | None = Field(exclude_if=lambda charge: charge is None)
