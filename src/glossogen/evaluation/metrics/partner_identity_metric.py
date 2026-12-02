@@ -39,8 +39,7 @@ from glossogen.scenario_contract.measurement import AgentObservation, Measuremen
 from glossogen.scenario_contract.metric_protocol import Metric
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenario_contract.platform_runner_prompts import (
-    build_full_system_prompt,
-    runner_prompts_from_events,
+    prompts_from_events,
 )
 from glossogen.scenario_contract.scenario_base import ScenarioBase
 
@@ -149,17 +148,12 @@ class PartnerIdentityMetric(Metric):
         for agent in _latest_registration_per_agent(
             agent_configs=apply_mid_run_swaps(agent_configs=agent_configs, events=events)
         ):
-            runner_prompts = runner_prompts_from_events(
-                events=events, agent_id=agent.agent_id, role_name=agent.role_name
-            )
-            full_system_prompt = build_full_system_prompt(
-                base_prompt=agent.system_prompt, prompts=runner_prompts
-            )
+            prompts = prompts_from_events(events=events, agent_config=agent)
             history = build_message_history(
                 events=events,
                 agent_id=agent.agent_id,
-                system_prompt=full_system_prompt,
-                runner_prompts=runner_prompts,
+                system_prompt=prompts.full_system_prompt,
+                runner_prompts=prompts.runner_prompts,
                 target_timestamp=events[-1].timestamp,
                 cutoff_round=None,
                 tool_calls_only=False,
@@ -175,7 +169,7 @@ class PartnerIdentityMetric(Metric):
                         run_id=run_id,
                         agent_id=agent.agent_id,
                         role_name=agent.role_name,
-                        full_system_prompt=full_system_prompt,
+                        full_system_prompt=prompts.full_system_prompt,
                         model=agent.model,
                         provider=agent.provider,
                         model_settings=agent.model_settings,

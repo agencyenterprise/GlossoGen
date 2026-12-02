@@ -44,7 +44,10 @@ from glossogen.models.channel_visibility import (
     ChannelVisibilityNone,
 )
 from glossogen.models.event import SimulationEvent
-from glossogen.run_replay.message_history_builder import build_message_history
+from glossogen.run_replay.message_history_builder import (
+    build_message_history,
+    resolve_history_timestamp,
+)
 from glossogen.run_replay.transferred_history import with_transferred_history
 from glossogen.run_storage.replace_manifest import ReplaceManifest, read_replace_manifest
 from glossogen.run_storage.run_identity import compose_run_id
@@ -52,8 +55,7 @@ from glossogen.scenario_contract.measurement import AgentObservation, Measuremen
 from glossogen.scenario_contract.metric_protocol import Metric
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenario_contract.platform_runner_prompts import (
-    build_full_system_prompt,
-    runner_prompts_from_events,
+    prompts_from_events,
 )
 from glossogen.scenario_contract.protocol_explanation_config import ProtocolExplanationConfig
 from glossogen.scenario_contract.scenario_base import ScenarioBase
@@ -135,7 +137,7 @@ class ProtocolExplanationMetric(Metric):
 
         manifest = read_replace_manifest(run_dir=run_dir)
         run_id = compose_run_id(scenario_name=scenario.name(), run_dir_name=run_dir.name)
-        target_timestamp = _last_event_timestamp(events=events)
+        target_timestamp = resolve_history_timestamp(events=events)
         latest_per_agent = _dedupe_latest_registration(
             agent_configs=apply_mid_run_swaps(agent_configs=agent_configs, events=events)
         )
@@ -152,17 +154,12 @@ class ProtocolExplanationMetric(Metric):
                 manifest=manifest,
                 agent_id=agent.agent_id,
             )
-            runner_prompts = runner_prompts_from_events(
-                events=events, agent_id=agent.agent_id, role_name=agent.role_name
-            )
-            full_system_prompt = build_full_system_prompt(
-                base_prompt=agent.system_prompt, prompts=runner_prompts
-            )
+            prompts = prompts_from_events(events=events, agent_config=agent)
             history = build_message_history(
                 events=events,
                 agent_id=agent.agent_id,
-                system_prompt=full_system_prompt,
-                runner_prompts=runner_prompts,
+                system_prompt=prompts.full_system_prompt,
+                runner_prompts=prompts.runner_prompts,
                 target_timestamp=target_timestamp,
                 cutoff_round=None,
                 tool_calls_only=False,
@@ -197,7 +194,7 @@ class ProtocolExplanationMetric(Metric):
                     run_id=run_id,
                     agent_id=agent.agent_id,
                     role_name=agent.role_name,
-                    full_system_prompt=full_system_prompt,
+                    full_system_prompt=prompts.full_system_prompt,
                     model=agent.model,
                     provider=agent.provider,
                     model_settings=agent.model_settings,
@@ -341,13 +338,6 @@ def _replaced_seat_history_floor(manifest: ReplaceManifest | None, agent_id: str
     if manifest is None or manifest.replaced_agent_id != agent_id:
         return None
     return manifest.history_floor_round
-
-
-def _last_event_timestamp(events: list[SimulationEvent]) -> datetime:
-    """Return the timestamp of the latest event, or now() when the log is empty."""
-    if not events:
-        return datetime.now(tz=timezone.utc)
-    return events[-1].timestamp
 
 
 def _dedupe_latest_registration(agent_configs: list[AgentConfig]) -> list[AgentConfig]:

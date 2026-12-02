@@ -9,9 +9,10 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from glossogen.models.event import AgentRegistered
 from glossogen.models.runner_prompts import RunnerPrompts
-from glossogen.run_storage.event_log_reader import load_events
+from glossogen.run_storage.event_log_reader import extract_agent_configs, load_events
 from glossogen.scenario_contract.platform_runner_prompts import (
     INITIAL_PROMPT,
+    prompts_from_events,
     runner_prompts_from_events,
 )
 from glossogen.testing import simulation_harness
@@ -122,3 +123,19 @@ async def test_a_scenario_on_the_platform_prompts_records_nothing_new(
     for messages in recorder.first_request.values():
         assert parts_of(messages=messages)[1] == INITIAL_PROMPT
     assert all(r.runner_prompts is None for r in result.of_type(event_type=AgentRegistered))
+
+
+@pytest.mark.parametrize("scenario_cls", [SmokeScenario, PromptingSmokeScenario])
+async def test_prompts_rebuilt_from_the_log_match_what_each_agent_was_sent(
+    scenario_cls: type[SmokeScenario], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, recorder = await run_recorded(
+        scenario=scenario_cls(knobs=knobs()), tmp_path=tmp_path, monkeypatch=monkeypatch
+    )
+    events = await load_events(log_path=result.log_path)
+    rebuilt = {
+        prompts_from_events(events=events, agent_config=config).full_system_prompt
+        for config in extract_agent_configs(events=events)
+    }
+    sent = {parts_of(messages=messages)[0] for messages in recorder.first_request.values()}
+    assert rebuilt == sent

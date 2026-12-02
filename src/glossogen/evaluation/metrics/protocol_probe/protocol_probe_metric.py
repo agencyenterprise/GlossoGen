@@ -43,8 +43,7 @@ from glossogen.scenario_contract.measurement import Measurement
 from glossogen.scenario_contract.metric_protocol import Metric
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenario_contract.platform_runner_prompts import (
-    build_full_system_prompt,
-    runner_prompts_from_events,
+    prompts_from_events,
 )
 from glossogen.scenario_contract.protocol_probe_config import (
     ProbeQuestion,
@@ -141,19 +140,12 @@ class ProtocolProbeMetric(Metric):
                     template_variables=dict(question.inputs),
                 )
                 for agent_config in matching_agents:
-                    runner_prompts = runner_prompts_from_events(
-                        events=events,
-                        agent_id=agent_config.agent_id,
-                        role_name=agent_config.role_name,
-                    )
-                    full_system_prompt = build_full_system_prompt(
-                        base_prompt=agent_config.system_prompt, prompts=runner_prompts
-                    )
+                    prompts = prompts_from_events(events=events, agent_config=agent_config)
                     history = build_message_history(
                         events=events,
                         agent_id=agent_config.agent_id,
-                        system_prompt=full_system_prompt,
-                        runner_prompts=runner_prompts,
+                        system_prompt=prompts.full_system_prompt,
+                        runner_prompts=prompts.runner_prompts,
                         target_timestamp=target_timestamp,
                         cutoff_round=probe_round,
                         tool_calls_only=False,
@@ -178,7 +170,7 @@ class ProtocolProbeMetric(Metric):
                     rows_written += await self._run_replicas_for_agent(
                         run_id=run_id,
                         agent_config=agent_config,
-                        full_system_prompt=full_system_prompt,
+                        full_system_prompt=prompts.full_system_prompt,
                         history=history,
                         probe_prompt=probe_prompt,
                         question=question,
