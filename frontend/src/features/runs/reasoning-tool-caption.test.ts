@@ -1,27 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { reasoningArgumentCaption } from "./reasoning-tool-caption";
+import { reasoningCaption } from "./reasoning-tool-caption";
 
-describe("reasoningArgumentCaption", () => {
+describe("reasoningCaption", () => {
   it("captions a call with its reasoning argument", () => {
-    const caption = reasoningArgumentCaption({
-      toolName: "act",
-      toolArguments: {
-        steps: [{ action: "drag", direction: "up" }],
-        reasoning: "  Sending W as 87.  ",
-      },
+    const caption = reasoningCaption({
+      steps: [{ action: "drag", direction: "up" }],
+      reasoning: "  Sending W as 87.  ",
     });
     expect(caption).toEqual({ argumentName: "reasoning", text: "Sending W as 87." });
   });
 
   it("gives no caption when the reasoning is missing, blank or not text", () => {
-    expect(
-      reasoningArgumentCaption({ toolName: "read_notifications", toolArguments: {} })
-    ).toBeNull();
-    expect(
-      reasoningArgumentCaption({ toolName: "act", toolArguments: { reasoning: "   " } })
-    ).toBeNull();
-    expect(
-      reasoningArgumentCaption({ toolName: "act", toolArguments: { reasoning: 3 } })
-    ).toBeNull();
+    expect(reasoningCaption({})).toBeNull();
+    expect(reasoningCaption({ reasoning: "   " })).toBeNull();
+    expect(reasoningCaption({ reasoning: 3 })).toBeNull();
   });
 });

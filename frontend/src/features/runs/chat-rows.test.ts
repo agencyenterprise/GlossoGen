@@ -19,7 +19,6 @@ function messages(count: number) {
     [],
     {},
     {},
-    {},
     {}
   );
 }

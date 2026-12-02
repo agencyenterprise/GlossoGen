@@ -7,7 +7,6 @@
  * for the knobs form.
  */
 
-import { reasoningArgumentCaption } from "../reasoning-tool-caption";
 import type { ScenarioPlugin } from "../scenario-plugin";
 import { SpotTheIntersectionRoundDetailPanel } from "./spot-the-intersection-round-detail-panel";
 
@@ -16,7 +15,6 @@ export const spotTheIntersectionPlugin: ScenarioPlugin = {
   RoundDetailPanel: SpotTheIntersectionRoundDetailPanel,
   renderToolMetadata: () => null,
   summarizeToolVerdict: () => null,
-  toolCaption: reasoningArgumentCaption,
   liveJudge: null,
   getTimelineMarkers: () => [],
   classifyRoundTrigger: () => null,

@@ -7,7 +7,6 @@
  * standard preset picker for the knobs form.
  */
 
-import { reasoningArgumentCaption } from "../reasoning-tool-caption";
 import type { ScenarioPlugin } from "../scenario-plugin";
 import { SpotTheDifferenceRoundDetailPanel } from "./spot-the-difference-round-detail-panel";
 
@@ -16,7 +15,6 @@ export const spotTheDifferencePlugin: ScenarioPlugin = {
   RoundDetailPanel: SpotTheDifferenceRoundDetailPanel,
   renderToolMetadata: () => null,
   summarizeToolVerdict: () => null,
-  toolCaption: reasoningArgumentCaption,
   liveJudge: null,
   getTimelineMarkers: () => [],
   classifyRoundTrigger: () => null,

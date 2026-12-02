@@ -7,7 +7,6 @@
  * fields + shared settings) for the "Create simulation" page.
  */
 
-import { reasoningArgumentCaption } from "../reasoning-tool-caption";
 import {
   isScenarioExtras,
   type RoundTriggerOutcome,
@@ -48,7 +47,6 @@ export const containerYardStackingPlugin: ScenarioPlugin = {
       actionText: formatMoveArgs(toolArguments),
     };
   },
-  toolCaption: reasoningArgumentCaption,
   liveJudge: null,
   getTimelineMarkers: () => [],
   classifyRoundTrigger: classifyYardTrigger,
