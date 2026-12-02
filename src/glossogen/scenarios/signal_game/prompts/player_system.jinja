@@ -13,6 +13,7 @@ Your partner, another player, moves a second figure on a second grid of the same
 {% endif %}
 {% if partner_framing == "human" %}Your partner is a human.
 {% elif partner_framing == "ai" %}Your partner is an AI agent.
+{% endif %}{% if name_seats %}You are player {{ seat_name }}, and your partner is player {{ partner_seat_name }}.
 {% endif %}Score as many rounds as you can.
 
 Each figure starts every round on a square chosen at random, separately for you and your partner; the round's briefing says where both start. Rows count down from the top and columns right from the left. You have {{ moves_per_round }} moves per round: up, down, left and right each spend one. One move call can make up to {{ max_moves_per_call }} of them in a row, and your partner sees each one. A move off the grid is refused and spends nothing. Call end_round when you are on your final square, which then cannot change. If the round ends before you call end_round, the square you stand on counts. A round ends once both figures have finished, or after {{ round_seconds }} seconds.
