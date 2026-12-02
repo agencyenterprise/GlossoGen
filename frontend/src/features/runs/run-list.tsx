@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -12,7 +11,7 @@ import {
 } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { Inbox, Loader2, Package, Search, Tag, XCircle } from "lucide-react";
+import { Inbox, Loader2, Package, Search, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { api } from "@/shared/lib/api-client";
 import { apiError } from "@/shared/lib/api-error";
@@ -21,7 +20,6 @@ import { splitRunId } from "@/shared/lib/run-id";
 import { useGroupLabels } from "@/shared/lib/use-group-labels";
 import { useLabelDescriptions } from "@/shared/lib/use-label-descriptions";
 import { useScenarioCatalog } from "@/shared/lib/use-scenario-catalog";
-import { Tooltip } from "@/shared/components/ui/tooltip";
 import type { components } from "@/types/api.gen";
 import { useActiveGroupSlug } from "@/features/auth/group-context";
 import { formatDayHeader, humanize } from "./format";
@@ -30,7 +28,7 @@ import { type ConfirmableRunAction, ConfirmRunActionModal } from "./confirm-run-
 import { NoteViewModal } from "./note-view-modal";
 import { KnobFilterBar } from "./knob-filter-bar";
 import { parseKnobFilter } from "./knob-filter-encoding";
-import { labelColor } from "./label-picker-modal";
+import { LabelFilterChips } from "./label-filter-chips";
 import { RunRow } from "./run-row";
 import { useRunExportSelection } from "./run-export-selection-context";
 
@@ -253,6 +251,7 @@ export function RunList() {
     return [...byId.values()];
   }, [data]);
   const groups = useMemo(() => groupByDay(runs), [runs]);
+  const loadedRunLabels = useMemo(() => runs.map(run => run.labels), [runs]);
   // The picking bar renders above the virtualized list, so whether it is present
   // changes where that list starts on the page.
   const totalRuns = data?.pages[0]?.total ?? 0;
@@ -470,54 +469,22 @@ export function RunList() {
       ) : null}
 
       {regularFilterLabels.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Tag className="h-3.5 w-3.5 text-muted-foreground" />
-          {regularFilterLabels.map(label => {
-            const active = selectedLabels.has(label);
-            const color = labelColor(label);
-            const description = labelDescriptions.get(label);
-            const chip = (
-              <button
-                type="button"
-                onClick={() => toggleLabel(label)}
-                className={cn(
-                  "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition-all",
-                  active
-                    ? `${color.bg} ${color.text} ring-1 ring-current`
-                    : "bg-muted/60 text-muted-foreground hover:bg-muted"
-                )}
-              >
-                {label}
-              </button>
-            );
-            if (description === undefined) {
-              return <Fragment key={label}>{chip}</Fragment>;
-            }
-            return (
-              <Tooltip key={label} label={description} wrap={true}>
-                {chip}
-              </Tooltip>
-            );
-          })}
-          {selectedLabels.size > 0 && regularFilterLabels.some(l => selectedLabels.has(l)) ? (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedLabels(prev => {
-                  const next = new Set(prev);
-                  for (const label of regularFilterLabels) {
-                    next.delete(label);
-                  }
-                  return next;
-                });
-              }}
-              className="ml-1 inline-flex items-center gap-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <XCircle className="h-3 w-3" />
-              Clear
-            </button>
-          ) : null}
-        </div>
+        <LabelFilterChips
+          labels={regularFilterLabels}
+          selectedLabels={selectedLabels}
+          loadedRunLabels={loadedRunLabels}
+          labelDescriptions={labelDescriptions}
+          onToggle={toggleLabel}
+          onClear={() => {
+            setSelectedLabels(prev => {
+              const next = new Set(prev);
+              for (const label of regularFilterLabels) {
+                next.delete(label);
+              }
+              return next;
+            });
+          }}
+        />
       ) : null}
 
       {configPreview !== null ? (
