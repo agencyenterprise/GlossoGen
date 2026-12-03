@@ -156,6 +156,12 @@ is the same sentence whatever model plays the other seat, so with `human` both p
 are told something false. It exists to test whether a player plays differently
 depending on who it believes its partner is.
 
+By default the two players' prompts do not say which seat each player has, so they differ
+only in the orders of the colours, shapes and fills. `name_seats` adds one sentence after
+the partner sentences: player_a reads "You are player A, and your partner is player B.",
+and player_b reads "You are player B, and your partner is player A.". It gives no rule for
+playing. It lets one model that plays both seats act differently in each seat.
+
 By default the prompt does not say that moves can carry a message. `protocol_help`
 appends instructions for signalling with moves to both players' prompts, after the
 rules. It exists to measure how much of a code a model has to be told before it
@@ -240,11 +246,12 @@ the other platform knobs. The scenario adds:
 | `move_reasoning` | `move` and `end_round` take a `reasoning`: one sentence, logged and never shown to the partner. Off, `move` takes only `directions` and `end_round` nothing | `true` |
 | `partner_framing` | `human` adds "Your partner is a human." to both players' prompts, `ai` adds "Your partner is an AI agent.", whatever the partner actually is; `unspecified` adds nothing | `unspecified` |
 | `protocol_help` | Instructions for signalling with moves: `none`, `hint`, `code`, `code_and_roles` or `code_roles_and_example` (see above) | `none` |
+| `name_seats` | Tell each player whether it is player A or player B | `false` |
 | `seed` | The grids and start squares | 42 |
 
 A config recorded before `shape_count`, `fill_count`, `word_count`,
-`max_moves_per_call`, `partner_framing` and `protocol_help` existed reads as 0, 0, 0,
-10, `unspecified` and `none`, the game it played, so its runs still fork and resume. A grid can
+`max_moves_per_call`, `partner_framing`, `protocol_help` and `name_seats` existed reads as
+0, 0, 0, 10, `unspecified`, `none` and `false`, the game it played, so its runs still fork and resume. A grid can
 hold fewer squares than there are items; every round still shares at least one item.
 
 `knobs_default` also sets `round_count` 10 and `max_round_duration_seconds` 600. The

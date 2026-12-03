@@ -68,6 +68,7 @@ from glossogen.scenarios.signal_game.ids import (
     PROTOCOL_INITIAL_TEMPLATE,
     PROTOCOL_SUFFIX_TEMPLATE,
     RELEASE_NOTICE_TEMPLATE,
+    SEAT_NAMES,
     SYSTEM_TEMPLATE,
     Direction,
 )
@@ -256,7 +257,8 @@ class SignalGameScenario(SimulationScenario):
 
     def _system_prompt(self, agent_id: str) -> str:
         """The rules, the same for both players but for the orders the colours, shapes and
-        fills are listed in and, under ``protocol_help`` with roles, which player sends."""
+        fills are listed in, under ``protocol_help`` with roles, which player sends, and,
+        under ``name_seats``, which seat the player has."""
         return self._renderer.render(
             template_name=SYSTEM_TEMPLATE,
             template_variables={
@@ -272,6 +274,9 @@ class SignalGameScenario(SimulationScenario):
                 "partner_framing": self._knobs.partner_framing.value,
                 "protocol_help": self._knobs.protocol_help.value,
                 "sender": agent_id == PLAYER_A,
+                "name_seats": self._knobs.name_seats,
+                "seat_name": SEAT_NAMES[agent_id],
+                "partner_seat_name": SEAT_NAMES[PARTNER_OF[agent_id]],
                 "code_colours": sorted(self._colour_orders[agent_id]),
                 "code_shapes": sorted(self._shape_orders[agent_id]),
             },

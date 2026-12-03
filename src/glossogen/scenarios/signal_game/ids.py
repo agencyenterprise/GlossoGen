@@ -6,6 +6,7 @@ PLAYER_A = "player_a"
 PLAYER_B = "player_b"
 AGENT_IDS: tuple[str, ...] = (PLAYER_A, PLAYER_B)
 PARTNER_OF: dict[str, str] = {PLAYER_A: PLAYER_B, PLAYER_B: PLAYER_A}
+SEAT_NAMES: dict[str, str] = {PLAYER_A: "A", PLAYER_B: "B"}
 
 MOVE_TOOL = "move"
 END_ROUND_TOOL = "end_round"

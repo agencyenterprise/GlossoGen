@@ -52,11 +52,13 @@ class SignalGameKnobs(BaseKnobs):
     prompts: ``hint`` says that moves can carry a code, ``code`` gives a code for
     coloured shapes, ``code_and_roles`` also says which player sends and which
     answers, and ``code_roles_and_example`` also walks through one round.
+    ``name_seats`` tells each player whether it is player A or player B.
 
     ``shape_count``, ``fill_count``, ``word_count`` and ``max_moves_per_call`` default
     to the game played before they were knobs (no shapes, fills or words, 10 steps a
-    call), ``partner_framing`` to ``unspecified`` and ``protocol_help`` to ``none``, so
-    a config recorded without them forks and resumes as that game.
+    call), ``partner_framing`` to ``unspecified``, ``protocol_help`` to ``none`` and
+    ``name_seats`` to false, so a config recorded without them forks and resumes as that
+    game.
     """
 
     grid_size: int = Field(ge=2, le=5)
@@ -70,6 +72,7 @@ class SignalGameKnobs(BaseKnobs):
     move_reasoning: bool
     partner_framing: PartnerFraming = Field(default=PartnerFraming.UNSPECIFIED)
     protocol_help: ProtocolHelp = Field(default=ProtocolHelp.NONE)
+    name_seats: bool = Field(default=False)
     seed: int
 
     @model_validator(mode="after")
