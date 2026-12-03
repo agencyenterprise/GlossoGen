@@ -2212,7 +2212,7 @@ model plays the other. <a href="#a-frozen-partner">A frozen partner</a> explains
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--runs-dir<span class="w"> </span>runs/rl_training<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--reward<span class="w"> </span>first_item<span class="w"> </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span>--first-seed<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span>
 </code></pre></div>
 <table>
 <thead>
@@ -2241,6 +2241,10 @@ model plays the other. <a href="#a-frozen-partner">A frozen partner</a> explains
 <tr>
 <td><code>--last-step</code></td>
 <td>the last step to run. <code>train</code> starts with the step after the last one that <code>steps.jsonl</code> records, step 0 in a new run</td>
+</tr>
+<tr>
+<td><code>--first-seed</code></td>
+<td>the first seed of step 0. Step k plays the <code>--seeds-per-step</code> seeds after the ones of step k - 1. When a run starts from an adapter trained on some seeds, set <code>--first-seed</code> past the last of them</td>
 </tr>
 <tr>
 <td><code>--seeds-per-step</code>, <code>--games-per-seed</code></td>
@@ -2308,7 +2312,7 @@ player-rounds, so it can be too low.</p>
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>--runs-dir<span class="w"> </span>runs/rl_training<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span>--reward<span class="w"> </span>first_item<span class="w"> </span>--last-step<span class="w"> </span><span class="m">29</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span>--first-seed<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span>
 </code></pre></div>
 <p>Then run the <code>eval</code> command of section 4 once, with <code>--step 30</code>, and compare its count with the base
 model's count from section 4, by the same rule. You need not test <code>--step 0</code> again: <code>eval</code> plays
@@ -2369,7 +2373,7 @@ minutes, the next step starts a new trainer, which loads the adapter from the vo
 <p>In step k:</p>
 <ol>
 <li>The policy server loads adapter k. The loop waits until the server reports it as loaded.</li>
-<li>The loop plays 6 games on each of the step's 4 seeds, seeds 1000 + 4k to 1003 + 4k. The model
+<li>The loop plays 6 games on each of the step's 4 seeds, seeds f + 4k to f + 3 + 4k, where f is <code>--first-seed</code> (1000 in our runs). The model
    plays both seats of each game at temperature 1.0, so the 6 games of a seed differ. Each game
    runs with <code>record_token_ids=true</code>, so its event log holds the token ids of each prompt and
    answer, and the logprob of each answer token.</li>
@@ -2919,7 +2923,7 @@ each player ended on a random square. The second is the count if each player sta
 square. Over steps 5 to 9 they are 396 and 432, and on seeds 45 to 56 they are 241 and 216.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/first_item_baselines.py<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--held-out-seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span>--first-seed<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--held-out-seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span>
 </code></pre></div>
 <h3 id="the-cmp-loop-runs">The cmp-loop runs<a class="headerlink" href="#the-cmp-loop-runs" title="Permanent link">&para;</a></h3>
 <p>Eight more runs trained 10 steps each with the importance weight w, with <code>signal_game_shapes.json</code>
