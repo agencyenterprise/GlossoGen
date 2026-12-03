@@ -14,7 +14,13 @@ from pathlib import Path
 import pytest
 from loop_services import Game
 from signal_game_rewards import PlayerRound, Reward, game_outcome, player_score
-from step_batch import FinishedGame, counts_by_seed, first_item_count, seed_advantages
+from step_batch import (
+    FinishedGame,
+    counts_by_seed,
+    first_item_count,
+    game_scores,
+    seed_advantages,
+)
 from token_sequences import MissingSamplerLogprobs, answer_rounds, game_sequences
 
 from glossogen.models.agent_model_settings import AgentModelSettings
@@ -194,6 +200,12 @@ def test_the_outcome_scores_a_finish_on_the_first_item_and_the_round_result() ->
     first_item = PlayerRound(player="player_a", round_number=1)
     assert player_score(outcome=outcome, player_round=first_item, reward=Reward.FIRST_ITEM) == 1
     assert player_score(outcome=outcome, player_round=first_item, reward=Reward.WIN) == 0
+    assert outcome.final_items == {
+        PlayerRound(player="player_a", round_number=1): "blue",
+        PlayerRound(player="player_b", round_number=1): "red",
+    }
+    with pytest.raises(ValueError, match="every game of its step"):
+        player_score(outcome=outcome, player_round=first_item, reward=Reward.COUNTERFACTUAL_INFO)
 
 
 def finished_game(*, run_id: str, final_square_a: tuple[int, int]) -> FinishedGame:
@@ -213,7 +225,9 @@ def test_an_advantage_is_the_score_minus_the_mean_of_the_seed() -> None:
     ]
     advantages = {
         (advantage.run_id, advantage.player_round.player): advantage.advantage
-        for advantage in seed_advantages(group=group, reward=Reward.FIRST_ITEM)
+        for advantage in seed_advantages(
+            group=group, scores=game_scores(finished=group, reward=Reward.FIRST_ITEM)
+        )
     }
     assert advantages == {
         ("signal_game/1", "player_a"): 0.5,
@@ -245,7 +259,8 @@ def test_counts_by_seed_lists_each_game_in_game_order() -> None:
 
 def test_a_seed_with_one_finished_game_gives_no_advantage() -> None:
     group = [finished_game(run_id="signal_game/1", final_square_a=(1, 1))]
-    assert seed_advantages(group=group, reward=Reward.FIRST_ITEM) == []
+    scores = game_scores(finished=group, reward=Reward.FIRST_ITEM)
+    assert seed_advantages(group=group, scores=scores) == []
 
 
 def test_the_shipped_game_config_records_token_ids_and_sends_no_strict_tools() -> None:

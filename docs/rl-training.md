@@ -80,7 +80,8 @@ uv run --no-sync python modal/grpo/grpo_loop.py train \
 | `--app`, `--run` | the app of step 1 and the run of step 2 |
 | `--runs-dir`, `--records-dir` | where GlossoGen writes each game's event log, and where the loop writes its [records](#records) |
 | `--game-config`, `--concurrency` | the signal_game config, and how many games play at once |
-| `--reward` | `first_item` or `win`, from [Rewards](#rewards) |
+| `--reward` | `first_item`, `win` or `counterfactual_info`, from [Rewards](#rewards) |
+| `--decoder-pool` | with `--reward counterfactual_info` only: the file of base-model games that its decoder learns from, as [counterfactual_info](#counterfactual_info) explains |
 | `--last-step` | the last step to run. `train` starts with the step after the last one that `steps.jsonl` records, step 0 in a new run |
 | `--first-seed` | the first seed of step 0. Step k plays the `--seeds-per-step` seeds after the ones of step k - 1. When a run starts from an adapter trained on some seeds, set `--first-seed` past the last of them |
 | `--seeds-per-step`, `--games-per-seed` | each step plays 6 games on each of 4 seeds, 24 games in all |
@@ -204,8 +205,9 @@ In step k:
    plays both seats of each game at temperature 1.0, so the 6 games of a seed differ. Each game
    runs with `record_token_ids=true`, so its event log holds the token ids of each prompt and
    answer, and the logprob of each answer token.
-3. The reward gives each player a score of 0 or 1 in each round. A player's advantage in a round
-   is its score minus the mean score of its seat in that round, over the seed's finished games.
+3. The reward gives each player a score in each round: 0 or 1 under `win` and `first_item`.
+   A player's advantage in a round is its score minus the mean score of its seat in that round,
+   over the seed's finished games.
 4. The loop builds each player's prompts and answers from the logged token ids. It marks each
    answer token with the advantage of its round, and with the logprob that vLLM logged for it.
    An answer's round is the round of its first tool call. An answer without a tool call takes
@@ -340,7 +342,136 @@ the grid holds a blue circle. On a grid that holds a blue circle, a blue item of
 not score.
 
 Start with `first_item`. In 2 of the 4 runs under [Our runs](#our-runs), its count rose within ten
-steps. `win` has not been tested with this loop.
+steps. `win` and `counterfactual_info` have not been tested with this loop.
+
+#### counterfactual_info
+
+`--reward counterfactual_info` scores a player in a round with the counterfactual win plus a
+weight times the information bonus. [counterfactual_info.py](../modal/grpo/counterfactual_info.py)
+computes both terms. The counterfactual win depends on the other games of the same seed in the
+step. The bonus comes from a decoder that is fitted on other games. The next paragraphs define the
+two terms and the weight.
+
+The games of one seed have the same grids and the same start squares. Take one player in one
+round of one game, and call it player P. Then look at the seed's other finished games that
+reached the end of that round. In each of them, look at the player in the seat opposite P's seat.
+P's mixed-pair win is the share of those games in which that opposite player ended the round on
+P's final item, such as `blue star`. The opposite players saw the moves of their own games, not
+P's moves. So the mixed-pair win estimates how often P would win with a partner that did not see
+P's moves. P's counterfactual win is the round's win, 1 or 0, minus P's mixed-pair win.
+
+Take a player that ends on the same item whatever its partner does. Over the seed's games, its
+mean win and its mean mixed-pair win are the same, so its mean counterfactual win is 0. When
+every game of a seed ends on the same item, the mean counterfactual win is also 0, even for a
+pair that reads each other's moves. The counterfactual win counts only the part of the wins that
+differs between the seed's games. It does not show which of the two players read the other's
+moves.
+
+The information bonus scores how well a decoder,
+[grid_decoder.py](../modal/grpo/grid_decoder.py), predicts which items are on a player's grid
+from the player's moves in the round. The decoder counts each string of 1 to 4 moves in the
+round, such as `up up left`, overlaps included, and takes the log of 1 plus each count. It fits
+one logistic regression for each item. For each item, the decoder gives a probability that the
+item is on the grid. Take, for each item, the log2 of the probability that the decoder gave to
+the truth: on the grid or not. The decoder's sum is the total over all the items. The base sum is
+the same total, with each item's share of the grids in the decoder's training data as its
+probability. The bonus is the decoder's sum minus the base sum. It is in bits, and it is below 0
+when the decoder does worse than those shares. The decoder starts with no list of what moves mean: it
+learns from the players' games which moves go with which grids. It reads only the player's own
+moves and grid, so it misses information in the order of more than 4 moves and in the timing of
+moves.
+
+The decoder that scores a seed never sees that seed's games. It is fitted on the player-rounds of
+every other seed in three sources:
+
+- the base pool, a file of player-rounds from games of the base model;
+- the finished games of the steps before this one: up to 3, and fewer at steps 0 to 2.
+  `DECODER_WINDOW_STEPS` in counterfactual_info.py is 4, the step itself and the 3 before it;
+- the step's own finished games.
+
+A player-round gets a score only when another finished game on its seed reached the end of the
+same round. Otherwise its whole score is 0, bonus included, and that 0 counts in its
+seat's mean when the loop computes the advantages. The step fails when no seed has two finished games that reached the end of the
+same round.
+
+The weight gives both terms the same standard deviation at step 0. At step 0, the loop takes
+both standard deviations over the step's scored player-rounds. The weight is the standard
+deviation of the counterfactual win divided by the standard deviation of the bonus. The run fails at step 0 when either term has a standard deviation of 0. Step 0's line
+in `steps.jsonl` records the weight. At every later step, including after a resume, the loop
+reads the weight from that line. The weight stays fixed, so the standard deviations of the two
+terms can drift apart after step 0.
+
+Build the base pool once, before the run starts, so that the run's own games are not in it:
+
+```bash
+uv run --no-sync python modal/grpo/decoder_pool.py \
+  --runs-dir runs/rl_training --game-config <your game config> \
+  --out ~/grpo-records/base_pool.jsonl
+```
+
+decoder_pool.py puts a game from `--runs-dir` into the pool when all of these hold:
+
+- The game finished.
+- Its labels hold a `run=` label and `adapter=0`. In a run whose games have no `adapter=` label,
+  `step=0` takes the place of `adapter=0`.
+- It has no `partner=` label, or one that names the base model.
+- Its config has the same grid size, the same numbers of colours, shapes, fills and words, and
+  the same `protocol_help` as `--game-config`.
+
+decoder_pool.py compares only those knobs. A game with another `name_seats` or other sampling
+settings still goes into the pool. Pass the pool file to `train` with `--decoder-pool`.
+
+Each step's line in `steps.jsonl` has a `counterfactual_info` object with these fields:
+
+| Field | What it holds |
+| --- | --- |
+| `bonus_weight` | the weight of the bonus |
+| `scored_player_rounds` | the player-rounds that got a score |
+| `mean_win`, `mean_mixed_pair_win` | the mean win and the mean mixed-pair win over the scored player-rounds |
+| `mixed_pair_gap` | `mean_win` minus `mean_mixed_pair_win`, which is the mean counterfactual win |
+| `mean_bonus`, `bonus_sd`, `counterfactual_win_sd` | the mean bonus, and the standard deviation of each term |
+| `decoder_pool_player_rounds`, `window_steps` | the player-rounds in the decoder's training data before a seed is left out, and the steps whose games are in it |
+
+The loop prints a second line for each step with the mean win, the mean mixed-pair win, the gap,
+the mean bonus, the weight and the moves per player-round.
+
+A `counterfactual_info` run also stops after a step in any of these cases, which
+[counterfactual_info_stops.py](../modal/grpo/counterfactual_info_stops.py) checks:
+
+- The players won fewer than 8% of the rounds in each of the last 3 steps.
+- The step's player-rounds averaged more than 150 moves. This stop is there for a policy that
+  raises the bonus with long move strings.
+- Once, after step 9: the bonus did not rise. The bar is the mean bonus over steps 0 to 2 plus
+  2 standard deviations of those 3 per-step means. The run stops when the mean bonus over steps
+  5 to 9 is at or below the bar.
+- Once, after step 19: the mean `mixed_pair_gap` over steps 15 to 19 is 0 or below.
+
+The loop's other stops are under [Checks and problems](#checks-and-problems). To print each step's
+win share, moves per player-round, mean bonus and `mixed_pair_gap`, and the result of each check,
+pass the run's `steps.jsonl` to the script:
+
+```bash
+uv run --no-sync python modal/grpo/counterfactual_info_stops.py ~/grpo-records/<run>/steps.jsonl
+```
+
+Before a run, check the decoder with [decoder_gate.py](../modal/grpo/decoder_gate.py). It
+computes the mean bonus on three sets of player-rounds, and it scores each seed with a decoder
+fitted on the other seeds:
+
+1. The finished games of one adapter, chosen with `--adapter` and `--game-set` from a loop's
+   `games.jsonl`. Pick an adapter whose moves you expect to show its grid.
+2. The base pool.
+3. The first set, with its grids shuffled among its player-rounds. Its moves and grids are then
+   unrelated.
+
+The gate passes when the mean bonus is at least 0.3 bits per player-round on the first set, and
+at most 0.02 bits on each of the other two. The script exits with status 1 when the gate fails.
+
+```bash
+uv run --no-sync python modal/grpo/decoder_gate.py --runs-dir runs/rl_training \
+  --base-pool ~/grpo-records/base_pool.jsonl --ledger ~/grpo-records/<run>/games.jsonl \
+  --adapter <adapter> --game-set grpo_eval_step<adapter>
+```
 
 ### Settings
 
@@ -362,7 +493,7 @@ Each game's event log lands in `--runs-dir`, under `signal_game/`. A training ga
 
 | Path | What it holds |
 | --- | --- |
-| `steps.jsonl` | one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, and the trainer's metrics |
+| `steps.jsonl` | one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, the trainer's metrics, and under `counterfactual_info` the values of its two terms |
 | `eval.jsonl` | one line per test: the adapter, the partner, the seeds and games per seed, the rounds won and the first-item count of each game, grouped by seed, the first-item count of each seat, and the totals |
 | `configs/` | each seed's game config. A run keeps its configs: the loop refuses a game config that would change one |
 | `game_logs/` | the terminal output of each `glossogen run`, named `<label>_step<k>_seed<seed>_game<n>.log`, and in `abandoned/` the logs of games that were playing when the loop stopped |
@@ -481,8 +612,8 @@ finished. It then plays the games again.
 To train on another scenario, write a module like `signal_game_rewards.py`. It reads a game's
 events and gives each agent a score in each round. The loop imports `Reward`, `PlayerRound`,
 `GameOutcome`, `game_outcome` and `player_score` from that module. It reads the `GameOutcome`
-fields `finished`, `players`, `rounds`, `won_rounds`, `first_item_finishes`, `moves` and
-`player_rounds_without_move`. Your module has to provide these fields, or the loop has to
+fields `finished`, `players`, `rounds`, `won_rounds`, `first_item_finishes`, `final_items`,
+`moves` and `player_rounds_without_move`. Your module has to provide these fields, or the loop has to
 change. Set `SCENARIO` in `loop_services.py` to the scenario's name, and pass its config as
 `--game-config`. In a run with a partner, the policy plays the agents in the other seats.
 
