@@ -233,7 +233,7 @@ Veyru is the canonical example; see [scenarios/veyru/run_detail_extension.py](sr
 
 ### Scenario Frontend Plug-ins
 
-On the frontend side, each scenario optionally ships a `ScenarioPlugin` at `frontend/src/features/runs/<scenario>/plugin.tsx` and registers it in [`scenario-registry.ts`](frontend/src/features/runs/scenario-registry.ts). Platform components look the plug-in up via `getScenarioPlugin(scenarioName)` and route scenario-specific concerns through it instead of hardcoding `scenarioName === "veyru"` checks. The `ScenarioPlugin` type beside the registry is the contract: `RoundDetailPanel`, `renderToolMetadata`, `summarizeToolVerdict`, `liveJudge`, `getTimelineMarkers`, `classifyRoundTrigger`. The default plug-in returns null/empty for every slot. `extras` is typed `unknown` at the boundary so the registry can store every plug-in under a single type; each plug-in narrows internally.
+On the frontend side, each scenario optionally ships a `ScenarioPlugin` at `frontend/src/features/runs/<scenario>/plugin.tsx` and registers it in [`scenario-registry.ts`](frontend/src/features/runs/scenario-registry.ts). Platform components look the plug-in up via `getScenarioPlugin(scenarioName)` and route scenario-specific concerns through it instead of hardcoding `scenarioName === "veyru"` checks. The `ScenarioPlugin` type beside the registry is the contract, one slot per scenario-specific concern, each with a doc comment saying what it renders. The default plug-in returns null or an empty list for every slot. `extras` is typed `unknown` at the boundary so the registry can store every plug-in under a single type; each plug-in narrows internally.
 
 These are compiled into the bundle, so a scenario loaded from outside glossogen has no plug-in and resolves to `DEFAULT_SCENARIO_PLUGIN`. That is the intended outcome rather than a gap: the platform UI is driven by the run's event log and the scenario's knobs model, both of which an external scenario supplies.
 
@@ -533,7 +533,7 @@ The source's `scheduled_events` list is preserved unless overridden by `--knobs`
 
 ### Knob-Schema Evolution
 
-When the scenario's knobs schema gained a required field after the source was created, validation will reject the merged config until the missing key is supplied. Pass it via `--knobs` for that fork. Example: veyru's `easy_round_numbers: frozenset[int]` was added later, so older veyru runs need `--knobs '{"easy_round_numbers": [1, 2, 3, 6, 13]}'` to fork.
+A knob the scenario gained after the source was created is filled from the scenario's presets, `knobs_default` first, and each filled value is logged; `--knobs` sets it instead. `knobs_default` therefore holds the value that matches how the scenario behaved before the knob existed. The replace flows' default visible-history channels are the exception: they read the recorded config without the fill, so a source predating a required knob needs `--knobs` or `--visible-history-channel` there.
 
 ### Where it lives
 

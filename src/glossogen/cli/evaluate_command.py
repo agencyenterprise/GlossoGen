@@ -96,9 +96,8 @@ def add_evaluate_parser(subparsers: SubcommandParsers, scenario_names: list[str]
         help=(
             "Optional scenario knob overrides (a preset name or a path to a "
             "JSON file) merged onto the run's recorded scenario_config before validating the "
-            "scenario. Useful for evaluating runs whose schema gained a "
-            "required knob after the run was created (e.g. veyru's "
-            "easy_round_numbers on pre-existing baselines)."
+            "scenario. A knob the scenario gained after the run was created is "
+            "filled from its presets when this does not set it."
         ),
     )
 

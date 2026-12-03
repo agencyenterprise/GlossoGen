@@ -323,8 +323,9 @@ fork keeps those rounds as the source played them. An entry at
 `after_round + 1` fires on resume, because the clone is captured before the
 source dispatched that boundary.
 
-**Knob-schema drift.** If the scenario gained a required knob after the source ran,
-pass it via `--knobs` or validation rejects the merged config.
+**Knob-schema drift.** A knob the scenario gained after the source ran is filled
+from the scenario's presets, `knobs_default` first, and the fill is logged. Pass
+it via `--knobs` to choose the value yourself.
 
 **If a fork crashes.** `--resume` on the fork's directory continues it from
 where it stopped, like any interrupted run. Only a fork that never played
@@ -388,7 +389,9 @@ On the two flows that replace an agent the choice is coarser.
 `--visible-history-channel` (repeatable) names the channels whose history stays
 visible. Omit the flag and the list is every channel the agent belongs to, less
 those the source's `replace_agent_default_channel_visibility` knob maps to
-`false`.
+`false`. That default reads the source's config as recorded, without the preset
+fill the fork applies, so for a source that predates a required knob pass the
+knob with `--knobs` or name the channels with `--visible-history-channel`.
 
 Leaving a channel out of that list does not hide it. Its join index is left as
 the resumed run set it, so `read_channel` there still returns the whole prior

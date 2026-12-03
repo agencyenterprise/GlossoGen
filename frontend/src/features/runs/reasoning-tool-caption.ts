@@ -1,7 +1,8 @@
 /**
- * The line shown under every collapsed tool-call row: the call's `reasoning`
- * argument, the sentence the agent wrote about why it acted. Scenario tools take
- * one, and so does `read_notifications` under the `wait_reasoning` knob.
+ * The line shown under a collapsed tool-call row whose call has a `reasoning`
+ * argument, the sentence the agent wrote about why it acted. Scenario tools that
+ * ask for one take it, such as signal_game's and move_a_box's, and so does
+ * `read_notifications` under the `wait_reasoning` knob.
  */
 
 /** A tool-call argument shown as a caption under the collapsed tool-call row. */

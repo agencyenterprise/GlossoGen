@@ -530,12 +530,14 @@ async def send_to(self, agent_id: str, text: str, to: list[str] | None) -> SendM
 A scenario can let agents send canvas drawings as messages. An agent names the
 pixels to paint, and the recipients receive the drawing as an image.
 
-- The scenario offers its own tool that builds a `CanvasDrawing` (a width, a
-  height and the painted pixels) and posts it with
+- The scenario offers a tool that builds a `CanvasDrawing` (a width, a height,
+  the painted pixels and the `CanvasCharge` its run charges drawings by) and
+  posts it with
   `self.runtime.publish_drawing(agent_id, channel_id, drawing, force)`. The
   call applies `validate_outgoing_message` and the unread-messages check as
   `publish_message` does. The tool can return the `DrawingSendResult` it gets
-  back.
+  back. The round engine's `DrawingSender` builds this tool, as
+  `send_drawing` on a link channel or to one named teammate.
 - The stored message has an empty `text` and the drawing in its `drawing`
   field. `transform_outgoing_message` does not run on it.
 - The world receives `on_drawing(agent_id, channel_id, drawing)` in place of
@@ -543,7 +545,8 @@ pixels to paint, and the recipients receive the drawing as an image.
   `on_drawing` returns what the drawing cost the sender's team, and the send
   result gives that number to the sender as `drawing_charge`. The default
   `on_drawing` charges nothing and returns 0, so a world that charges for
-  drawings overrides it.
+  drawings overrides it. `drawing.charge` is the cost under the drawing's own
+  `canvas_charge`: its painted pixels, or the area of its bounding box.
 - `read_channel` and a held send list a drawing with an empty text and an image
   number, and attach the drawing as a PNG to the same tool result. The model
   receives the image, not the coordinates. The event log records the PNG on
@@ -551,7 +554,7 @@ pixels to paint, and the recipients receive the drawing as an image.
   with it.
 - The run page draws each drawing in the chat.
 
-spot_the_intersection's `link_medium: "canvas"` uses all of these.
+spot_the_intersection and veyru use all of these under `link_medium: "canvas"`.
 
 ### Replacing the runner prompts
 

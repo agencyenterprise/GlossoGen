@@ -530,10 +530,11 @@ async def _resolve_default_visible_channels(
     its latest ``AgentRegistered`` event, plus the direct channels created with
     it as a member in rounds up to ``after_round``, the ones the fork contains.
     The knob is read off the source run's recorded config with ``knobs``
-    merged on top, validated through the scenario's knobs model: the same
-    merge the fork itself validates, so a recorded config predating a required
-    knob resolves once ``knobs`` supplies it. A channel is visible by default
-    unless the knob explicitly maps it to ``False``.
+    merged on top, validated through the scenario's knobs model. Unlike the
+    fork, it does not fill knobs added since the source ran from a preset, so a
+    recorded config predating a required knob resolves only once ``knobs``
+    supplies it. A channel is visible by default unless the knob explicitly
+    maps it to ``False``.
     """
     log_path = event_log_path(run_dir=source_run_dir, scenario_name=scenario_name)
     events = await load_events(log_path=log_path)

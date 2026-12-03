@@ -1,7 +1,7 @@
 /**
  * Default no-op scenario plug-in used by every scenario that does not
  * register a custom one. Mirrors the contract in `scenario-plugin.ts`
- * but every slot returns null / an empty record so the platform UI
+ * but every slot returns null or an empty list so the platform UI
  * falls back to its generic rendering.
  */
 
