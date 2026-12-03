@@ -70,7 +70,6 @@ from glossogen.scenario_contract.scenario_sources import (
 
 TRAINING_LABEL = "grpo"
 EVAL_LABEL = "grpo_eval"
-FIRST_TRAINING_SEED = 1000
 MAX_KL = 0.3
 MIN_FINISHED_SHARE = 0.75
 
@@ -89,6 +88,7 @@ class StepPlan(NamedTuple):
     while the trainer trains the step before, and the tests that ``train`` runs."""
 
     reward: Reward
+    first_seed: int
     seeds_per_step: int
     games_per_seed: int
     partner: Partner | None
@@ -104,9 +104,9 @@ class Overlapped(NamedTuple):
     next_played: PlayedGames | None
 
 
-def seeds_for(*, step: int, seeds_per_step: int) -> list[int]:
-    """The training seeds of ``step``: new ones in every step."""
-    first = FIRST_TRAINING_SEED + step * seeds_per_step
+def seeds_for(*, step: int, first_seed: int, seeds_per_step: int) -> list[int]:
+    """The training seeds of ``step``: new ones in every step, from ``first_seed`` at step 0."""
+    first = first_seed + step * seeds_per_step
     return list(range(first, first + seeds_per_step))
 
 
@@ -124,7 +124,7 @@ def step_games(*, step: int, plan: StepPlan) -> GameSet:
         label=TRAINING_LABEL,
         step=step,
         adapter=adapter_for(step=step, overlap=plan.overlap),
-        seeds=seeds_for(step=step, seeds_per_step=plan.seeds_per_step),
+        seeds=seeds_for(step=step, first_seed=plan.first_seed, seeds_per_step=plan.seeds_per_step),
         games_per_seed=plan.games_per_seed,
         labels=[TRAINING_LABEL, f"reward={plan.reward.value}"],
         partner=plan.partner,
@@ -365,6 +365,9 @@ def parser() -> argparse.ArgumentParser:
     train_command.add_argument(
         "--reward", required=True, choices=[reward.value for reward in Reward]
     )
+    train_command.add_argument(
+        "--first-seed", required=True, type=int, help="the seed of step 0's first games"
+    )
     train_command.add_argument("--seeds-per-step", required=True, type=int)
     train_command.add_argument("--games-per-seed", required=True, type=int)
     train_command.add_argument(
@@ -414,6 +417,7 @@ async def run_train(*, loop: Loop, arguments: argparse.Namespace) -> None:
     evaluation = eval_plan(arguments=arguments)
     plan = StepPlan(
         reward=Reward(arguments.reward),
+        first_seed=arguments.first_seed,
         seeds_per_step=arguments.seeds_per_step,
         games_per_seed=arguments.games_per_seed,
         partner=await loop.backend.run_partner(),

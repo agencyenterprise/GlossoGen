@@ -72,7 +72,7 @@ uv run --no-sync python modal/grpo/grpo_loop.py train \
   --runs-dir runs/rl_training --records-dir ~/grpo-records \
   --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
   --reward first_item --last-step 9 \
-  --seeds-per-step 4 --games-per-seed 6
+  --first-seed 1000 --seeds-per-step 4 --games-per-seed 6
 ```
 
 | Flags | What they set |
@@ -82,6 +82,7 @@ uv run --no-sync python modal/grpo/grpo_loop.py train \
 | `--game-config`, `--concurrency` | the signal_game config, and how many games play at once |
 | `--reward` | `first_item` or `win`, from [Rewards](#rewards) |
 | `--last-step` | the last step to run. `train` starts with the step after the last one that `steps.jsonl` records, step 0 in a new run |
+| `--first-seed` | the first seed of step 0. Step k plays the `--seeds-per-step` seeds after the ones of step k - 1. When a run starts from an adapter trained on some seeds, set `--first-seed` past the last of them |
 | `--seeds-per-step`, `--games-per-seed` | each step plays 6 games on each of 4 seeds, 24 games in all |
 | `--overlap` | optional: each step's games play while the trainer trains the step before, as [Overlapping play and training](#overlapping-play-and-training) explains |
 | `--eval-every`, `--eval-seeds`, `--eval-games-per-seed` | optional, all three together: test each adapter k above 0 for which k is a multiple of `--eval-every`, as section 4 explains |
@@ -157,7 +158,7 @@ uv run --no-sync python modal/grpo/grpo_loop.py train \
   --runs-dir runs/rl_training --records-dir ~/grpo-records \
   --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
   --reward first_item --last-step 29 \
-  --seeds-per-step 4 --games-per-seed 6
+  --first-seed 1000 --seeds-per-step 4 --games-per-seed 6
 ```
 
 Then run the `eval` command of section 4 once, with `--step 30`, and compare its count with the base
@@ -199,7 +200,7 @@ minutes, the next step starts a new trainer, which loads the adapter from the vo
 In step k:
 
 1. The policy server loads adapter k. The loop waits until the server reports it as loaded.
-2. The loop plays 6 games on each of the step's 4 seeds, seeds 1000 + 4k to 1003 + 4k. The model
+2. The loop plays 6 games on each of the step's 4 seeds, seeds f + 4k to f + 3 + 4k, where f is `--first-seed` (1000 in our runs). The model
    plays both seats of each game at temperature 1.0, so the 6 games of a seed differ. Each game
    runs with `record_token_ids=true`, so its event log holds the token ids of each prompt and
    answer, and the logprob of each answer token.
@@ -582,7 +583,7 @@ square. Over steps 5 to 9 they are 396 and 432, and on seeds 45 to 56 they are 2
 ```bash
 uv run --no-sync python modal/grpo/first_item_baselines.py \
   --game-config modal/grpo/signal_game_shapes.json --games-per-seed 6 \
-  --last-step 9 --seeds-per-step 4 --held-out-seeds $(seq 45 56)
+  --last-step 9 --first-seed 1000 --seeds-per-step 4 --held-out-seeds $(seq 45 56)
 ```
 
 ### The cmp-loop runs
