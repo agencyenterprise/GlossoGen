@@ -35,6 +35,7 @@ from glossogen.scenario_contract.scenario_sources import (
 
 HERE = Path(__file__).resolve().parent
 RUN = "cpu-run"
+FIRST_SEED = 1000
 SEEDS_PER_STEP = 2
 GAMES_PER_SEED = 2
 
@@ -118,6 +119,7 @@ def plan(*, partner: Partner | None, overlap: bool) -> StepPlan:
     """2 games on each of 2 seeds per step, scored on the first item, with no tests."""
     return StepPlan(
         reward=Reward.FIRST_ITEM,
+        first_seed=FIRST_SEED,
         seeds_per_step=SEEDS_PER_STEP,
         games_per_seed=GAMES_PER_SEED,
         partner=partner,

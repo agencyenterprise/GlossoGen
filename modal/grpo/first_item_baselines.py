@@ -11,7 +11,7 @@ the repository root:
 
     VIRTUAL_ENV= uv run --no-sync python modal/grpo/first_item_baselines.py \\
       --game-config modal/grpo/signal_game_shapes.json --games-per-seed 6 \\
-      --last-step 9 --seeds-per-step 4 --held-out-seeds $(seq 45 56)
+      --last-step 9 --first-seed 1000 --seeds-per-step 4 --held-out-seeds $(seq 45 56)
 """
 
 import argparse
@@ -84,12 +84,15 @@ def main() -> None:
     parser.add_argument("--game-config", required=True, type=Path)
     parser.add_argument("--games-per-seed", required=True, type=int)
     parser.add_argument("--last-step", required=True, type=int)
+    parser.add_argument("--first-seed", required=True, type=int)
     parser.add_argument("--seeds-per-step", required=True, type=int)
     parser.add_argument("--held-out-seeds", required=True, type=int, nargs="+")
     arguments = parser.parse_args()
     config = json.loads(arguments.game_config.read_text())
     for step in range(arguments.last_step + 1):
-        seeds = seeds_for(step=step, seeds_per_step=arguments.seeds_per_step)
+        seeds = seeds_for(
+            step=step, first_seed=arguments.first_seed, seeds_per_step=arguments.seeds_per_step
+        )
         baselines = games_baselines(
             config=config, seeds=seeds, games_per_seed=arguments.games_per_seed
         )
