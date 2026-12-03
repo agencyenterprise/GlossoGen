@@ -2,7 +2,7 @@
  * Scenario plug-in surface for the frontend.
  *
  * Each scenario optionally ships a `ScenarioPlugin` at
- * `frontend/src/features/runs/<scenario>/plugin.ts` and registers it in
+ * `frontend/src/features/runs/<scenario>/plugin.tsx` and registers it in
  * `scenario-registry.ts`. The platform UI (round timeline modal,
  * run-detail page, chat pane) looks up the plug-in by `scenario_name`
  * and routes scenario-specific concerns through it. Scenarios without a
@@ -108,8 +108,8 @@ export interface RoundDetailPanelProps {
 }
 
 /**
- * Scenario plug-in surface. All fields are nullable — the default
- * plug-in returns null/no-op for every slot.
+ * Scenario plug-in surface. The default plug-in returns null or an empty list for
+ * every slot.
  */
 export interface ScenarioPlugin {
   scenarioName: string;

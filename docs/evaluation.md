@@ -40,9 +40,10 @@ recorded until it ends. Evaluating then silently drops the final round.
 stays constant and a difference between runs reflects agent behaviour rather than
 judge variance.
 
-`--knobs` covers a run whose scenario gained a required knob after the run was
-created. Without it, validation rejects the recorded config and the run cannot be
-scored.
+A run whose scenario gained a knob after the run was created is still scored:
+evaluation fills the missing knob from the scenario's presets, `knobs_default`
+first, and logs the value it filled. `--knobs` sets the value yourself, for a run
+where the preset's value would misdescribe what it played.
 
 ## What a report contains
 

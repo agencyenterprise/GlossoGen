@@ -208,7 +208,9 @@ round. `knobs_canvas.json` sets it, with two viewers per team.
   name a teammate in text.
 - `channel_noise_level` must be 0, because noise changes characters.
 
-The run page draws each drawing as the recipient's image shows it.
+The run page draws each drawing as the recipient's image shows it, captioned
+with its charge. Under `bounding_box` it also shades and outlines the bounding
+box, which the recipient's image does not show.
 
 `protocol_probe` is off in canvas runs, because its question asks for the text
 a viewer would send. `protocol_explanation` uses `viewer_describe_canvas.jinja`,
