@@ -1818,9 +1818,10 @@ recorded until it ends. Evaluating then silently drops the final round.</p>
 <p><strong>Keep the judge fixed across runs you intend to compare.</strong> Judge-side noise then
 stays constant and a difference between runs reflects agent behaviour rather than
 judge variance.</p>
-<p><code>--knobs</code> covers a run whose scenario gained a required knob after the run was
-created. Without it, validation rejects the recorded config and the run cannot be
-scored.</p>
+<p>A run whose scenario gained a knob after the run was created is still scored:
+evaluation fills the missing knob from the scenario's presets, <code>knobs_default</code>
+first, and logs the value it filled. <code>--knobs</code> sets the value yourself, for a run
+where the preset's value would misdescribe what it played.</p>
 <h2 id="what-a-report-contains">What a report contains<a class="headerlink" href="#what-a-report-contains" title="Permanent link">&para;</a></h2>
 <p>Each metric returns zero or more <code>Measurement</code> entries, written to
 <code>&lt;scenario&gt;_report.json</code> under <code>measurements</code>:</p>

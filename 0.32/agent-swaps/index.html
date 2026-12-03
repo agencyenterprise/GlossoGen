@@ -1967,8 +1967,9 @@ round and its verdict but not the ending, and keeps playing.</p>
 fork keeps those rounds as the source played them. An entry at
 <code>after_round + 1</code> fires on resume, because the clone is captured before the
 source dispatched that boundary.</p>
-<p><strong>Knob-schema drift.</strong> If the scenario gained a required knob after the source ran,
-pass it via <code>--knobs</code> or validation rejects the merged config.</p>
+<p><strong>Knob-schema drift.</strong> A knob the scenario gained after the source ran is filled
+from the scenario's presets, <code>knobs_default</code> first, and the fill is logged. Pass
+it via <code>--knobs</code> to choose the value yourself.</p>
 <p><strong>If a fork crashes.</strong> <code>--resume</code> on the fork's directory continues it from
 where it stopped, like any interrupted run. Only a fork that never played
 resumes at its boundary. A cross-run fork that crashed after playing past its
@@ -2021,7 +2022,9 @@ per-channel discriminated union:</p>
 <code>--visible-history-channel</code> (repeatable) names the channels whose history stays
 visible. Omit the flag and the list is every channel the agent belongs to, less
 those the source's <code>replace_agent_default_channel_visibility</code> knob maps to
-<code>false</code>.</p>
+<code>false</code>. That default reads the source's config as recorded, without the preset
+fill the fork applies, so for a source that predates a required knob pass the
+knob with <code>--knobs</code> or name the channels with <code>--visible-history-channel</code>.</p>
 <p>Leaving a channel out of that list does not hide it. Its join index is left as
 the resumed run set it, so <code>read_channel</code> there still returns the whole prior
 history, and the predecessor's tool calls on it stay in the rebuilt history.

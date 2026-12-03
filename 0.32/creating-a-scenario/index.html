@@ -2731,12 +2731,14 @@ scores the direct channels whose members all belong to it.</p>
 <p>A scenario can let agents send canvas drawings as messages. An agent names the
 pixels to paint, and the recipients receive the drawing as an image.</p>
 <ul>
-<li>The scenario offers its own tool that builds a <code>CanvasDrawing</code> (a width, a
-  height and the painted pixels) and posts it with
+<li>The scenario offers a tool that builds a <code>CanvasDrawing</code> (a width, a height,
+  the painted pixels and the <code>CanvasCharge</code> its run charges drawings by) and
+  posts it with
   <code>self.runtime.publish_drawing(agent_id, channel_id, drawing, force)</code>. The
   call applies <code>validate_outgoing_message</code> and the unread-messages check as
   <code>publish_message</code> does. The tool can return the <code>DrawingSendResult</code> it gets
-  back.</li>
+  back. The round engine's <code>DrawingSender</code> builds this tool, as
+  <code>send_drawing</code> on a link channel or to one named teammate.</li>
 <li>The stored message has an empty <code>text</code> and the drawing in its <code>drawing</code>
   field. <code>transform_outgoing_message</code> does not run on it.</li>
 <li>The world receives <code>on_drawing(agent_id, channel_id, drawing)</code> in place of
@@ -2744,7 +2746,8 @@ pixels to paint, and the recipients receive the drawing as an image.</p>
   <code>on_drawing</code> returns what the drawing cost the sender's team, and the send
   result gives that number to the sender as <code>drawing_charge</code>. The default
   <code>on_drawing</code> charges nothing and returns 0, so a world that charges for
-  drawings overrides it.</li>
+  drawings overrides it. <code>drawing.charge</code> is the cost under the drawing's own
+  <code>canvas_charge</code>: its painted pixels, or the area of its bounding box.</li>
 <li><code>read_channel</code> and a held send list a drawing with an empty text and an image
   number, and attach the drawing as a PNG to the same tool result. The model
   receives the image, not the coordinates. The event log records the PNG on
@@ -2752,7 +2755,7 @@ pixels to paint, and the recipients receive the drawing as an image.</p>
   with it.</li>
 <li>The run page draws each drawing in the chat.</li>
 </ul>
-<p>spot_the_intersection's <code>link_medium: "canvas"</code> uses all of these.</p>
+<p>spot_the_intersection and veyru use all of these under <code>link_medium: "canvas"</code>.</p>
 <h3 id="replacing-the-runner-prompts">Replacing the runner prompts<a class="headerlink" href="#replacing-the-runner-prompts" title="Permanent link">&para;</a></h3>
 <p><code>runner_prompts(agent_id)</code> returns a <code>RunnerPrompts</code> or <code>None</code>. <code>None</code>, the
 default, keeps the platform's. A replacement sets the suffix appended to the
