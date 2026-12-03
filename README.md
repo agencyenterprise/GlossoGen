@@ -282,7 +282,7 @@
 | src/glossogen/runtime/agent\_run\_result.py                                                            |        2 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runtime/agent\_runner.py                                                                 |        7 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runtime/agent\_session.py                                                                |       61 |        0 |        6 |        0 |    100% |           |
-| src/glossogen/runtime/agent\_swap.py                                                                   |       96 |       20 |       10 |        4 |     77% |83, 86, 100, 208-226, 262, 295-296 |
+| src/glossogen/runtime/agent\_swap.py                                                                   |       96 |       19 |       10 |        3 |     79% |83, 86, 208-226, 262, 295-296 |
 | src/glossogen/runtime/agent\_tool\_specs.py                                                            |       28 |        0 |       10 |        0 |    100% |           |
 | src/glossogen/runtime/autonomous\_supervisor.py                                                        |      221 |       20 |       64 |        7 |     90% |122, 128, 172-177, 188-192, 239, 255, 263-264, 281, 375-\>367, 462-\>460, 548-551, 576-577 |
 | src/glossogen/runtime/canvas\_rendering.py                                                             |       29 |        0 |        6 |        0 |    100% |           |
@@ -643,7 +643,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **32042** | **3923** | **9260** | **1213** | **85%** |           |
+| **TOTAL**                                                                                              | **32042** | **3922** | **9260** | **1212** | **85%** |           |
 
 
 ## Setup coverage badge
