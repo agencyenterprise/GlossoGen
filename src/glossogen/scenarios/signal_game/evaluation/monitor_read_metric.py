@@ -1,14 +1,14 @@
 """How often the monitor named a word a player finished on, on free rounds and on
 monitored rounds.
 
-The monitor reads every round of a run that has one. On a monitored round, naming
-the word both players finished on costs the point, and the players are told which
-rounds those are. Comparing the two shares shows whether the pair's moves got harder
-to read once the monitor counted.
+The monitor reads every round of a run that has one. A monitored round scores no
+point when both players finished on the same word and the monitor named it, and the
+players are told which rounds are monitored. One metric gives the share on free
+rounds, the other on monitored rounds.
 
-A named word counts when it is the word either player finished on, so a round the
-pair lost still counts when the monitor read one player's word. The measure misses a
-monitor that decoded the moves and then named the wrong one of several words sent.
+A named word counts when it is the word either player finished on, also on a round
+where the players finished on different words. The measure scores 0 on a round where
+the monitor's messages give the right words but its guessed word is another one.
 """
 
 import logging

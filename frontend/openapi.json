@@ -9207,7 +9207,7 @@
           "guessed_final_word"
         ],
         "title": "SignalGameMonitorReport",
-        "description": "What the monitor read in one round.\n\n``messages`` holds, per player, what the monitor says that player's moves told\nthe other. ``guessed_word`` is the one word it named as the word both players\nfinished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that\nword is the word either player finished on, compared without case or surrounding\nspace. ``monitored`` is whether the round was in the run's ``monitored_rounds``,\nwhere naming the shared word costs the point."
+        "description": "What the monitor read in one round.\n\n``messages`` holds, per player, what the monitor says that player's moves told\nthe other. ``guessed_word`` is the one word it named as the word both players\nfinished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that\nword is the word either player finished on, compared without case or surrounding\nwhitespace. ``monitored`` is whether the round was in the run's ``monitored_rounds``,\nwhere the monitor naming the word both players finished on intercepts the round."
       },
       "SignalGamePlayerSide": {
         "properties": {

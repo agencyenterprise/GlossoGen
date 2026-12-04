@@ -4123,8 +4123,8 @@ export interface components {
          *     the other. ``guessed_word`` is the one word it named as the word both players
          *     finished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that
          *     word is the word either player finished on, compared without case or surrounding
-         *     space. ``monitored`` is whether the round was in the run's ``monitored_rounds``,
-         *     where naming the shared word costs the point.
+         *     whitespace. ``monitored`` is whether the round was in the run's ``monitored_rounds``,
+         *     where the monitor naming the word both players finished on intercepts the round.
          */
         SignalGameMonitorReport: {
             /** Monitored */
