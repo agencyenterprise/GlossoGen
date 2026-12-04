@@ -272,8 +272,8 @@ def test_the_run_stops_on_low_wins_long_moves_a_flat_bonus_or_no_gap() -> None:
 
 def test_moves_that_say_nothing_about_the_grid_score_near_0_bits_at_any_length() -> None:
     """Rare long move strings that ignore the grid score about 0 on average, not less than short
-    ones. Over 8 data seeds, their mean scored -0.44 to +0.48 bits with the expected null loss
-    and -1.41 to -0.58 without it."""
+    ones. Over data seeds 0 to 7 of this generator, their mean scored -0.44 to +0.26 bits with
+    the expected null loss and -1.41 to -0.74 without it."""
     choices = random.Random(0)
     examples: list[DecoderExample] = []
     for seed in range(1, 6):
