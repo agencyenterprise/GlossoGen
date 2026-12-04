@@ -5,7 +5,6 @@ template, and Qwen3.8's template rejects a system message anywhere but first.
 """
 
 import json
-from functools import partial
 from typing import NamedTuple, cast
 
 import httpx2
@@ -111,18 +110,42 @@ class ScriptedChatServer:
         return httpx2.AsyncClient(transport=httpx2.MockTransport(handler=self.respond))
 
 
+class RedirectingChatServer(ScriptedChatServer):
+    """A scripted server that answers each chat request the way Modal answers a long one.
+
+    The POST gets HTTP 303 to a result URL, and a GET of that URL gets the scripted reply.
+    """
+
+    def __init__(self, replies: list[str | ToolCallReply]) -> None:
+        super().__init__(replies=replies)
+        self.pending: list[httpx2.Request] = []
+        self.methods: list[str] = []
+
+    def respond(self, request: httpx2.Request) -> httpx2.Response:
+        self.methods.append(request.method)
+        if request.method == "POST":
+            self.pending.append(request)
+            location = f"{BASE_URL}/results/{len(self.pending) - 1}"
+            return httpx2.Response(status_code=303, headers={"Location": location})
+        index = int(request.url.path.rsplit("/", 1)[1])
+        return super().respond(request=self.pending[index])
+
+
+def point_self_hosted_model_at(server: ScriptedChatServer, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the self-hosted provider's model at ``server``, through the factory's own client."""
+    monkeypatch.setenv(name=SELF_HOSTED_BASE_URLS_VAR, value=json.dumps(obj={MODEL: BASE_URL}))
+    monkeypatch.setenv(name=SELF_HOSTED_API_KEY_VAR, value=API_KEY)
+    monkeypatch.setattr(
+        target=pydantic_ai_model_factory, name="create_async_httpx2_client", value=server.client
+    )
+
+
 def serve_self_hosted_model(
     replies: list[str | ToolCallReply], monkeypatch: pytest.MonkeyPatch
 ) -> ScriptedChatServer:
     """Point the self-hosted provider's model at a scripted server that answers with ``replies``."""
     server = ScriptedChatServer(replies=replies)
-    monkeypatch.setenv(name=SELF_HOSTED_BASE_URLS_VAR, value=json.dumps(obj={MODEL: BASE_URL}))
-    monkeypatch.setenv(name=SELF_HOSTED_API_KEY_VAR, value=API_KEY)
-    monkeypatch.setattr(
-        target=pydantic_ai_model_factory,
-        name="PydanticAIOpenAIProvider",
-        value=partial(OpenAIProvider, http_client=server.client()),
-    )
+    point_self_hosted_model_at(server=server, monkeypatch=monkeypatch)
     return server
 
 
@@ -142,6 +165,19 @@ def self_hosted_agent() -> Agent[None, str]:
             model=MODEL, provider=Provider.SELF_HOSTED, self_hosted_strict_tools=True
         )
     )
+
+
+async def test_an_answer_behind_a_303_redirect_reaches_the_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Modal answers a request that runs longer than 150 seconds with HTTP 303 to its result."""
+    server = RedirectingChatServer(replies=["Done."])
+    point_self_hosted_model_at(server=server, monkeypatch=monkeypatch)
+
+    result = await self_hosted_agent().run(user_prompt="Your move.")
+
+    assert result.output == "Done."
+    assert server.methods == ["POST", "GET"]
 
 
 async def test_feedback_after_an_empty_response_goes_out_as_a_user_message(

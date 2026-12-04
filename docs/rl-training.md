@@ -189,7 +189,7 @@ Stopping the app keeps the volume, which holds the adapters.
 | The policy server | the app, on an H200 or an H100 | a vLLM server that serves each loaded adapter k under the name `<run>-step<k>`, and the base model under its own name |
 | The trainer | the app, on a B200 or an H200 | updates the adapter and saves it on the volume |
 | The volume | Modal, named `$GRPO_APP_NAME` | each run's adapters and settings |
-| The Dict | Modal, named `$GRPO_APP_NAME-adapters` | a small key-value store on Modal. The loop writes into it the adapter that the policy server has to load, and the policy server writes into it the URL of its tunnel |
+| The Dict | Modal, named `$GRPO_APP_NAME-adapters` | a small key-value store on Modal. The loop writes into it the adapter that the policy server has to load |
 
 The model weights come from the shared `huggingface-cache` volume, as for the
 [serving apps](../modal/README.md). The first start downloads them if they are not there. The
@@ -770,11 +770,10 @@ stops after a step whose `kl` is above 0.3. It also stops after a step in which 
 the started games finished. A game that failed before `glossogen run` printed its run id
 does not count as started.
 
-**The games reach the policy server through a tunnel.** Modal answers HTTP 303 to a request to
-a web URL that has run for 150 seconds, and an answer with thinking on can take longer. The
-policy server opens a Modal tunnel to vLLM, which has no such limit, and writes its URL into the
-Dict. Before each step's games, the loop reads that URL and waits until vLLM's `/health` answers
-through it.
+**Long answers arrive through a redirect.** Modal answers HTTP 303 to a request to a web URL
+that has run for 150 seconds. The 303 points to a URL that returns the answer once it is ready.
+GlossoGen's self-hosted provider follows it, so an answer that takes longer, as answers with
+thinking on can, still reaches the game.
 
 ## Where to go next
 

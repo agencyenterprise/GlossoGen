@@ -23,9 +23,6 @@ to load the adapter at the request's path under the request's name. It then unlo
 that it loaded before and that the request's ``keep`` leaves out, and writes the
 ``AdapterResult`` under ``adapter_result`` (adapter_loader.py). The adapter is then playable as a
 model of that name. The server also serves the base model, without an adapter, under BASE_MODEL.
-Its tunnel thread opens a Modal tunnel to vLLM and writes the tunnel's URL under ``tunnel_url``.
-The games reach vLLM through the tunnel, because Modal answers HTTP 303 to a request to the web
-URL that runs longer than 150 seconds, and a tunnel has no such limit.
 
 Deploy from the repository root:
 
@@ -41,13 +38,7 @@ import os
 from functools import partial
 from pathlib import Path
 
-from adapter_loader import (
-    ADAPTER_REQUEST_KEY,
-    ADAPTER_RESULT_KEY,
-    TUNNEL_URL_KEY,
-    LoadedAdapters,
-    VllmReply,
-)
+from adapter_loader import ADAPTER_REQUEST_KEY, ADAPTER_RESULT_KEY, LoadedAdapters, VllmReply
 from grpo_records import BASE_MODEL, GrpoSettings, StepMetrics, TrainingSequence
 
 import modal
@@ -287,20 +278,6 @@ def load_adapter_requests(*, api_key: str) -> None:
         handled = request.id
 
 
-def publish_tunnel() -> None:
-    """Open a Modal tunnel to vLLM, write its URL into the control Dict, and keep it open.
-
-    Runs in a thread beside vLLM, for as long as the container runs.
-    """
-    import time
-
-    with modal.forward(VLLM_PORT) as tunnel:
-        control[TUNNEL_URL_KEY] = tunnel.url
-        print(f"tunnel: {tunnel.url}", flush=True)
-        while True:
-            time.sleep(HOURS)
-
-
 def gpu_memory_mib() -> int:
     """The total memory of the container's first GPU, in MiB."""
     import subprocess
@@ -332,8 +309,7 @@ def gpu_memory_mib() -> int:
 @modal.concurrent(max_inputs=64)
 @modal.web_server(port=VLLM_PORT, startup_timeout=30 * MINUTES)
 def serve() -> None:
-    """Launch vLLM with LoRA enabled, the thread that loads adapters on request, and the thread
-    that holds the tunnel."""
+    """Launch vLLM with LoRA enabled, and the thread that loads adapters on request."""
     import subprocess
     import threading
 
@@ -400,4 +376,3 @@ def serve() -> None:
         kwargs={"api_key": os.environ["VLLM_API_KEY"]},
         daemon=True,
     ).start()
-    threading.Thread(target=publish_tunnel, daemon=True).start()
