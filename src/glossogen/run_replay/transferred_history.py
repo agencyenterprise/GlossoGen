@@ -20,6 +20,7 @@ from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
+    ModelResponsePart,
     ThinkingPart,
     UserPromptPart,
 )
@@ -72,6 +73,11 @@ def build_source_history(
     return without_thinking(history=history)
 
 
+def parts_without_thinking(response: ModelResponse) -> list[ModelResponsePart]:
+    """The parts of ``response`` other than its thinking parts, in their order."""
+    return [part for part in response.parts if not isinstance(part, ThinkingPart)]
+
+
 def without_thinking(history: list[ModelMessage]) -> list[ModelMessage]:
     """``history`` with every thinking part removed, and any response left empty dropped.
 
@@ -84,7 +90,7 @@ def without_thinking(history: list[ModelMessage]) -> list[ModelMessage]:
         if not isinstance(message, ModelResponse):
             kept.append(message)
             continue
-        parts = [part for part in message.parts if not isinstance(part, ThinkingPart)]
+        parts = parts_without_thinking(response=message)
         if parts:
             kept.append(ModelResponse(parts=parts, timestamp=message.timestamp))
     return kept

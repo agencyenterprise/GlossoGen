@@ -119,6 +119,7 @@ async def build_rig(tmp_path: Path) -> SwapRig:
             config.compaction = PREDECESSOR_COMPACTION
             config.record_token_ids = True
             config.self_hosted_strict_tools = False
+            config.drop_earlier_round_thinking = True
     predecessor = next(config for config in agents if config.agent_id == FIRST_AGENT_ID)
 
     log_path = tmp_path / "smoke.jsonl"

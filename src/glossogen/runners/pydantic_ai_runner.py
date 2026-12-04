@@ -71,6 +71,7 @@ from glossogen.run_replay.tool_return_images import SplitToolReturn, split_tool_
 from glossogen.runners.agent_run_retry import agent_run_retry
 from glossogen.runners.agent_tools import build_agent_tools
 from glossogen.runners.closing_prompt import answer_closing_prompt
+from glossogen.runners.earlier_round_thinking import EarlierRoundThinkingDropper
 from glossogen.runners.history_cleanup_processor import clean_history
 from glossogen.runners.open_model_anti_corruption_layer import open_model_capabilities
 from glossogen.runners.read_notifications_tool import RunTermination
@@ -574,6 +575,12 @@ class PydanticAIRunner(AgentRunner):
 
             termination = RunTermination()
             capabilities: list[AgentCapability[None]] = [ProcessHistory(clean_history)]
+            if agent_config.drop_earlier_round_thinking:
+                capabilities.append(
+                    ProcessHistory(
+                        EarlierRoundThinkingDropper(current_round=lambda: runtime.current_round)
+                    )
+                )
             capabilities.extend(open_model_capabilities(provider=provider, agent_id=agent_id))
             if agent_config.compaction.enabled:
                 if provider == "anthropic":

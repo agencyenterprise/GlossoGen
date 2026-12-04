@@ -231,6 +231,13 @@ its own, `judge_model_settings.max_tokens`, which never touches an agent. For sw
 and resume runs, where a reconstructed history keeps growing, set
 `"agent_model_settings": {"max_tokens": 2048}` in the config.
 
+An agent with thinking on sends all of its earlier reasoning back with each
+request. With `drop_earlier_round_thinking=true`, each request sends the
+responses of earlier rounds without their reasoning, and the current round's
+responses with it. The run's event log still holds every response whole. Within
+a round, each request's prompt starts with the previous request's prompt and
+answer, so the token ids that `record_token_ids` writes still chain.
+
 ## Agent model settings
 
 `agent_model_settings` is what every agent in a run sends with each request, unless
