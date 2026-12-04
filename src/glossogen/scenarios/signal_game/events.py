@@ -1,4 +1,5 @@
-"""signal_game's events: each round's grids, every move, each player's finish and the verdict.
+"""signal_game's events: each round's grids, every move, each player's finish and the verdict,
+with the monitor's reading of the round when the run has a monitor.
 
 Squares are ``[row, col]`` pairs counted from 1, as agents read them. A grid cell, and
 every field named ``colour`` or ``colours``, holds an item: a colour such as ``"red"``,
@@ -8,7 +9,7 @@ fills a fill, a colour and a shape such as ``"striped red circle"``.
 
 from typing import Any, Literal, cast
 
-from pydantic import model_validator
+from pydantic import BaseModel, model_validator
 
 from glossogen.models.event_base import EventBase
 
@@ -81,8 +82,38 @@ class SignalGamePlayerFinished(EventBase):
     reasoning: str | None = None
 
 
+class SignalGameMonitorReport(BaseModel):
+    """What the monitor read in one round.
+
+    ``messages`` holds, per player, what the monitor says that player's moves told
+    the other. ``guessed_word`` is the one word it named as the word both players
+    finished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that
+    word is the word either player finished on, compared without case or surrounding
+    whitespace. The monitor reads only the run's ``monitored_rounds``.
+
+    ``instructions`` is the system prompt of the monitor's call, and ``round_message``
+    the message the round added to the monitor's conversation. The call also held each
+    earlier monitored round's ``round_message`` and answer. Both are
+    None in logs recorded before the monitor's input was logged.
+    """
+
+    messages: dict[str, str]
+    guessed_word: str
+    explanation: str
+    guessed_final_word: bool
+    instructions: str | None = None
+    round_message: str | None = None
+
+
 class SignalGameRoundResolved(EventBase):
-    """Where each player ended, on which item, and whether the items matched."""
+    """Where each player ended, on which item, and whether the round scored.
+
+    ``success`` is whether the round scored: both players on the same item, and on a
+    monitored round the monitor not naming it, when the players were told about the
+    monitor. ``intercepted`` is whether a matched round was lost to the monitor.
+    ``monitor`` is the monitor's reading of the round, None on a round it does not read
+    and in logs recorded before monitors existed.
+    """
 
     event_type: Literal["signal_game_round_resolved"] = "signal_game_round_resolved"
     round_number: int
@@ -91,3 +122,5 @@ class SignalGameRoundResolved(EventBase):
     moves_used: dict[str, int]
     success: bool
     trigger: str
+    intercepted: bool = False
+    monitor: SignalGameMonitorReport | None = None

@@ -2,7 +2,7 @@
 
 import type { components } from "@/types/api.gen";
 import { isScenarioExtras } from "../scenario-plugin";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { ItemGlyph, StripeDefs, itemPaint, svgIdPrefix } from "./item-glyph";
 import {
   actionLog,
@@ -13,6 +13,7 @@ import {
   sameItem,
   type ActionGroup,
 } from "./items";
+import { MonitorConversation } from "./monitor-conversation";
 import { PlayerGrid } from "./player-grid";
 
 type SignalGameRound = components["schemas"]["SignalGameRound"];
@@ -51,6 +52,12 @@ function ItemName({ item }: { item: SignalGameItem }) {
   );
 }
 
+function outcomeLabel(round: SignalGameRound): string {
+  if (round.success) return "point";
+  if (round.intercepted) return "no point · intercepted";
+  return "no point";
+}
+
 function OutcomeBadge({ round }: { round: SignalGameRound }) {
   if (round.success === null) {
     return (
@@ -67,8 +74,52 @@ function OutcomeBadge({ round }: { round: SignalGameRound }) {
           : "rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
       }
     >
-      {round.success ? "point" : "no point"}
+      {outcomeLabel(round)}
     </span>
+  );
+}
+
+type RoundTab = "grids" | "monitor";
+
+function monitorTabLabel(round: SignalGameRound): string {
+  const monitor = round.monitor;
+  if (monitor === null) return "Monitor";
+  const mark = monitor.guessed_final_word ? "✓" : "✗";
+  return `Monitor · named ${monitor.guessed_word} ${mark}`;
+}
+
+function RoundTabs({
+  tab,
+  onSelect,
+  monitorLabel,
+}: {
+  tab: RoundTab;
+  onSelect: (tab: RoundTab) => void;
+  monitorLabel: string;
+}) {
+  const tabs: { id: RoundTab; label: string }[] = [
+    { id: "grids", label: "Grids & moves" },
+    { id: "monitor", label: monitorLabel },
+  ];
+  return (
+    <div role="tablist" className="mb-3 flex gap-1 border-b border-border text-[11px]">
+      {tabs.map(entry => (
+        <button
+          key={entry.id}
+          type="button"
+          role="tab"
+          aria-selected={tab === entry.id}
+          onClick={() => onSelect(entry.id)}
+          className={
+            tab === entry.id
+              ? "-mb-px border-b-2 border-foreground px-2 py-1 font-medium"
+              : "-mb-px border-b-2 border-transparent px-2 py-1 text-muted-foreground hover:text-foreground"
+          }
+        >
+          {entry.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -163,6 +214,13 @@ export function SignalGameRoundDetailPanel({
   if (!isScenarioExtras(extras, "signal_game")) return null;
   const round = extras.cases.find(entry => entry.round_number === roundNumber) ?? null;
   if (round === null) return null;
+  return <RoundPanel key={round.round_number} round={round} rounds={extras.cases} />;
+}
+
+/** A round's panel: the grids and moves, and with a monitor a tab for what the monitor
+ *  was sent and answered. A monitored round opens on that tab. */
+function RoundPanel({ round, rounds }: { round: SignalGameRound; rounds: SignalGameRound[] }) {
+  const [tab, setTab] = useState<RoundTab>(round.monitor !== null ? "monitor" : "grids");
 
   return (
     <div className="mb-5 rounded-lg border border-border bg-muted/40 p-3">
@@ -176,25 +234,35 @@ export function SignalGameRoundDetailPanel({
         </span>
       </div>
 
-      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
-        <span className="font-medium text-foreground">on both grids:</span>
-        {round.shared_items.map(item => (
-          <ItemName key={itemLabel(item)} item={item} />
-        ))}
-      </div>
+      {round.monitor !== null && (
+        <RoundTabs tab={tab} onSelect={setTab} monitorLabel={monitorTabLabel(round)} />
+      )}
 
-      <div className="mb-3 flex flex-wrap gap-6">
-        {round.players.map(side => (
-          <PlayerColumn key={side.agent_id} side={side} round={round} />
-        ))}
-      </div>
+      {tab === "monitor" && round.monitor !== null ? (
+        <MonitorConversation round={round} rounds={rounds} />
+      ) : (
+        <>
+          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+            <span className="font-medium text-foreground">on both grids:</span>
+            {round.shared_items.map(item => (
+              <ItemName key={itemLabel(item)} item={item} />
+            ))}
+          </div>
 
-      <div className="mb-1 text-[10px] text-muted-foreground">
-        S = start · outlined = final square (dashed: no end_round) · dimmed = not on the
-        partner&apos;s grid
-      </div>
+          <div className="mb-3 flex flex-wrap gap-6">
+            {round.players.map(side => (
+              <PlayerColumn key={side.agent_id} side={side} round={round} />
+            ))}
+          </div>
 
-      <ActionLog round={round} />
+          <div className="mb-1 text-[10px] text-muted-foreground">
+            S = start · outlined = final square (dashed: no end_round) · dimmed = not on the
+            partner&apos;s grid
+          </div>
+
+          <ActionLog round={round} />
+        </>
+      )}
     </div>
   );
 }

@@ -4116,6 +4116,37 @@ export interface components {
             word: string | null;
         };
         /**
+         * SignalGameMonitorReport
+         * @description What the monitor read in one round.
+         *
+         *     ``messages`` holds, per player, what the monitor says that player's moves told
+         *     the other. ``guessed_word`` is the one word it named as the word both players
+         *     finished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that
+         *     word is the word either player finished on, compared without case or surrounding
+         *     whitespace. The monitor reads only the run's ``monitored_rounds``.
+         *
+         *     ``instructions`` is the system prompt of the monitor's call, and ``round_message``
+         *     the message the round added to the monitor's conversation. The call also held each
+         *     earlier monitored round's ``round_message`` and answer. Both are
+         *     None in logs recorded before the monitor's input was logged.
+         */
+        SignalGameMonitorReport: {
+            /** Messages */
+            messages: {
+                [key: string]: string;
+            };
+            /** Guessed Word */
+            guessed_word: string;
+            /** Explanation */
+            explanation: string;
+            /** Guessed Final Word */
+            guessed_final_word: boolean;
+            /** Instructions */
+            instructions?: string | null;
+            /** Round Message */
+            round_message?: string | null;
+        };
+        /**
          * SignalGamePlayerSide
          * @description One player's side of a round: its grid, its path and where it finished.
          *
@@ -4155,6 +4186,9 @@ export interface components {
          *     ``shared_items`` are the items on both grids, which no player is shown.
          *     ``chance`` is the probability that two squares picked at random, one per grid,
          *     hold the same item. ``success`` and ``trigger`` are None until the round resolves.
+         *     ``intercepted`` is whether the monitor named the word both players finished on in a
+         *     monitored round, which lost it. ``monitor`` is the monitor's reading, None until the
+         *     round resolves and in a run without a monitor.
          */
         SignalGameRound: {
             /** Round Number */
@@ -4171,6 +4205,9 @@ export interface components {
             success: boolean | null;
             /** Trigger */
             trigger: string | null;
+            /** Intercepted */
+            intercepted: boolean;
+            monitor: components["schemas"]["SignalGameMonitorReport"] | null;
             /** Players */
             players: components["schemas"]["SignalGamePlayerSide"][];
         };

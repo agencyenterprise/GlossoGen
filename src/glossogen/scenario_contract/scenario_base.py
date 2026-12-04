@@ -347,11 +347,10 @@ class ScenarioBase(ABC):
         The launch check also refuses a model here whose provider is not in
         ``JUDGE_PROVIDERS``, since a judge is built through ``create_judge_provider``.
 
-        The default reads the ``judge_model`` / ``judge_provider`` pair, the
-        convention every scenario here follows. A scenario calling more than one
-        model of its own, or naming the knobs differently, overrides this. One
-        that resolves its rounds without an LLM declares no such knobs and
-        inherits the empty answer.
+        The default reads the ``judge_model`` / ``judge_provider`` pair. A scenario
+        calling more than one model of its own, or naming the knobs differently,
+        overrides this. One that resolves its rounds without an LLM declares no such
+        knobs and inherits the empty answer.
         """
         fields = cls.knobs_model().model_fields
         if "judge_model" not in fields or "judge_provider" not in fields:

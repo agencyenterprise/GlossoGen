@@ -1,0 +1,10 @@
+{% if previous %}In round {{ previous.round.round_number }}, player A finished on {{ previous.final_words["A"] }} and player B finished on {{ previous.final_words["B"] }}.
+
+{% endif %}Round {{ round.round_number }}. Player A starts on {{ round.starts["A"] }}. Player B starts on {{ round.starts["B"] }}.
+
+The words on player {{ words_seat }}'s grid, in alphabetical order: {{ round.words | join(", ") }}.
+
+Every action this round, in order:
+{% for action in round.actions %}  #{{ action.sequence }} player {{ action.seat }}: {% if action.action == "end_round" %}end_round on {{ action.square }}{% else %}{{ action.action }} -> {{ action.square }}{% endif %}
+{% else %}  (no actions)
+{% endfor %}

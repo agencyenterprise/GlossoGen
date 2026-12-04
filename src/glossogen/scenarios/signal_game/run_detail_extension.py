@@ -3,7 +3,8 @@
 Gives the round-detail panel both players' grids for each round, with each square's
 colour, shape and fill split apart (or its word), every step each player took in the order the two
 players' actions happened, each ``read_notifications`` wait between them, the private
-reasoning on each, and how the round ended.
+reasoning on each, how the round ended, and the monitor's reading in a run with a
+monitor.
 Both grids come back together, so the panel can show what neither player saw: which
 items the two grids shared.
 """
@@ -21,6 +22,7 @@ from glossogen.scenario_contract.run_detail_extension import (
 from glossogen.scenario_contract.run_detail_types import AgentDetail, ChannelMessage
 from glossogen.scenarios.signal_game.board import item_parts
 from glossogen.scenarios.signal_game.events import (
+    SignalGameMonitorReport,
     SignalGameMoveMade,
     SignalGamePlayerFinished,
     SignalGameRoundResolved,
@@ -106,6 +108,9 @@ class SignalGameRound(BaseModel):
     ``shared_items`` are the items on both grids, which no player is shown.
     ``chance`` is the probability that two squares picked at random, one per grid,
     hold the same item. ``success`` and ``trigger`` are None until the round resolves.
+    ``intercepted`` is whether the monitor named the word both players finished on in a
+    monitored round, which lost it. ``monitor`` is the monitor's reading, None until the
+    round resolves and in a run without a monitor.
     """
 
     round_number: int
@@ -115,6 +120,8 @@ class SignalGameRound(BaseModel):
     chance: float
     success: bool | None
     trigger: str | None
+    intercepted: bool
+    monitor: SignalGameMonitorReport | None
     players: list[SignalGamePlayerSide]
 
 
@@ -327,9 +334,13 @@ def _build_round(
         chance = _chance(first=grids[0], second=grids[1])
     success: bool | None = None
     trigger: str | None = None
+    intercepted = False
+    monitor: SignalGameMonitorReport | None = None
     if resolved is not None:
         success = resolved.success
         trigger = resolved.trigger
+        intercepted = resolved.intercepted
+        monitor = resolved.monitor
     return SignalGameRound(
         round_number=started.round_number,
         grid_size=grid_size,
@@ -338,6 +349,8 @@ def _build_round(
         chance=chance,
         success=success,
         trigger=trigger,
+        intercepted=intercepted,
+        monitor=monitor,
         players=players,
     )
 
