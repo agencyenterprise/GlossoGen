@@ -8,15 +8,16 @@ Run from the repository root:
 
 import random
 
-import grid_decoder
 import numpy as np
 import pytest
 from counterfactual_info import MixedPairWin, step_mixed_pair_wins
 from counterfactual_info_stops import StepTrend, stop_reason
 from decoder_pool import played_by_base_model, same_board
 from grid_decoder import (
+    GRAM_INDEX,
     DecoderExample,
     DecoderTable,
+    GridDecoder,
     bits_saved,
     cross_fit_bits,
     decoder_examples,
@@ -151,10 +152,7 @@ def test_a_players_moves_become_letters_and_its_grid_items() -> None:
     assert example_a.grid_items == ("blue circle", "green triangle", "red star")
     assert example_b.moves == ""
     features = move_features(moves="ulu")
-    counts = {
-        gram: int(round(np.expm1(features[index])))
-        for gram, index in grid_decoder.GRAM_INDEX.items()
-    }
+    counts = {gram: int(round(np.expm1(features[index]))) for gram, index in GRAM_INDEX.items()}
     assert {gram: count for gram, count in counts.items() if count} == {
         "u": 2,
         "l": 1,
@@ -197,13 +195,13 @@ def test_a_seed_is_scored_by_a_decoder_fitted_on_the_other_seeds_only(
     pool = decoder_table(examples=examples, items=ITEMS)
     scored = decoder_table(examples=coded_examples(seed=1, rows=200, coded=True), items=ITEMS)
     fitted_on: list[set[int]] = []
-    fit = grid_decoder.fit_decoder
+    fit = fit_decoder
 
-    def recording_fit(*, table: DecoderTable) -> grid_decoder.GridDecoder:
+    def recording_fit(*, table: DecoderTable) -> GridDecoder:
         fitted_on.append(set(table.seeds.tolist()))
         return fit(table=table)
 
-    monkeypatch.setattr(grid_decoder, "fit_decoder", recording_fit)
+    monkeypatch.setattr("grid_decoder.fit_decoder", recording_fit)
 
     crossed = cross_fit_bits(pool=pool, scored=scored)
 

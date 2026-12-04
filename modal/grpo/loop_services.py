@@ -17,6 +17,7 @@ import uuid
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
+import httpx
 from adapter_loader import (
     ADAPTER_REQUEST_KEY,
     ADAPTER_RESULT_KEY,
@@ -27,7 +28,6 @@ from adapter_loader import (
 from grpo_records import StepMetrics, TrainingSequence
 from partner import Partner
 
-import httpx
 import modal
 from glossogen.run_storage.run_labels_file import RUN_LABELS_FILENAME
 
