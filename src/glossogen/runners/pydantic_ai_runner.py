@@ -83,8 +83,7 @@ from glossogen.runtime.simulation_state import SimulationRuntime
 from glossogen.runtime.streaming_event import AgentCostUpdated
 from glossogen.scenario_contract.platform_runner_prompts import (
     COMPACTION_INSTRUCTIONS,
-    build_full_system_prompt,
-    runner_prompts_for,
+    live_prompts,
 )
 from glossogen.telemetry.telemetry_round_processor import current_round_source
 
@@ -570,13 +569,8 @@ class PydanticAIRunner(AgentRunner):
         )
         all_background_tasks: list[asyncio.Task[None]] = []
         try:
-            runner_prompts = runner_prompts_for(
-                role_name=agent_config.role_name,
-                replacement=runtime.scenario.runner_prompts(agent_id=agent_id),
-            )
-            full_system_prompt = build_full_system_prompt(
-                base_prompt=agent_config.system_prompt, prompts=runner_prompts
-            )
+            prompts = live_prompts(scenario=runtime.scenario, agent_config=agent_config)
+            runner_prompts = prompts.runner_prompts
 
             termination = RunTermination()
             capabilities: list[AgentCapability[None]] = [ProcessHistory(clean_history)]
@@ -611,7 +605,7 @@ class PydanticAIRunner(AgentRunner):
                     self_hosted_strict_tools=agent_config.self_hosted_strict_tools,
                 ),
                 deps_type=type(None),
-                system_prompt=full_system_prompt,
+                system_prompt=prompts.full_system_prompt,
                 tools=build_agent_tools(
                     runtime=runtime, agent_id=agent_id, termination=termination
                 ),

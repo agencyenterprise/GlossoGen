@@ -1,4 +1,4 @@
-"""Apply in-run agent swaps on top of the configs rebuilt from registrations.
+"""Resolve the config each agent finished a run with, from the configs rebuilt from registrations.
 
 ``extract_agent_configs`` reads ``AgentRegistered`` events, which the supervisor
 writes once per agent at startup. An in-run swap does not write another one: it
@@ -57,3 +57,17 @@ def apply_mid_run_swaps(
             )
         )
     return updated
+
+
+def latest_config_per_agent(agent_configs: list[AgentConfig]) -> list[AgentConfig]:
+    """Keep one config per ``agent_id``: the last one in ``agent_configs``.
+
+    ``extract_agent_configs`` returns one config per ``AgentRegistered``, and a
+    derived run (replace-agent, cross-run replace-agent, resume) logs more than
+    one for the same agent. The last is the registration the agent finished the
+    run under. Each agent keeps the position of its first config.
+    """
+    by_agent_id: dict[str, AgentConfig] = {}
+    for config in agent_configs:
+        by_agent_id[config.agent_id] = config
+    return list(by_agent_id.values())

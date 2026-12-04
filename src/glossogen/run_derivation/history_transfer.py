@@ -45,9 +45,8 @@ from glossogen.run_storage.history_transfer_manifest import (
 from glossogen.run_storage.run_file_paths import event_log_path
 from glossogen.run_storage.run_identity import compose_run_id
 from glossogen.scenario_contract.platform_runner_prompts import (
-    build_full_system_prompt,
     history_transfer_prompt,
-    runner_prompts_for,
+    live_prompts,
 )
 from glossogen.scenario_contract.protocol import SimulationScenario
 
@@ -282,13 +281,7 @@ async def prepare_history_transfer(
 
 def _opening_prompt(scenario: SimulationScenario, agent: AgentConfig) -> str:
     """The message that opens the run for ``agent``, rendered as its runner will see it."""
-    runner_prompts = runner_prompts_for(
-        role_name=agent.role_name,
-        replacement=scenario.runner_prompts(agent_id=agent.agent_id),
-    )
+    prompts = live_prompts(scenario=scenario, agent_config=agent)
     return history_transfer_prompt(
-        full_system_prompt=build_full_system_prompt(
-            base_prompt=agent.system_prompt, prompts=runner_prompts
-        ),
-        prompts=runner_prompts,
+        full_system_prompt=prompts.full_system_prompt, prompts=prompts.runner_prompts
     )

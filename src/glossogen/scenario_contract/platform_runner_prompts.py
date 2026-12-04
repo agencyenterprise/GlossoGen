@@ -16,6 +16,7 @@ from typing import NamedTuple
 from glossogen.models.agent_config import AgentConfig
 from glossogen.models.event import AgentRegistered, SimulationEvent
 from glossogen.models.runner_prompts import RunnerPrompts
+from glossogen.scenario_contract.scenario_base import ScenarioBase
 from glossogen.template_renderer import TemplateRenderer
 
 PROMPTS_DIR = Path(__file__).parent / "runner_prompts"
@@ -74,12 +75,9 @@ class RegisteredPrompts(NamedTuple):
 
 def registered_prompts(registration: AgentRegistered) -> RegisteredPrompts:
     """The full system prompt and runner prompts of the agent behind ``registration``."""
-    runner_prompts = registered_runner_prompts(registration=registration)
-    return RegisteredPrompts(
-        full_system_prompt=build_full_system_prompt(
-            base_prompt=registration.system_prompt, prompts=runner_prompts
-        ),
-        runner_prompts=runner_prompts,
+    return _assemble_prompts(
+        base_prompt=registration.system_prompt,
+        runner_prompts=registered_runner_prompts(registration=registration),
     )
 
 
@@ -102,12 +100,34 @@ def prompts_from_events(
     The base prompt is ``agent_config.system_prompt``; the runner prompts are those
     of the agent's latest registration in ``events``.
     """
-    runner_prompts = runner_prompts_from_events(
-        events=events, agent_id=agent_config.agent_id, role_name=agent_config.role_name
+    return _assemble_prompts(
+        base_prompt=agent_config.system_prompt,
+        runner_prompts=runner_prompts_from_events(
+            events=events, agent_id=agent_config.agent_id, role_name=agent_config.role_name
+        ),
     )
+
+
+def live_prompts(scenario: ScenarioBase, agent_config: AgentConfig) -> RegisteredPrompts:
+    """The full system prompt and runner prompts ``scenario`` gives ``agent_config``'s agent.
+
+    These are the prompts a runner starting now sends the agent, and the ones
+    ``registered_prompts`` rebuilds from the registration the run logs for it.
+    """
+    return _assemble_prompts(
+        base_prompt=agent_config.system_prompt,
+        runner_prompts=runner_prompts_for(
+            role_name=agent_config.role_name,
+            replacement=scenario.runner_prompts(agent_id=agent_config.agent_id),
+        ),
+    )
+
+
+def _assemble_prompts(base_prompt: str, runner_prompts: RunnerPrompts) -> RegisteredPrompts:
+    """Pair ``runner_prompts`` with the full system prompt they make from ``base_prompt``."""
     return RegisteredPrompts(
         full_system_prompt=build_full_system_prompt(
-            base_prompt=agent_config.system_prompt, prompts=runner_prompts
+            base_prompt=base_prompt, prompts=runner_prompts
         ),
         runner_prompts=runner_prompts,
     )

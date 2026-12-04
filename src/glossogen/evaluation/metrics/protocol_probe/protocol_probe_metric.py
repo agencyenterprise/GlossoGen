@@ -21,7 +21,10 @@ from typing import TextIO
 
 from pydantic_ai.messages import ModelMessage
 
-from glossogen.evaluation.metric_core.mid_run_swap_overrides import apply_mid_run_swaps
+from glossogen.evaluation.metric_core.mid_run_swap_overrides import (
+    apply_mid_run_swaps,
+    latest_config_per_agent,
+)
 from glossogen.evaluation.metrics.probe_usage_report import (
     accumulate_probe_usage,
     build_probe_usage_report,
@@ -267,20 +270,15 @@ def _match_agents(
     role_filter: str,
     role_groups: dict[str, frozenset[str]],
 ) -> list[AgentConfig]:
-    """Return one matching ``AgentConfig`` per distinct ``agent_id``.
+    """Return the latest matching ``AgentConfig`` of each ``agent_id``.
 
-    Cross-run replace-agent runs emit multiple ``AgentRegistered`` events
-    for the same ``agent_id`` (one for the original agent, one for the
-    imported agent at the swap point). Without dedup the metric would
-    probe each ``agent_id`` once per registration, inflating the replica
-    count. The latest registration wins (it carries the post-swap system
-    prompt the probe should be reasoning under).
+    Without the dedup, an agent registered more than once (a cross-run
+    replace-agent run registers the original and the imported agent) would be
+    probed once per registration, inflating the replica count.
     """
     role_names = role_groups.get(role_filter)
     if role_names is None:
         return []
-    by_agent_id: dict[str, AgentConfig] = {}
-    for config in agent_configs:
-        if config.role_name in role_names:
-            by_agent_id[config.agent_id] = config
-    return list(by_agent_id.values())
+    return latest_config_per_agent(
+        agent_configs=[config for config in agent_configs if config.role_name in role_names]
+    )
