@@ -639,12 +639,12 @@ async def test_the_record_token_ids_knob_reaches_each_agents_settings(
     assert sorted(flags) == [(PLAYER_A, True), (PLAYER_B, True)]
 
 
-@pytest.mark.parametrize("strict_tools", [True, False])
-async def test_the_self_hosted_strict_tools_knob_reaches_each_agents_config(
-    strict_tools: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(("strict_tools", "drop_thinking"), [(True, False), (False, True)])
+async def test_the_agent_knobs_reach_each_agents_config(
+    strict_tools: bool, drop_thinking: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The supervisor copies the knob into the config that each agent's runner starts with."""
-    flags: list[tuple[str, bool]] = []
+    """The supervisor copies the knobs into the config that each agent's runner starts with."""
+    flags: list[tuple[str, bool, bool]] = []
     start = PydanticAIRunner.start
 
     async def recording_start(
@@ -653,13 +653,23 @@ async def test_the_self_hosted_strict_tools_knob_reaches_each_agents_config(
         runtime: SimulationRuntime,
         cost_tracker: dict[str, float],
     ) -> AgentRunResult:
-        flags.append((agent_config.agent_id, agent_config.self_hosted_strict_tools))
+        flags.append(
+            (
+                agent_config.agent_id,
+                agent_config.self_hosted_strict_tools,
+                agent_config.drop_earlier_round_thinking,
+            )
+        )
         return await start(
             self, agent_config=agent_config, runtime=runtime, cost_tracker=cost_tracker
         )
 
     monkeypatch.setattr(PydanticAIRunner, "start", recording_start)
-    overrides = {**ONE_ROUND, "self_hosted_strict_tools": strict_tools}
+    overrides = {
+        **ONE_ROUND,
+        "self_hosted_strict_tools": strict_tools,
+        "drop_earlier_round_thinking": drop_thinking,
+    }
     scenario = build(preset_name="knobs_default", overrides=overrides)
     scripts: dict[str, list[ScriptedTurn]] = {
         PLAYER_A: [read(), end_round(), wait_for_next_round()],
@@ -667,7 +677,10 @@ async def test_the_self_hosted_strict_tools_knob_reaches_each_agents_config(
     }
     await play(scenario=scenario, scripts=scripts, tmp_path=tmp_path, monkeypatch=monkeypatch)
 
-    assert sorted(flags) == [(PLAYER_A, strict_tools), (PLAYER_B, strict_tools)]
+    assert sorted(flags) == [
+        (PLAYER_A, strict_tools, drop_thinking),
+        (PLAYER_B, strict_tools, drop_thinking),
+    ]
 
 
 async def test_the_settings_a_run_starts_with_win_over_the_presets(

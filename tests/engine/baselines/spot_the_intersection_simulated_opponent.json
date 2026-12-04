@@ -34,6 +34,7 @@
     "wait_reasoning": false,
     "record_token_ids": false,
     "self_hosted_strict_tools": true,
+    "drop_earlier_round_thinking": false,
     "round_time_budget_seconds": -1,
     "seed": 42,
     "team_size": 4,

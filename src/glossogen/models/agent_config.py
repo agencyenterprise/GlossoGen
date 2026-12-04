@@ -37,9 +37,9 @@ class AgentConfig(BaseModel):
     ``model_overrides`` settings, else the run's ``agent_model_settings``, before
     registering the agent.
 
-    ``record_token_ids`` and ``self_hosted_strict_tools`` are the run's knobs of
-    the same names. Scenarios leave them unset, and the supervisor fills them in
-    the same way.
+    ``record_token_ids``, ``self_hosted_strict_tools`` and
+    ``drop_earlier_round_thinking`` are the run's knobs of the same names.
+    Scenarios leave them unset, and the supervisor fills them in the same way.
     """
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
@@ -56,3 +56,4 @@ class AgentConfig(BaseModel):
     model_settings: AgentModelSettings = AgentModelSettings()
     record_token_ids: bool = False
     self_hosted_strict_tools: bool = True
+    drop_earlier_round_thinking: bool = False

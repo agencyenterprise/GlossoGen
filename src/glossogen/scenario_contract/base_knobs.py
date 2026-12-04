@@ -118,6 +118,13 @@ class BaseKnobs(BaseModel):
     comparable with runs recorded before the knob existed. The knob has no
     effect on agents under providers other than ``self-hosted``.
 
+    ``drop_earlier_round_thinking`` sends each agent's earlier responses
+    without their thinking once the round they were written in has ended. The
+    thinking of the current round's responses is sent as before. A history step
+    in the runner does this before each request, so the run's log keeps every
+    response whole. Off by default, which sends every response with its
+    thinking.
+
     ``channel_noise_level`` is the per-character corruption probability the
     platform applies to the scenario's noisy channels, and
     ``noise_replacement_mode`` decides what a corrupted character becomes.
@@ -147,6 +154,7 @@ class BaseKnobs(BaseModel):
     wait_reasoning: bool = False
     record_token_ids: bool = False
     self_hosted_strict_tools: bool = True
+    drop_earlier_round_thinking: bool = False
 
     @model_validator(mode="before")
     @classmethod
