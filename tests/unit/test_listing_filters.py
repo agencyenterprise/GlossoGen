@@ -9,19 +9,25 @@ Without it the extraction is only an intention. The export router's tests stub
 resolution out, so nothing else reaches this.
 
 Driven with `pool=None`, which is the no-database path: descriptors come from a
-filesystem walk of the runs directory built here.
+filesystem walk of the runs directory built here. The test of rows for runs kept
+in another runs directory stubs the database query instead.
 """
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import NamedTuple
-from uuid import uuid4
+from typing import NamedTuple, cast
+from uuid import UUID, uuid4
 
 import orjson
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
+from glossogen.db.pool import DbPool
+from glossogen.db.rows import RunRow
 from glossogen.models.agent_model_settings import AgentModelSettings
 from glossogen.models.event import (
     AgentRegistered,
@@ -681,3 +687,93 @@ async def test_an_export_status_filter_builds_summaries_only_for_its_matches(
 
     assert exported == []
     assert built == [runs_dir / "veyru" / "1000000002"]
+
+
+class _OneConnectionPool:
+    """Stands in for the Postgres pool; the stubbed query never reads the connection."""
+
+    @asynccontextmanager
+    async def connection(self) -> AsyncGenerator[None]:
+        yield None
+
+
+def _runs_row(run_dir_name: str, scenario_name: str, labels: list[str]) -> RunRow:
+    """A ``runs`` row created at the second its run directory name encodes."""
+    return RunRow(
+        id=int(run_dir_name),
+        group_id=GROUP_ID,
+        scenario=scenario_name,
+        run_dir_name=run_dir_name,
+        status="scenario_complete",
+        created_at=datetime.fromtimestamp(int(run_dir_name), tz=UTC),
+        created_by_user_id=None,
+        source_run_scenario=None,
+        source_run_dir_name=None,
+        evaluation_content_hash=None,
+        labels=labels,
+    )
+
+
+async def test_pages_skip_runs_rows_whose_run_directory_is_elsewhere(
+    runs_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rows for runs written to another runs directory leave no page short or empty.
+
+    The two newest rows name runs that are not under ``runs_dir``. Paged two at
+    a time, the listing still returns the three runs that are, and its total
+    counts only those three.
+    """
+    rows = [
+        _runs_row(run_dir_name="1000000005", scenario_name="veyru", labels=[]),
+        _runs_row(run_dir_name="1000000004", scenario_name="veyru", labels=[]),
+        _runs_row(
+            run_dir_name="1000000003",
+            scenario_name="spot_the_difference",
+            labels=["budget=800"],
+        ),
+        _runs_row(run_dir_name="1000000002", scenario_name="veyru", labels=["baseline_oss"]),
+        _runs_row(
+            run_dir_name="1000000001",
+            scenario_name="veyru",
+            labels=["baseline_oss", "budget=800"],
+        ),
+    ]
+
+    async def list_rows(
+        conn: object, group_id: UUID, scenario: str | None, limit: int, offset: int
+    ) -> list[RunRow]:
+        assert conn is None
+        assert group_id == GROUP_ID
+        assert scenario is None
+        return rows[offset : offset + limit]
+
+    monkeypatch.setattr(listing, "db_list_runs_for_group", list_rows)
+
+    pages: list[list[str]] = []
+    totals: list[int] = []
+    cursor: str | None = None
+    while True:
+        page = await list_runs_page(
+            pool=cast(DbPool, _OneConnectionPool()),
+            runs_dir=runs_dir,
+            group_id=GROUP_ID,
+            scenarios=[],
+            labels=[],
+            run_id_contains=None,
+            status=None,
+            contains_agent_id=None,
+            knob_filters=[],
+            cursor=cursor,
+            limit=2,
+        )
+        pages.append([run.run_id for run in page.runs])
+        totals.append(page.total)
+        cursor = page.next_cursor
+        if cursor is None:
+            break
+
+    assert pages == [
+        ["spot_the_difference/1000000003", "veyru/1000000002"],
+        ["veyru/1000000001"],
+    ]
+    assert totals == [3, 3]

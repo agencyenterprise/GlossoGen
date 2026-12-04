@@ -37,6 +37,7 @@ from glossogen.run_storage.run_discovery import (
     read_completed_run_filter_fields,
     read_scenario_config,
 )
+from glossogen.run_storage.run_file_paths import event_log_path
 from glossogen.run_storage.run_identity import compose_run_id
 from glossogen.run_storage.run_labels_file import read_run_labels
 from glossogen.run_storage.run_summary_models import RunSummary
@@ -125,10 +126,11 @@ async def enumerate_run_descriptors(
 ) -> list[RunDescriptor]:
     """Return ordered (newest-first) run descriptors for a group, no enrichment.
 
-    With Postgres, the ``runs`` table is authoritative and the descriptor list
-    comes from one indexed query. In no-database local mode (``pool`` is
-    ``None``) the single ``local`` group owns every run, so the descriptors are
-    discovered from the filesystem.
+    With Postgres, the ``runs`` table owns the list and the descriptor list
+    comes from one indexed query, keeping only rows whose event log is in
+    ``runs_dir``. In no-database local mode (``pool`` is ``None``) the single
+    ``local`` group owns every run, so the descriptors are discovered from the
+    filesystem.
     """
     if pool is None:
         descriptors = discover_run_descriptors(runs_dir=runs_dir)
@@ -144,7 +146,7 @@ async def enumerate_run_descriptors(
             limit=MAX_RUN_LIST_PAGE_SIZE,
             offset=0,
         )
-    return [
+    descriptors = [
         RunDescriptor(
             scenario_name=row.scenario,
             run_dir_name=row.run_dir_name,
@@ -154,6 +156,40 @@ async def enumerate_run_descriptors(
         )
         for row in rows
     ]
+    return await asyncio.to_thread(
+        _keep_descriptors_with_event_log, descriptors=descriptors, runs_dir=runs_dir
+    )
+
+
+def _keep_descriptors_with_event_log(
+    descriptors: list[RunDescriptor], runs_dir: Path
+) -> list[RunDescriptor]:
+    """Keep the descriptors whose event log exists in ``runs_dir``, logging the rest.
+
+    A ``runs`` row names no runs directory, so a CLI run written with another
+    ``--runs-dir`` still has a row. ``build_summary`` returns None for such a
+    row; dropping it here, before paging, keeps each page full and the total
+    equal to the runs the listing can show. It is the check
+    ``discover_run_descriptors`` applies in no-database mode.
+    """
+    kept: list[RunDescriptor] = []
+    missing: list[RunDescriptor] = []
+    for descriptor in descriptors:
+        run_dir = runs_dir / descriptor.scenario_name / descriptor.run_dir_name
+        if event_log_path(run_dir=run_dir, scenario_name=descriptor.scenario_name).exists():
+            kept.append(descriptor)
+        else:
+            missing.append(descriptor)
+    if missing:
+        logger.warning(
+            "Skipping %d runs rows with no event log under %s, for example %s",
+            len(missing),
+            runs_dir,
+            compose_run_id(
+                scenario_name=missing[0].scenario_name, run_dir_name=missing[0].run_dir_name
+            ),
+        )
+    return kept
 
 
 async def _build_summaries_in_order(
