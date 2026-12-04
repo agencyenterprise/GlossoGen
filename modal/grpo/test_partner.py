@@ -15,7 +15,7 @@ from loop_services import Game, LoopSettings
 from partner import Partner, load_partner, partner_labels, self_hosted_urls, trained_seats
 from pydantic import ValidationError
 from signal_game_rewards import Reward, game_outcome
-from step_batch import FinishedGame, batch, first_item_by_seat, step_advantages
+from step_batch import FinishedGame, batch, first_item_by_seat, game_scores, step_advantages
 
 from glossogen.model_catalog.provider_catalog import Provider
 from glossogen.models.agent_model_settings import AgentModelSettings
@@ -214,7 +214,8 @@ def test_only_the_trained_seat_builds_sequences_and_its_advantage_is_its_own() -
         finished_game(game=1, final_square_a=(1, 1)),
         finished_game(game=2, final_square_a=(2, 2)),
     ]
-    advantages = step_advantages(finished=finished, reward=Reward.FIRST_ITEM)
+    scores = game_scores(finished=finished, reward=Reward.FIRST_ITEM)
+    advantages = step_advantages(finished=finished, scores=scores)
     both = batch(finished=finished, advantages=advantages, partner=None)
     alone = batch(finished=finished, advantages=advantages, partner=base_partner(seat="player_b"))
     assert (both.answers, alone.answers) == (4, 2)

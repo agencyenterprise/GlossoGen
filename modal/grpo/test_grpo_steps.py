@@ -8,13 +8,16 @@ policy server, the trainer and the volume are fakes. Run from the repository roo
 
 import asyncio
 import json
+import random
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
 from adapter_loader import AdapterRequest, LoadedAdapters
+from counterfactual_info import StepScoring, counterfactual_info_scoring
 from game_ledger import ABANDONED_LABEL
+from grid_decoder import DecoderExample, DecoderTable, decoder_table
 from grpo_loop import EvalPlan, StepPlan, evaluate, train
 from grpo_records import BASE_MODEL
 from loop_fakes import SAMPLED_LOGPROB, FakeBackend, FakeVllm, ScriptedGameLauncher
@@ -119,6 +122,7 @@ def plan(*, partner: Partner | None, overlap: bool) -> StepPlan:
     """2 games on each of 2 seeds per step, scored on the first item, with no tests."""
     return StepPlan(
         reward=Reward.FIRST_ITEM,
+        decoder_pool=None,
         first_seed=FIRST_SEED,
         seeds_per_step=SEEDS_PER_STEP,
         games_per_seed=GAMES_PER_SEED,
@@ -445,3 +449,81 @@ async def test_a_test_that_a_stop_cut_off_runs_when_training_resumes(
         game.seed for game in again.launcher.played if game.adapter == 2 and game.seed < 1000
     ]
     assert retested == [46]
+
+
+def random_decoder_pool() -> DecoderTable:
+    """A base pool of random moves and random grids on seeds that no step plays."""
+    choices = random.Random(0)
+    items = tuple(
+        f"{colour} {shape}"
+        for colour in ("blue", "green", "red")
+        for shape in ("circle", "star", "triangle")
+    )
+    examples = [
+        DecoderExample(
+            run_id=f"base/{seed}",
+            seed=seed,
+            player="player_a",
+            round_number=row,
+            moves="".join(choices.choice("udlr") for _ in range(choices.randint(0, 2))),
+            grid_items=tuple(sorted(choices.sample(items, k=5))),
+        )
+        for seed in range(1, 11)
+        for row in range(40)
+    ]
+    return decoder_table(examples=examples, items=items)
+
+
+def counterfactual_info_plan() -> StepPlan:
+    """3 games on each of 2 seeds per step, scored with counterfactual_info, with no tests."""
+    return plan(partner=None, overlap=False)._replace(
+        reward=Reward.COUNTERFACTUAL_INFO,
+        decoder_pool=random_decoder_pool(),
+        games_per_seed=3,
+    )
+
+
+def rewrite_bonus_weight(*, tested: LoopUnderTest, weight: float) -> None:
+    """Replace the bonus weight that step 0's line in ``steps.jsonl`` records."""
+    path = tested.loop.settings.records_dir / RUN / "steps.jsonl"
+    lines = step_lines(tested=tested)
+    lines[0]["counterfactual_info"]["bonus_weight"] = weight
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+
+async def test_counterfactual_info_sets_its_bonus_weight_at_step_0_and_reads_it_on_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Step 0 records a weight that equalizes the two terms' spreads. The test then changes it,
+    so the resumed steps can only have read it from ``steps.jsonl``."""
+    tested = loop_on_fakes(
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        partner=None,
+        kl_at={},
+        fail_after_saving=set(),
+        interrupt=never_interrupt,
+    )
+    await train(loop=tested.loop, plan=counterfactual_info_plan(), last_step=0)
+    [step_0] = step_lines(tested=tested)
+    summary = step_0["counterfactual_info"]
+    assert summary["bonus_weight"] > 0
+    assert summary["mixed_pair_gap"] == pytest.approx(
+        summary["mean_win"] - summary["mean_mixed_pair_win"]
+    )
+    rewrite_bonus_weight(tested=tested, weight=0.25)
+
+    again = resumed(tested=tested, monkeypatch=monkeypatch)
+    window_sizes: list[int] = []
+
+    def recording_scoring(**kwargs: Any) -> StepScoring:
+        window_sizes.append(len(kwargs["window"]))
+        return counterfactual_info_scoring(**kwargs)
+
+    monkeypatch.setattr("grpo_loop.counterfactual_info_scoring", recording_scoring)
+    await train(loop=again.loop, plan=counterfactual_info_plan(), last_step=2)
+
+    lines = step_lines(tested=again)
+    assert [line["counterfactual_info"]["bonus_weight"] for line in lines] == [0.25] * 3
+    assert window_sizes == [6, 12]
+    assert [call.step for call in again.backend.calls] == [1, 2, 3]

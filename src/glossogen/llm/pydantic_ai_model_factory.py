@@ -9,7 +9,8 @@ import os
 from collections.abc import Sequence
 from urllib.parse import quote
 
-from pydantic_ai.models import ModelRequestParameters, infer_model
+import httpx2
+from pydantic_ai.models import ModelRequestParameters, create_async_httpx2_client, infer_model
 from pydantic_ai.models.anthropic import AnthropicModelSettings
 from pydantic_ai.models.openai import OpenAIChatModelSettings, OpenAIResponsesModelSettings
 from pydantic_ai.profiles.openai import openai_model_profile
@@ -52,6 +53,18 @@ def resolve_self_hosted_base_url(model: str) -> str:
     return mapping[model]
 
 
+def self_hosted_http_client() -> httpx2.AsyncClient:
+    """Return pydantic-ai's default HTTP client, set to follow redirects.
+
+    Modal answers a request to a web endpoint that runs longer than 150 seconds with HTTP 303
+    to a URL that returns the response when it is ready. pydantic-ai's own client does not
+    follow redirects, so a long answer from a model served on Modal would fail without this.
+    """
+    client = create_async_httpx2_client()
+    client.follow_redirects = True
+    return client
+
+
 def build_pydantic_ai_model(
     model: str, provider: Provider, self_hosted_strict_tools: bool
 ) -> str | SelfHostedChatModel:
@@ -73,6 +86,7 @@ def build_pydantic_ai_model(
         oai_provider = PydanticAIOpenAIProvider(
             base_url=base_url,
             api_key=os.environ[SELF_HOSTED_API_KEY_VAR],
+            http_client=self_hosted_http_client(),
         )
         return SelfHostedChatModel(
             model_name=model, provider=oai_provider, strict_tools=self_hosted_strict_tools

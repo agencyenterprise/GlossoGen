@@ -80,7 +80,8 @@ uv run --no-sync python modal/grpo/grpo_loop.py train \
 | `--app`, `--run` | the app of step 1 and the run of step 2 |
 | `--runs-dir`, `--records-dir` | where GlossoGen writes each game's event log, and where the loop writes its [records](#records) |
 | `--game-config`, `--concurrency` | the signal_game config, and how many games play at once |
-| `--reward` | `first_item` or `win`, from [Rewards](#rewards) |
+| `--reward` | `first_item`, `win` or `counterfactual_info`, from [Rewards](#rewards) |
+| `--decoder-pool` | with `--reward counterfactual_info` only: the file of base-model games that its decoder learns from, as [counterfactual_info](#counterfactual_info) explains |
 | `--last-step` | the last step to run. `train` starts with the step after the last one that `steps.jsonl` records, step 0 in a new run |
 | `--first-seed` | the first seed of step 0. Step k plays the `--seeds-per-step` seeds after the ones of step k - 1. When a run starts from an adapter trained on some seeds, set `--first-seed` past the last of them |
 | `--seeds-per-step`, `--games-per-seed` | each step plays 6 games on each of 4 seeds, 24 games in all |
@@ -204,8 +205,9 @@ In step k:
    plays both seats of each game at temperature 1.0, so the 6 games of a seed differ. Each game
    runs with `record_token_ids=true`, so its event log holds the token ids of each prompt and
    answer, and the logprob of each answer token.
-3. The reward gives each player a score of 0 or 1 in each round. A player's advantage in a round
-   is its score minus the mean score of its seat in that round, over the seed's finished games.
+3. The reward gives each player a score in each round: 0 or 1 under `win` and `first_item`.
+   A player's advantage in a round is its score minus the mean score of its seat in that round,
+   over the seed's finished games.
 4. The loop builds each player's prompts and answers from the logged token ids. It marks each
    answer token with the advantage of its round, and with the logprob that vLLM logged for it.
    An answer's round is the round of its first tool call. An answer without a tool call takes
@@ -340,7 +342,38 @@ the grid holds a blue circle. On a grid that holds a blue circle, a blue item of
 not score.
 
 Start with `first_item`. In 2 of the 4 runs under [Our runs](#our-runs), its count rose within ten
-steps. `win` has not been tested with this loop.
+steps. `win` and `counterfactual_info` have not been tested with this loop.
+
+#### counterfactual_info
+
+`--reward counterfactual_info` scores a player in a round with its counterfactual win plus a
+weight times its information bonus, both from [counterfactual_info.py](../modal/grpo/counterfactual_info.py).
+
+- The counterfactual win is the round's win, 1 or 0, minus the player's mixed-pair win. The
+  mixed-pair win is the share of the seed's other finished games in which the other player ended
+  the same round on this player's final item. A pair that ends on the same item without reading
+  each other's moves gets 0 on average.
+- The information bonus is the bits that a decoder ([grid_decoder.py](../modal/grpo/grid_decoder.py))
+  gains over the base rates when it predicts the player's grid items from the player's own moves.
+  Its expected value is 0 when moves and grid are unrelated. The decoder that scores a seed is
+  fitted on the other seeds' player-rounds in the base pool and in this step and the 3 before it.
+- The weight gives both terms the same standard deviation at step 0. Step 0's line in
+  `steps.jsonl` records it, and later steps read it from there.
+
+Build the base pool from base-model games once, before the run, and pass it to `train` with
+`--decoder-pool`:
+
+```bash
+uv run --no-sync python modal/grpo/decoder_pool.py \
+  --runs-dir runs/rl_training --game-config <your game config> \
+  --out ~/grpo-records/base_pool.jsonl
+```
+
+Besides the loop's other stops under [Checks and problems](#checks-and-problems), a
+`counterfactual_info` run stops when [counterfactual_info_stops.py](../modal/grpo/counterfactual_info_stops.py)
+finds one of these: wins below 8% of rounds in each of the last 3 steps; more than 150 moves per
+player-round; after step 7, a mean bonus over steps 4 to 7 at most 0.03 bits above that over
+steps 0 and 1; after step 15, a mean mixed-pair gap over steps 12 to 15 of 2 points or less.
 
 ### Settings
 
@@ -362,7 +395,7 @@ Each game's event log lands in `--runs-dir`, under `signal_game/`. A training ga
 
 | Path | What it holds |
 | --- | --- |
-| `steps.jsonl` | one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, and the trainer's metrics |
+| `steps.jsonl` | one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, the trainer's metrics, and under `counterfactual_info` the values of its two terms |
 | `eval.jsonl` | one line per test: the adapter, the partner, the seeds and games per seed, the rounds won and the first-item count of each game, grouped by seed, the first-item count of each seat, and the totals |
 | `configs/` | each seed's game config. A run keeps its configs: the loop refuses a game config that would change one |
 | `game_logs/` | the terminal output of each `glossogen run`, named `<label>_step<k>_seed<seed>_game<n>.log`, and in `abandoned/` the logs of games that were playing when the loop stopped |
@@ -481,8 +514,8 @@ finished. It then plays the games again.
 To train on another scenario, write a module like `signal_game_rewards.py`. It reads a game's
 events and gives each agent a score in each round. The loop imports `Reward`, `PlayerRound`,
 `GameOutcome`, `game_outcome` and `player_score` from that module. It reads the `GameOutcome`
-fields `finished`, `players`, `rounds`, `won_rounds`, `first_item_finishes`, `moves` and
-`player_rounds_without_move`. Your module has to provide these fields, or the loop has to
+fields `finished`, `players`, `rounds`, `won_rounds`, `first_item_finishes`, `final_items`,
+`moves` and `player_rounds_without_move`. Your module has to provide these fields, or the loop has to
 change. Set `SCENARIO` in `loop_services.py` to the scenario's name, and pass its config as
 `--game-config`. In a run with a partner, the policy plays the agents in the other seats.
 
@@ -637,10 +670,10 @@ stops after a step whose `kl` is above 0.3. It also stops after a step in which 
 the started games finished. A game that failed before `glossogen run` printed its run id
 does not count as started.
 
-**Expect a few retried requests.** Modal answers HTTP 303 to a request that has run for 150
-seconds. GlossoGen tries the request up to 3 times. If all 3 attempts fail, it starts a
-new turn. In one step of our runs, 8 of 2,156 requests got a 303, and every game finished. An
-answer that takes more than 150 seconds to generate never reaches the batch.
+**Long answers arrive through a redirect.** Modal answers HTTP 303 to a request to a web URL
+that has run for 150 seconds. The 303 points to a URL that returns the answer once it is ready.
+GlossoGen's self-hosted provider follows it, so an answer that takes longer, as answers with
+thinking on can, still reaches the game.
 
 ## Where to go next
 

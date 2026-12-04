@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
+from counterfactual_info import CounterfactualInfoSummary
 from game_sets import PlayedGames
 from grpo_records import StepMetrics
 from partner import Partner, trained_seats
@@ -26,7 +27,8 @@ class StepRecord(NamedTuple):
     ``adapter`` is the adapter that played the step's games. ``partner`` is the run's frozen
     partner, and ``trained_seats`` the seats whose answers trained. ``first_item_by_seat`` splits
     ``first_item`` by seat. ``play_seconds`` is how long the step's games took to play, and
-    ``train_seconds`` how long the trainer took on them.
+    ``train_seconds`` how long the trainer took on them. ``counterfactual_info`` summarizes the
+    reward's two terms in a step scored with it, and is None under another reward.
     """
 
     step: int
@@ -51,6 +53,7 @@ class StepRecord(NamedTuple):
     play_seconds: float
     train_seconds: float
     trainer: StepMetrics
+    counterfactual_info: CounterfactualInfoSummary | None
     run_ids: list[str]
 
 
@@ -77,13 +80,15 @@ class EvalRecord(NamedTuple):
 
 
 class StepOutcome(NamedTuple):
-    """What a training step produced: its games, their batch, and the trainer's metrics."""
+    """What a training step produced: its games, their batch, the trainer's metrics, and the
+    summary of a step scored with ``counterfactual_info``."""
 
     played: PlayedGames
     finished: list[FinishedGame]
     built: Batch
     metrics: StepMetrics
     train_seconds: float
+    counterfactual_info: CounterfactualInfoSummary | None
 
 
 def step_record(
@@ -118,6 +123,7 @@ def step_record(
         play_seconds=outcome.played.seconds,
         train_seconds=outcome.train_seconds,
         trainer=outcome.metrics,
+        counterfactual_info=outcome.counterfactual_info,
         run_ids=sorted(game.run_id for game in outcome.played.games),
     )
 
@@ -206,7 +212,8 @@ def append_record(*, path: Path, record: tuple[object, ...]) -> None:
 
 
 def print_step(*, record: StepRecord) -> None:
-    """Print one line that summarizes a training step."""
+    """Print one line that summarizes a training step, and a second one for a step scored with
+    ``counterfactual_info``."""
     print(
         f"step {record.step}: {record.finished}/{record.games} games finished, "
         f"won {record.won}/{record.rounds} rounds, "
@@ -214,6 +221,16 @@ def print_step(*, record: StepRecord) -> None:
         f"{record.answers} answers ({record.answer_tokens} tokens), "
         f"kl {record.trainer.kl:.5f}, grad norm {record.trainer.grad_norm:.4f}, "
         f"play {record.play_seconds:.0f}s, train {record.train_seconds:.0f}s",
+        flush=True,
+    )
+    summary = record.counterfactual_info
+    if summary is None:
+        return
+    print(
+        f"step {record.step} counterfactual_info: win {summary.mean_win:.3f}, "
+        f"mixed-pair win {summary.mean_mixed_pair_win:.3f}, gap {summary.mixed_pair_gap:+.3f}, "
+        f"bonus {summary.mean_bonus:+.3f} bits, weight {summary.bonus_weight:.4f}, "
+        f"{record.moves_per_player_round:.1f} moves per player-round",
         flush=True,
     )
 

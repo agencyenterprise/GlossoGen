@@ -21,14 +21,19 @@ the results of our runs.
 | `loop_records.py` | The lines of `steps.jsonl` and `eval.jsonl` |
 | `partner.py` | The frozen partner: the model of a seat that does not train |
 | `base_model_partner.json` | A partner file that puts the base model in `player_b` |
-| `signal_game_rewards.py` | The signal_game rewards, `win` and `first_item` |
+| `signal_game_rewards.py` | The signal_game rewards: `win` and `first_item`, and the name of `counterfactual_info` |
+| `counterfactual_info.py` | The `counterfactual_info` reward: the counterfactual win, the information bonus and its weight |
+| `grid_decoder.py` | The decoder of `counterfactual_info`: it predicts a player's grid items from the player's moves, each seed with a decoder fitted on the other seeds |
+| `decoder_pool.py` | The decoder's base pool of base-model games, and the command that builds it |
+| `counterfactual_info_stops.py` | The stops of a `counterfactual_info` run, and a command that prints them |
 | `first_item_baselines.py` | The random-square and start-square baselines of `first_item`, per step |
 | `token_sequences.py` | Training sequences from the token ids that a game logged |
 | `signal_game_shapes.json` | The game config: shapes on a 3×3 grid, 10 rounds, `record_token_ids` on, `self_hosted_strict_tools` off |
 | `loop_fakes.py` | Fakes of the app and of `glossogen run` for the step tests: a fake policy server and trainer, and scripted players whose answers carry token ids |
+| `test_counterfactual_info.py` | Tests of the mixed-pair win, the decoder's features and cross-fitting, the base pool's games and the stops of a `counterfactual_info` run |
 | `test_grpo_loop.py` | Tests of the rewards, the advantages, the sequences and the game config, and a check that the Modal modules parse as Python 3.12 |
 | `test_partner.py` | Tests of the partner file, the partner's game config and URLs, and the seats that train |
-| `test_grpo_steps.py` | Whole training steps on CPU, with and without `--overlap`, tests during training, and runs that stop and resume: real signal_game games with scripted players, a fake app |
+| `test_grpo_steps.py` | Whole training steps on CPU, with and without `--overlap`, tests during training, runs that stop and resume, and the bonus weight of `counterfactual_info` across a resume: real signal_game games with scripted players, a fake app |
 | `test_grpo_training.py` | CPU tests of the loss, the k3 clamp, the ratio cap, the LoRA targets and reloading a saved adapter, on a tiny random model |
 | `design_notes.md` | Designs of two features that the loop does not have: a trained adapter for each seat, and a new game in each free slot |
 

@@ -59,24 +59,57 @@ async def finished_games(*, settings: LoopSettings, games: list[Game]) -> list[F
     return finished
 
 
-def seed_advantages(*, group: list[FinishedGame], reward: Reward) -> list[PlayerRoundAdvantage]:
-    """Each player's score in each round, minus the seat's mean score in that round in the group."""
+class ScoreKey(NamedTuple):
+    """One player-round of one game."""
+
+    run_id: str
+    player_round: PlayerRound
+
+
+def game_scores(*, finished: list[FinishedGame], reward: Reward) -> dict[ScoreKey, float]:
+    """Each player's score in each round of each finished game, under a reward that scores each
+    game alone."""
+    return {
+        ScoreKey(run_id=game.game.run_id, player_round=player_round): player_score(
+            outcome=game.outcome, player_round=player_round, reward=reward
+        )
+        for game in finished
+        for player_round in game_player_rounds(outcome=game.outcome)
+    }
+
+
+def game_player_rounds(*, outcome: GameOutcome) -> list[PlayerRound]:
+    """Each player in each round of the game that ended with a result."""
+    return [
+        PlayerRound(player=player, round_number=round_number)
+        for player in outcome.players
+        for round_number in sorted(outcome.rounds)
+    ]
+
+
+def seed_advantages(
+    *, group: list[FinishedGame], scores: dict[ScoreKey, float]
+) -> list[PlayerRoundAdvantage]:
+    """Each player's score in each round, minus the seat's mean score in that round in the group.
+
+    A game that has no score for a player-round, because the round ended without a result in
+    that game, scores 0 there.
+    """
     if len(group) < 2:
         return []
     advantages: list[PlayerRoundAdvantage] = []
     player_rounds = {
-        PlayerRound(player=player, round_number=round_number)
+        player_round
         for finished in group
-        for player in finished.outcome.players
-        for round_number in finished.outcome.rounds
+        for player_round in game_player_rounds(outcome=finished.outcome)
     }
     for player_round in sorted(player_rounds):
-        scores = [
-            player_score(outcome=finished.outcome, player_round=player_round, reward=reward)
+        group_scores = [
+            scores.get(ScoreKey(run_id=finished.game.run_id, player_round=player_round), 0.0)
             for finished in group
         ]
-        mean = sum(scores) / len(scores)
-        for finished, score in zip(group, scores, strict=True):
+        mean = sum(group_scores) / len(group_scores)
+        for finished, score in zip(group, group_scores, strict=True):
             advantages.append(
                 PlayerRoundAdvantage(
                     run_id=finished.game.run_id,
@@ -87,15 +120,22 @@ def seed_advantages(*, group: list[FinishedGame], reward: Reward) -> list[Player
     return advantages
 
 
-def step_advantages(*, finished: list[FinishedGame], reward: Reward) -> list[PlayerRoundAdvantage]:
-    """The advantages of every finished game, each against the mean of its seed's finished games."""
+def games_by_seed(*, finished: list[FinishedGame]) -> dict[int, list[FinishedGame]]:
+    """The finished games, grouped by seed."""
     by_seed: dict[int, list[FinishedGame]] = defaultdict(list)
     for game in finished:
         by_seed[game.game.seed].append(game)
+    return dict(by_seed)
+
+
+def step_advantages(
+    *, finished: list[FinishedGame], scores: dict[ScoreKey, float]
+) -> list[PlayerRoundAdvantage]:
+    """The advantages of every finished game, each against the mean of its seed's finished games."""
     return [
         advantage
-        for group in by_seed.values()
-        for advantage in seed_advantages(group=group, reward=reward)
+        for group in games_by_seed(finished=finished).values()
+        for advantage in seed_advantages(group=group, scores=scores)
     ]
 
 

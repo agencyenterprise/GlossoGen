@@ -6,9 +6,9 @@ Each training step k:
    ``record_token_ids`` on (game_sets.py). The policy plays every seat, or every seat but the
    one that the run's frozen partner plays (partner.py). Adapter k plays, served by the policy
    server in grpo_app.py under the model name ``<run>-step<k>``;
-2. scores each player in each round with the reward from signal_game_rewards.py, and gives it
-   an advantage against its seat's mean in that round over the seed's finished games
-   (step_batch.py);
+2. scores each player in each round with the reward from signal_game_rewards.py, or with
+   counterfactual_info.py's under ``--reward counterfactual_info``, and gives it an advantage
+   against its seat's mean in that round over the seed's finished games (step_batch.py);
 3. builds training sequences from the token ids that the policy's seats logged in each finished
    game (token_sequences.py), and sends them to the trainer, which saves adapter k+1;
 4. appends the step's record to ``<records dir>/<run>/steps.jsonl`` (loop_records.py).
@@ -19,7 +19,8 @@ and step 1 both play adapter 0. The policy server keeps the adapter that the pla
 loaded while it loads the next one (adapter_loader.py).
 
 Training stops after a step whose KL per marked token is above MAX_KL, or in which fewer than
-MIN_FINISHED_SHARE of the games that started finished. With ``--overlap``, the next step's games
+MIN_FINISHED_SHARE of the games that started finished. A ``counterfactual_info`` run also stops
+on the checks of counterfactual_info_stops.py. With ``--overlap``, the next step's games
 are playing at that point, and the loop stops them.
 
 ``init --partner`` gives a run its frozen partner, which the trainer saves in the run's settings
@@ -40,7 +41,17 @@ import time
 from pathlib import Path
 from typing import NamedTuple
 
-from game_sets import GameSet, PlayedGames, play_game_set
+import counterfactual_info_stops
+from counterfactual_info import (
+    StepScoring,
+    counterfactual_info_scoring,
+    recorded_bonus_weight,
+    window_steps,
+)
+from decoder_pool import pool_table
+from game_ledger import read_ledger
+from game_sets import GameSet, PlayedGames, game_set_name, play_game_set
+from grid_decoder import DecoderTable
 from loop_records import (
     StepOutcome,
     StepRecord,
@@ -61,7 +72,7 @@ from loop_services import (
 )
 from partner import Partner, load_partner
 from signal_game_rewards import Reward
-from step_batch import batch, finished_games, step_advantages
+from step_batch import FinishedGame, batch, finished_games, game_scores, step_advantages
 
 import modal
 from glossogen.scenario_contract.scenario_sources import (
@@ -85,9 +96,14 @@ class EvalPlan(NamedTuple):
 
 class StepPlan(NamedTuple):
     """What each training step of a ``train`` call plays, how it scores, whether its games play
-    while the trainer trains the step before, and the tests that ``train`` runs."""
+    while the trainer trains the step before, and the tests that ``train`` runs.
+
+    ``decoder_pool`` is the base pool of the ``counterfactual_info`` decoder, None under another
+    reward.
+    """
 
     reward: Reward
+    decoder_pool: DecoderTable | None
     first_seed: int
     seeds_per_step: int
     games_per_seed: int
@@ -136,13 +152,55 @@ async def play_step(*, loop: Loop, step: int, plan: StepPlan) -> PlayedGames:
     return await play_game_set(loop=loop, game_set=step_games(step=step, plan=plan))
 
 
+def steps_path(*, loop: Loop) -> Path:
+    """The run's ``steps.jsonl``."""
+    return run_folder(settings=loop.settings) / "steps.jsonl"
+
+
+async def window_games(*, loop: Loop, step: int, plan: StepPlan) -> list[FinishedGame]:
+    """The finished games of the steps before ``step`` whose games the decoder of ``step`` is
+    fitted on."""
+    ended = read_ledger(settings=loop.settings)
+    games = []
+    for earlier in window_steps(step=step)[:-1]:
+        name = game_set_name(game_set=step_games(step=earlier, plan=plan))
+        games.extend(game for key, game in ended.items() if key.game_set == name)
+    return await finished_games(settings=loop.settings, games=games)
+
+
+async def score_step(
+    *, loop: Loop, step: int, plan: StepPlan, finished: list[FinishedGame]
+) -> StepScoring:
+    """Each player's score in each round of the step's finished games under the plan's reward.
+
+    ``counterfactual_info`` scores the step on a worker thread. Step 0 sets its bonus weight, and
+    every later step reads step 0's from ``steps.jsonl``.
+    """
+    if plan.reward is not Reward.COUNTERFACTUAL_INFO:
+        return StepScoring(scores=game_scores(finished=finished, reward=plan.reward), summary=None)
+    if plan.decoder_pool is None:
+        raise ValueError("counterfactual_info needs a decoder pool")
+    bonus_weight = None
+    if step > 0:
+        bonus_weight = recorded_bonus_weight(steps_path=steps_path(loop=loop))
+    window = await window_games(loop=loop, step=step, plan=plan)
+    return await asyncio.to_thread(
+        counterfactual_info_scoring,
+        finished=finished,
+        window=window,
+        base_pool=plan.decoder_pool,
+        bonus_weight=bonus_weight,
+    )
+
+
 async def train_on(*, loop: Loop, step: int, plan: StepPlan, played: PlayedGames) -> StepRecord:
     """Score step ``step``'s games, train on them, and record the step; adapter ``step + 1`` is
     saved."""
     finished = await finished_games(settings=loop.settings, games=played.games)
+    scoring = await score_step(loop=loop, step=step, plan=plan, finished=finished)
     built = batch(
         finished=finished,
-        advantages=step_advantages(finished=finished, reward=plan.reward),
+        advantages=step_advantages(finished=finished, scores=scoring.scores),
         partner=plan.partner,
     )
     began = time.monotonic()
@@ -162,25 +220,29 @@ async def train_on(*, loop: Loop, step: int, plan: StepPlan, played: PlayedGames
             built=built,
             metrics=metrics,
             train_seconds=time.monotonic() - began,
+            counterfactual_info=scoring.summary,
         ),
     )
-    append_record(path=run_folder(settings=loop.settings) / "steps.jsonl", record=record)
+    append_record(path=steps_path(loop=loop), record=record)
     print_step(record=record)
     return record
 
 
-def stop_reason(*, record: StepRecord) -> str | None:
+def stop_reason(*, loop: Loop, plan: StepPlan, record: StepRecord) -> str | None:
     """Why training stops after this step, or None when it goes on."""
     if record.trainer.kl > MAX_KL:
         return f"KL {record.trainer.kl:.4f} is above {MAX_KL}"
     if record.finished < MIN_FINISHED_SHARE * record.games:
         return f"{record.finished} of {record.games} games finished"
+    if plan.reward is Reward.COUNTERFACTUAL_INFO:
+        trends = counterfactual_info_stops.step_trends(steps_path=steps_path(loop=loop))
+        return counterfactual_info_stops.stop_reason(trends=trends)
     return None
 
 
-def stops_training(*, record: StepRecord) -> bool:
+def stops_training(*, loop: Loop, plan: StepPlan, record: StepRecord) -> bool:
     """Whether training stops after this step; prints the reason when it does."""
-    reason = stop_reason(record=record)
+    reason = stop_reason(loop=loop, plan=plan, record=record)
     if reason is None:
         return False
     print(f"stopping: {reason}", flush=True)
@@ -208,7 +270,7 @@ async def train_in_turn(*, loop: Loop, plan: StepPlan, first_step: int, last_ste
         await loop.backend.load_adapter(step=step, keep=[step])
         played = await play_step(loop=loop, step=step, plan=plan)
         record = await train_on(loop=loop, step=step, plan=plan, played=played)
-        if stops_training(record=record):
+        if stops_training(loop=loop, plan=plan, record=record):
             return
         await evaluate_if_due(loop=loop, plan=plan, adapter=step + 1)
 
@@ -228,7 +290,7 @@ async def overlapped_step(
         if step < last_step:
             playing = group.create_task(play_step(loop=loop, step=step + 1, plan=plan))
         record = await train_on(loop=loop, step=step, plan=plan, played=played)
-        stopping = stops_training(record=record)
+        stopping = stops_training(loop=loop, plan=plan, record=record)
         if playing is not None and stopping:
             playing.cancel()
         if playing is not None and not stopping:
@@ -262,7 +324,7 @@ async def train(*, loop: Loop, plan: StepPlan, last_step: int) -> None:
     A step that stopped partway reuses the games that ended before the stop (game_sets.py). A
     test that was playing when the loop stopped runs before the first step.
     """
-    first_step = next_step(steps_path=run_folder(settings=loop.settings) / "steps.jsonl")
+    first_step = next_step(steps_path=steps_path(loop=loop))
     if first_step > last_step:
         print(f"steps.jsonl already records steps 0 to {first_step - 1}", flush=True)
         return
@@ -366,6 +428,11 @@ def parser() -> argparse.ArgumentParser:
         "--reward", required=True, choices=[reward.value for reward in Reward]
     )
     train_command.add_argument(
+        "--decoder-pool",
+        type=Path,
+        help="the base pool file of the counterfactual_info decoder (decoder_pool.py)",
+    )
+    train_command.add_argument(
         "--first-seed", required=True, type=int, help="the seed of step 0's first games"
     )
     train_command.add_argument("--seeds-per-step", required=True, type=int)
@@ -412,11 +479,25 @@ def eval_plan(*, arguments: argparse.Namespace) -> EvalPlan | None:
     )
 
 
+def plan_decoder_pool(*, reward: Reward, path: Path | None) -> DecoderTable | None:
+    """The decoder pool that ``--decoder-pool`` names: required with ``counterfactual_info``, and
+    refused with another reward."""
+    if reward is not Reward.COUNTERFACTUAL_INFO:
+        if path is not None:
+            raise SystemExit(f"--decoder-pool goes with counterfactual_info, not {reward.value}")
+        return None
+    if path is None:
+        raise SystemExit("--reward counterfactual_info needs --decoder-pool")
+    return pool_table(path=path)
+
+
 async def run_train(*, loop: Loop, arguments: argparse.Namespace) -> None:
     """The ``train`` command, with the partner that ``init`` saved."""
     evaluation = eval_plan(arguments=arguments)
+    reward = Reward(arguments.reward)
     plan = StepPlan(
-        reward=Reward(arguments.reward),
+        reward=reward,
+        decoder_pool=plan_decoder_pool(reward=reward, path=arguments.decoder_pool),
         first_seed=arguments.first_seed,
         seeds_per_step=arguments.seeds_per_step,
         games_per_seed=arguments.games_per_seed,
