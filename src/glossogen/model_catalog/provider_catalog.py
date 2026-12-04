@@ -188,6 +188,7 @@ JUDGE_PROVIDERS: tuple[Provider, ...] = (
     Provider.ANTHROPIC,
     Provider.HUGGINGFACE,
     Provider.OPENAI,
+    Provider.SELF_HOSTED,
 )
 
 

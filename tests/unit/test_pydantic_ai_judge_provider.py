@@ -28,6 +28,7 @@ from glossogen.llm.pydantic_ai_judge_provider import (
     PydanticAIJudgeProvider,
     create_judge_provider,
 )
+from glossogen.llm.self_hosted_chat_model import SelfHostedChatModel
 from glossogen.models.agent_model_settings import JudgeModelSettings
 
 INPUT_TOKENS = 900
@@ -293,6 +294,27 @@ def test_an_inference_provider_outside_huggingface_is_refused(
             inference_provider="together",
             settings=JudgeModelSettings(),
         )
+
+
+def test_a_self_hosted_judge_calls_the_models_own_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A self-hosted judge reaches its model at the URL `SELF_HOSTED_BASE_URLS` names."""
+    monkeypatch.setenv("SELF_HOSTED_BASE_URLS", '{"zai-org/GLM-5.3": "https://glm.example/v1"}')
+    monkeypatch.setenv("SELF_HOSTED_API_KEY", "self-hosted-test")
+
+    provider = create_judge_provider(
+        provider_name="self-hosted",
+        model="zai-org/GLM-5.3",
+        inference_provider=None,
+        settings=JudgeModelSettings(),
+    )
+
+    assert isinstance(provider, PydanticAIJudgeProvider)
+    model = provider._model  # pyright: ignore[reportPrivateUsage]
+    assert isinstance(model, SelfHostedChatModel)
+    assert model.model_name == "zai-org/GLM-5.3"
+    assert model.base_url == "https://glm.example/v1/"
 
 
 def test_a_provider_no_judge_runs_under_is_refused() -> None:
