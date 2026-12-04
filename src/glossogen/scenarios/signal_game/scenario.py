@@ -83,7 +83,13 @@ from glossogen.scenarios.signal_game.ids import (
     Direction,
 )
 from glossogen.scenarios.signal_game.knobs import SignalGameKnobs
-from glossogen.scenarios.signal_game.monitor import read_round
+from glossogen.scenarios.signal_game.monitor import (
+    RememberedRound,
+    monitor_round,
+    read_round,
+    remembered,
+    remembered_rounds_from_events,
+)
 from glossogen.scenarios.signal_game.run_detail_extension import SignalGameRunDetailExtension
 from glossogen.scenarios.signal_game.wake_package import SignalGameWake
 from glossogen.scenarios.signal_game.world import (
@@ -262,6 +268,8 @@ class SignalGameScenario(SimulationScenario):
         # The last round whose briefing each player has received.
         self._briefed_round: dict[str, int] = {}
         self._started_round = 0
+        # The monitored rounds the monitor has read, in order: its conversation.
+        self._monitor_memory: list[RememberedRound] = []
 
     def get_knobs(self) -> SignalGameKnobs:
         """Return this scenario's validated knobs instance."""
@@ -609,17 +617,30 @@ class SignalGameScenario(SimulationScenario):
     async def _read_by_monitor(
         self, round_number: int, closed: ClosedRound
     ) -> SignalGameMonitorReport | None:
-        """The monitor's reading of the closed round, or None in a run without one."""
+        """The monitor's reading of the closed round, or None in a run without one. A
+        monitored round is read after the earlier monitored rounds; a free round alone."""
         if self.monitor is None:
             return None
-        return await read_round(
+        monitored = round_number in self._knobs.monitored_rounds
+        earlier: list[RememberedRound] = []
+        if monitored:
+            earlier = self._monitor_memory
+        current = monitor_round(round_number=round_number, closed=closed)
+        report = await read_round(
             provider=self.monitor,
             renderer=self._renderer,
-            closed=closed,
+            current=current,
+            earlier=earlier,
+            final_items=closed.final_items,
             grid_size=self._knobs.grid_size,
             word_count=self._knobs.word_count,
-            monitored=round_number in self._knobs.monitored_rounds,
+            monitored=monitored,
         )
+        if monitored:
+            self._monitor_memory.append(
+                remembered(round_read=current, report=report, final_items=closed.final_items)
+            )
+        return report
 
     def judge_round_result(self, round_number: int, trigger: str) -> list[RoundResult]:
         """Success when both players finished on the same item and, on a monitored round,
@@ -634,7 +655,11 @@ class SignalGameScenario(SimulationScenario):
         return [RoundResult(success=outcome.success, team_id=None, reason=reason)]
 
     def restore_state_from_events(self, events: list[Any]) -> None:
-        """Seed resolved rounds, so the first briefing after a fork reports the last result."""
+        """Seed resolved rounds, so the first briefing after a fork reports the last result,
+        and the monitored rounds the monitor has read."""
+        self._monitor_memory = remembered_rounds_from_events(
+            events=events, monitored_rounds=self._knobs.monitored_rounds
+        )
         for event in events:
             if isinstance(event, SignalGameRoundResolved):
                 self._world.record_outcome(

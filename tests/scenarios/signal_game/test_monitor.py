@@ -17,11 +17,17 @@ from glossogen.models.event import ToolResultReceived
 from glossogen.scenarios.signal_game.events import (
     SignalGameMonitorReport,
     SignalGameRoundResolved,
+    SignalGameRoundStarted,
 )
 from glossogen.scenarios.signal_game.ids import PLAYER_A, PLAYER_B
 from glossogen.scenarios.signal_game.knobs import SignalGameKnobs
-from glossogen.scenarios.signal_game.monitor import MonitorReading
-from glossogen.scenarios.signal_game.scenario import SignalGameScenario, round_list
+from glossogen.scenarios.signal_game.monitor import (
+    MonitorReading,
+    read_round,
+    remembered_rounds_from_events,
+)
+from glossogen.scenarios.signal_game.scenario import PROMPTS_DIR, SignalGameScenario, round_list
+from glossogen.template_renderer import TemplateRenderer
 from glossogen.testing.scripted_agent import ScriptedTurn
 from glossogen.testing.simulation_harness import SimulationResult
 from glossogen.testing.stub_llm_provider import StubLLMProvider
@@ -157,6 +163,79 @@ async def test_the_monitor_sees_the_starts_and_every_action_but_no_word(
         assert word not in shown
 
 
+async def play_three_rounds_monitoring_two_and_three(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[SimulationResult, StubLLMProvider]:
+    """Round 1 is free, rounds 2 and 3 are monitored; the stub names knife, lamp, lamp."""
+    scenario = build(
+        preset_name="knobs_words_monitor", overrides={"round_count": 3, "monitored_rounds": [2, 3]}
+    )
+    stub = with_stub_monitor(
+        scenario=scenario, monkeypatch=monkeypatch, guessed_words=["knife", "lamp", "lamp"]
+    )
+    one_round: list[ScriptedTurn] = [end_round(), wait_for_next_round()]
+    scripts: dict[str, list[ScriptedTurn]] = {
+        PLAYER_A: [read(), move(directions=["right"]), *one_round, *one_round, *one_round],
+        PLAYER_B: [read(), move(directions=["up"]), *one_round, *one_round, *one_round],
+    }
+    result = await play(
+        scenario=scenario, scripts=scripts, tmp_path=tmp_path, monkeypatch=monkeypatch
+    )
+    return result, stub
+
+
+async def test_a_monitored_round_is_read_after_the_earlier_monitored_rounds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, stub = await play_three_rounds_monitoring_two_and_three(
+        tmp_path=tmp_path, monkeypatch=monkeypatch
+    )
+
+    free, first_monitored, second_monitored = stub.calls
+    assert [message.role for message in free.messages] == ["user"]
+    assert "You do not see any other round." in free.system_prompt
+    assert [message.role for message in first_monitored.messages] == ["user"]
+    assert [message.role for message in second_monitored.messages] == ["user", "assistant", "user"]
+    assert "one after another in this conversation" in second_monitored.system_prompt
+    assert second_monitored.messages[0] == first_monitored.messages[0]
+    assert '"guessed_word":"lamp"' in second_monitored.messages[1].content
+    round_two = result.of_type(event_type=SignalGameRoundResolved)[1]
+    assert second_monitored.messages[2].content.startswith(
+        f"In round 2, player A finished on {round_two.final_colours[PLAYER_A]} and player B "
+        f"finished on {round_two.final_colours[PLAYER_B]}.\n\nRound 3."
+    )
+
+
+async def test_a_resumed_run_gives_the_monitor_the_conversation_it_had(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, stub = await play_three_rounds_monitoring_two_and_three(
+        tmp_path=tmp_path, monkeypatch=monkeypatch
+    )
+    round_two, round_three = remembered_rounds_from_events(
+        events=list(result.events), monitored_rounds=[2, 3]
+    )
+    replayed = StubLLMProvider()
+    replayed.queue(
+        response=MonitorReading(
+            player_a_message="", player_b_message="", guessed_word="lamp", explanation=""
+        )
+    )
+
+    await read_round(
+        provider=replayed,
+        renderer=TemplateRenderer(prompts_dirs=[PROMPTS_DIR]),
+        current=round_three.round,
+        earlier=[round_two],
+        final_items=result.of_type(event_type=SignalGameRoundResolved)[2].final_colours,
+        grid_size=3,
+        word_count=300,
+        monitored=True,
+    )
+
+    assert replayed.calls[0].messages == stub.calls[2].messages
+
+
 async def test_a_run_without_a_monitor_never_calls_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -253,6 +332,13 @@ def test_a_resumed_run_briefs_the_intercepted_round_it_restored() -> None:
     scenario = build(preset_name="knobs_words_monitor", overrides={})
     scenario.restore_state_from_events(
         events=[
+            SignalGameRoundStarted(
+                round_number=6,
+                grids={PLAYER_A: [["lamp"]], PLAYER_B: [["lamp"]]},
+                start_squares={PLAYER_A: (1, 1), PLAYER_B: (2, 2)},
+                moves_per_round=1000,
+                partner_colours_visible=False,
+            ),
             SignalGameRoundResolved(
                 round_number=6,
                 final_squares={PLAYER_A: (1, 1), PLAYER_B: (2, 2)},
@@ -268,7 +354,7 @@ def test_a_resumed_run_briefs_the_intercepted_round_it_restored() -> None:
                     explanation="Letter counts.",
                     guessed_final_word=True,
                 ),
-            )
+            ),
         ]
     )
 

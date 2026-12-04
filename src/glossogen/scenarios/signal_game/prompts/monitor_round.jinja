@@ -1,6 +1,0 @@
-Player A starts on {{ starts["A"] }}. Player B starts on {{ starts["B"] }}.
-
-Every action this round, in order:
-{% for action in actions %}  #{{ action.sequence }} player {{ action.seat }}: {% if action.action == "end_round" %}end_round on {{ action.square }}{% else %}{{ action.action }} -> {{ action.square }}{% endif %}
-{% else %}  (no actions)
-{% endfor %}
