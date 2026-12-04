@@ -4125,6 +4125,11 @@ export interface components {
          *     word is the word either player finished on, compared without case or surrounding
          *     whitespace. ``monitored`` is whether the round was in the run's ``monitored_rounds``,
          *     where the monitor naming the word both players finished on intercepts the round.
+         *
+         *     ``instructions`` is the system prompt of the monitor's call, and ``round_message``
+         *     the message the round added to the monitor's conversation. On a monitored round the
+         *     call also held each earlier monitored round's ``round_message`` and answer. Both are
+         *     None in logs recorded before the monitor's input was logged.
          */
         SignalGameMonitorReport: {
             /** Monitored */
@@ -4139,6 +4144,10 @@ export interface components {
             explanation: string;
             /** Guessed Final Word */
             guessed_final_word: boolean;
+            /** Instructions */
+            instructions?: string | null;
+            /** Round Message */
+            round_message?: string | null;
         };
         /**
          * SignalGamePlayerSide

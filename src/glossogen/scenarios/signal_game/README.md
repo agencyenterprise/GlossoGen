@@ -118,7 +118,8 @@ thinks both players finished on.
 The monitor reads the monitored rounds in one conversation. Each monitored round's call
 holds every earlier monitored round: its moves, the monitor's answer, and the words both
 players finished on. A free round's call holds that round alone. A resumed or forked run
-rebuilds the conversation from the round, move and finish events in its log.
+rebuilds the conversation from the round, move and finish events in its log. The round
+panel shows what the monitor received in each round and what it decided.
 
 `monitored_rounds` lists the monitored rounds. A monitored round is intercepted when both
 players finished on the same word and the monitor named that word. An intercepted round
@@ -387,7 +388,7 @@ These notes are for reading signal_game runs, for example with the `analyze-runs
 | `signal_game_round_started` | Both grids, each player's start square, the move budget, whether colours are shared, the order each player's prompt lists the colours in (missing from a log whose players both read the palette's order), and the same for shapes and fills (empty lists without them, missing from a log recorded before they existed) |
 | `signal_game_move_made` | Player, direction, from and to squares, sequence number, moves used, and the call's `reasoning` (absent in runs from before `move` took one) |
 | `signal_game_player_finished` | Player, final square and its colour (or coloured shape), moves used, and the call's `reasoning` (absent in runs from before `end_round` took one) |
-| `signal_game_round_resolved` | Final squares and their colours (or coloured shapes), moves used, success, trigger, whether the round was intercepted (`intercepted`), and the monitor's reading (`monitor`: the word it named, what it said each player's moves told the other, its reasons, whether the round was monitored and whether the word was one a player finished on; null without a monitor, missing from a log recorded before the monitor existed) |
+| `signal_game_round_resolved` | Final squares and their colours (or coloured shapes), moves used, success, trigger, whether the round was intercepted (`intercepted`), and the monitor's reading (`monitor`: the word it named, what it said each player's moves told the other, its reasons, whether the round was monitored, whether the word was one a player finished on, and what the monitor was sent: its system prompt (`instructions`) and the message the round added to its conversation (`round_message`); null without a monitor, missing from a log recorded before the monitor existed) |
 
 `restore_state_from_events` seeds resolved rounds, so the first briefing after a fork
 at a round boundary reports the previous result. Resuming mid-round is not supported:

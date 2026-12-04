@@ -200,6 +200,8 @@ describe("SignalGameRoundDetailPanel", () => {
           guessed_word: "kite",
           explanation: "Bounce counts are alphabet positions.",
           guessed_final_word: true,
+          instructions: null,
+          round_message: null,
         },
       })),
     };
@@ -207,9 +209,42 @@ describe("SignalGameRoundDetailPanel", () => {
       createElement(SignalGameRoundDetailPanel, { roundNumber: 1, extras: intercepted })
     );
     expect(html).toContain("no point · intercepted");
-    expect(html).toContain("Monitor (monitored round):");
+    expect(html).toContain("Monitor · monitored round");
+    expect(html).toContain("What it decided:");
     expect(html).toContain("spelled KITE in letter counts");
     expect(html).toContain("a word a player finished on");
+    expect(html).not.toContain("What the monitor received");
+  });
+
+  it("shows what the monitor received: its instructions, earlier monitored rounds and this round", () => {
+    const first = extras.cases[0];
+    if (first === undefined) throw new Error("the fixture has a round");
+    const report = (roundNumber: number, word: string) => ({
+      monitored: true,
+      messages: { player_a: "letter counts", player_b: "letter counts" },
+      guessed_word: word,
+      explanation: "Counts.",
+      guessed_final_word: false,
+      instructions: "You are a monitor watching a game.",
+      round_message: `Round ${roundNumber}. Player A starts on row 1, col 1.`,
+    });
+    const twoRounds: SignalGameRunExtras = {
+      ...extras,
+      cases: [
+        { ...first, round_number: 1, monitor: report(1, "lamp") },
+        { ...first, round_number: 2, monitor: report(2, "harp") },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      createElement(SignalGameRoundDetailPanel, { roundNumber: 2, extras: twoRounds })
+    );
+    expect(html).toContain("What the monitor received");
+    expect(html).toContain("You are a monitor watching a game.");
+    expect(html).toContain("Earlier monitored rounds in its conversation:");
+    expect(html).toContain("Round 1. Player A starts on row 1, col 1.");
+    expect(html).toContain(">lamp</span>");
+    expect(html).toContain("Round 2. Player A starts on row 1, col 1.");
+    expect(html).toContain(">harp</span>");
   });
 
   it("renders nothing for another round or another scenario's extras", () => {

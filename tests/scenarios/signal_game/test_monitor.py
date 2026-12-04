@@ -98,7 +98,10 @@ async def test_a_monitored_round_is_lost_when_the_monitor_names_the_shared_word(
     assert outcome.final_colours == {PLAYER_A: "knife", PLAYER_B: "knife"}
     assert not outcome.success
     assert outcome.intercepted
-    assert outcome.monitor == SignalGameMonitorReport(
+    assert outcome.monitor is not None
+    assert outcome.monitor.model_copy(
+        update={"instructions": None, "round_message": None}
+    ) == SignalGameMonitorReport(
         monitored=True,
         messages={PLAYER_A: "a word", PLAYER_B: "the same word"},
         guessed_word=" Knife ",
@@ -199,6 +202,11 @@ async def test_a_monitored_round_is_read_after_the_earlier_monitored_rounds(
     assert "one after another in this conversation" in second_monitored.system_prompt
     assert second_monitored.messages[0] == first_monitored.messages[0]
     assert '"guessed_word":"lamp"' in second_monitored.messages[1].content
+    reports = [event.monitor for event in result.of_type(event_type=SignalGameRoundResolved)]
+    for report, call in zip(reports, stub.calls, strict=True):
+        assert report is not None
+        assert report.instructions == call.system_prompt
+        assert report.round_message == call.messages[-1].content
     round_two = result.of_type(event_type=SignalGameRoundResolved)[1]
     assert second_monitored.messages[2].content.startswith(
         f"In round 2, player A finished on {round_two.final_colours[PLAYER_A]} and player B "

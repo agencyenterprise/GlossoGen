@@ -230,9 +230,10 @@ async def read_round(
             "monitored": monitored,
         },
     )
+    messages = _conversation(renderer=renderer, earlier=earlier, current=current)
     reading = await provider.generate_structured(
         system_prompt=system_prompt,
-        messages=_conversation(renderer=renderer, earlier=earlier, current=current),
+        messages=messages,
         output_schema=MonitorReading,
     )
     final_words = {word.strip().lower() for word in final_items.values()}
@@ -250,4 +251,6 @@ async def read_round(
         guessed_word=reading.guessed_word,
         explanation=reading.explanation,
         guessed_final_word=guessed_final_word,
+        instructions=system_prompt,
+        round_message=messages[-1].content,
     )

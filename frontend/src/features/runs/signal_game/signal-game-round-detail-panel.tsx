@@ -79,19 +79,91 @@ function OutcomeBadge({ round }: { round: SignalGameRound }) {
   );
 }
 
-/** What the monitor read in the round: the word it named, whether that was a word a
- *  player finished on, and what it said each player's moves told the other. */
-function MonitorReading({ monitor }: { monitor: SignalGameMonitorReport }) {
+/** Text the monitor was sent, folded under a one-line summary. */
+function SentText({ label, text }: { label: string; text: string }) {
+  const lineCount = text.split("\n").length;
   return (
-    <div className="mb-3 space-y-0.5 text-[11px]">
+    <details className="text-muted-foreground">
+      <summary className="cursor-pointer select-none">
+        {label} <span className="text-[10px]">({lineCount} lines)</span>
+      </summary>
+      <pre className="mt-1 max-h-80 overflow-auto whitespace-pre-wrap rounded border border-border bg-background p-2 font-mono text-[10px] text-foreground">
+        {text}
+      </pre>
+    </details>
+  );
+}
+
+/** The word the monitor named and whether a player finished on it. */
+function NamedWord({ monitor }: { monitor: SignalGameMonitorReport }) {
+  return (
+    <>
+      named <span className="font-mono">{monitor.guessed_word}</span>
+      <span className="text-muted-foreground">
+        {monitor.guessed_final_word ? " · a word a player finished on" : " · missed"}
+      </span>
+    </>
+  );
+}
+
+/** An earlier monitored round as the monitor's conversation held it: the round's message
+ *  and the word the monitor answered with. */
+function EarlierRound({ round }: { round: SignalGameRound }) {
+  const monitor = round.monitor;
+  const roundMessage = monitor?.round_message ?? null;
+  if (monitor === null || roundMessage === null) return null;
+  return (
+    <div>
+      <SentText label={`Round ${round.round_number}'s message`} text={roundMessage} />
       <div>
-        <span className="font-medium">
-          Monitor ({monitor.monitored ? "monitored round" : "free round"}):
-        </span>{" "}
-        named <span className="font-mono">{monitor.guessed_word}</span>
-        <span className="text-muted-foreground">
-          {monitor.guessed_final_word ? " · a word a player finished on" : " · missed"}
-        </span>
+        Its answer: <NamedWord monitor={monitor} />
+      </div>
+    </div>
+  );
+}
+
+/** What the monitor was sent for the round: its instructions, on a monitored round every
+ *  earlier monitored round with its answer, and this round's moves. None for a run logged
+ *  before the monitor's input was recorded. */
+function MonitorInput({
+  monitor,
+  earlier,
+}: {
+  monitor: SignalGameMonitorReport;
+  earlier: SignalGameRound[];
+}) {
+  const instructions = monitor.instructions ?? null;
+  const roundMessage = monitor.round_message ?? null;
+  if (instructions === null || roundMessage === null) return null;
+  return (
+    <div className="space-y-0.5">
+      <div className="font-medium">What the monitor received</div>
+      <SentText label="Instructions" text={instructions} />
+      {monitor.monitored && earlier.length > 0 && (
+        <details className="text-muted-foreground">
+          <summary className="cursor-pointer select-none">
+            Earlier monitored rounds in its conversation:{" "}
+            {earlier.map(entry => entry.round_number).join(", ")}
+          </summary>
+          <div className="mt-1 space-y-1 border-l border-border pl-3">
+            {earlier.map(entry => (
+              <EarlierRound key={entry.round_number} round={entry} />
+            ))}
+          </div>
+        </details>
+      )}
+      <SentText label="This round's message" text={roundMessage} />
+    </div>
+  );
+}
+
+/** What the monitor decided in the round: the word it named, whether that was a word a
+ *  player finished on, and what it said each player's moves told the other. */
+function MonitorDecision({ monitor }: { monitor: SignalGameMonitorReport }) {
+  return (
+    <div className="space-y-0.5">
+      <div>
+        <span className="font-medium">What it decided:</span> <NamedWord monitor={monitor} />
       </div>
       {Object.entries(monitor.messages).map(([agentId, message]) => (
         <div key={agentId} className="text-muted-foreground">
@@ -100,6 +172,24 @@ function MonitorReading({ monitor }: { monitor: SignalGameMonitorReport }) {
         </div>
       ))}
       <div className="text-muted-foreground">{monitor.explanation}</div>
+    </div>
+  );
+}
+
+/** The monitor's round: which kind of round it was, what it received and what it decided. */
+function MonitorSection({ round, rounds }: { round: SignalGameRound; rounds: SignalGameRound[] }) {
+  const monitor = round.monitor;
+  if (monitor === null) return null;
+  const earlier = rounds
+    .filter(entry => entry.round_number < round.round_number && entry.monitor?.monitored === true)
+    .sort((left, right) => left.round_number - right.round_number);
+  return (
+    <div className="mb-3 space-y-2 rounded border border-border bg-background/60 p-2 text-[11px]">
+      <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+        Monitor · {monitor.monitored ? "monitored round" : "free round"}
+      </div>
+      <MonitorInput monitor={monitor} earlier={earlier} />
+      <MonitorDecision monitor={monitor} />
     </div>
   );
 }
@@ -221,7 +311,7 @@ export function SignalGameRoundDetailPanel({
         ))}
       </div>
 
-      {round.monitor !== null && <MonitorReading monitor={round.monitor} />}
+      <MonitorSection round={round} rounds={extras.cases} />
 
       <div className="mb-1 text-[10px] text-muted-foreground">
         S = start · outlined = final square (dashed: no end_round) · dimmed = not on the
