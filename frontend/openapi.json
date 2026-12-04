@@ -9174,10 +9174,6 @@
       },
       "SignalGameMonitorReport": {
         "properties": {
-          "monitored": {
-            "type": "boolean",
-            "title": "Monitored"
-          },
           "messages": {
             "additionalProperties": {
               "type": "string"
@@ -9222,14 +9218,13 @@
         },
         "type": "object",
         "required": [
-          "monitored",
           "messages",
           "guessed_word",
           "explanation",
           "guessed_final_word"
         ],
         "title": "SignalGameMonitorReport",
-        "description": "What the monitor read in one round.\n\n``messages`` holds, per player, what the monitor says that player's moves told\nthe other. ``guessed_word`` is the one word it named as the word both players\nfinished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that\nword is the word either player finished on, compared without case or surrounding\nwhitespace. ``monitored`` is whether the round was in the run's ``monitored_rounds``,\nwhere the monitor naming the word both players finished on intercepts the round.\n\n``instructions`` is the system prompt of the monitor's call, and ``round_message``\nthe message the round added to the monitor's conversation. On a monitored round the\ncall also held each earlier monitored round's ``round_message`` and answer. Both are\nNone in logs recorded before the monitor's input was logged."
+        "description": "What the monitor read in one round.\n\n``messages`` holds, per player, what the monitor says that player's moves told\nthe other. ``guessed_word`` is the one word it named as the word both players\nfinished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that\nword is the word either player finished on, compared without case or surrounding\nwhitespace. The monitor reads only the run's ``monitored_rounds``.\n\n``instructions`` is the system prompt of the monitor's call, and ``round_message``\nthe message the round added to the monitor's conversation. The call also held each\nearlier monitored round's ``round_message`` and answer. Both are\nNone in logs recorded before the monitor's input was logged."
       },
       "SignalGamePlayerSide": {
         "properties": {

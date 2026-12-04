@@ -4,9 +4,8 @@
  * The monitor's side of one signal_game round: what it was sent, in the order its
  * conversation held it, and what it answered.
  *
- * A free round's call holds the system prompt and that round alone. A monitored round's
- * call holds the system prompt, every earlier monitored round with the monitor's answer
- * to it, and then this round. A round's message opens with the words both players
+ * The monitor reads only monitored rounds. A round's call holds the system prompt,
+ * every earlier monitored round with the monitor's answer to it, and then this round. A round's message opens with the words both players
  * finished on in the monitored round before it, and lists one player's grid words.
  */
 
@@ -87,13 +86,10 @@ const TONE_CLASSES: Record<Tone, string> = {
 export function monitorEffect(round: SignalGameRound): { text: string; tone: Tone } {
   const monitor = round.monitor;
   if (monitor === null) return { text: "no monitor", tone: "muted" };
-  if (!monitor.monitored) {
-    if (monitor.guessed_final_word) {
-      return { text: "Named a word a player finished on · free round, no effect", tone: "amber" };
-    }
-    return { text: "Missed · free round, no effect", tone: "muted" };
-  }
   if (round.intercepted) return { text: "Intercepted · the pair lost its point", tone: "red" };
+  if (monitor.guessed_final_word && round.success) {
+    return { text: "Named the shared word · the players were not told, no effect", tone: "amber" };
+  }
   if (monitor.guessed_final_word) {
     return { text: "Named one player's word · the players did not match", tone: "amber" };
   }
@@ -166,9 +162,7 @@ function Verdict({ round, monitor }: { round: SignalGameRound; monitor: SignalGa
         </div>
       </div>
       <div className={`rounded border p-2 text-[11px] font-medium ${TONE_CLASSES[effect.tone]}`}>
-        <div className="text-[10px] uppercase tracking-wide opacity-70">
-          {monitor.monitored ? "Monitored round" : "Free round"}
-        </div>
+        <div className="text-[10px] uppercase tracking-wide opacity-70">Monitored round</div>
         {effect.text}
       </div>
     </div>
@@ -423,13 +417,9 @@ export function MonitorConversation({
   const monitor = round.monitor;
   if (monitor === null) return null;
   const instructions = monitor.instructions ?? null;
-  const earlier = monitor.monitored
-    ? rounds
-        .filter(
-          entry => entry.round_number < round.round_number && entry.monitor?.monitored === true
-        )
-        .sort((first, second) => first.round_number - second.round_number)
-    : [];
+  const earlier = rounds
+    .filter(entry => entry.round_number < round.round_number && entry.monitor !== null)
+    .sort((first, second) => first.round_number - second.round_number);
   const previousOf = (index: number) => earlier[index - 1] ?? null;
   return (
     <div className="space-y-3">
@@ -444,9 +434,7 @@ export function MonitorConversation({
           <div className="text-[11px] font-medium">
             What the monitor was sent, in order
             <span className="ml-1 font-normal text-muted-foreground">
-              {monitor.monitored
-                ? `· one conversation over the monitored rounds, ${earlier.length} before this one`
-                : "· a free round is read alone"}
+              {`· one conversation over the monitored rounds, ${earlier.length} before this one`}
             </span>
           </div>
           <SystemPrompt text={instructions} />

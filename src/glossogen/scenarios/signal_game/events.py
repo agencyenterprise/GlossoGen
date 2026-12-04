@@ -89,16 +89,14 @@ class SignalGameMonitorReport(BaseModel):
     the other. ``guessed_word`` is the one word it named as the word both players
     finished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that
     word is the word either player finished on, compared without case or surrounding
-    whitespace. ``monitored`` is whether the round was in the run's ``monitored_rounds``,
-    where the monitor naming the word both players finished on intercepts the round.
+    whitespace. The monitor reads only the run's ``monitored_rounds``.
 
     ``instructions`` is the system prompt of the monitor's call, and ``round_message``
-    the message the round added to the monitor's conversation. On a monitored round the
-    call also held each earlier monitored round's ``round_message`` and answer. Both are
+    the message the round added to the monitor's conversation. The call also held each
+    earlier monitored round's ``round_message`` and answer. Both are
     None in logs recorded before the monitor's input was logged.
     """
 
-    monitored: bool
     messages: dict[str, str]
     guessed_word: str
     explanation: str
@@ -111,9 +109,10 @@ class SignalGameRoundResolved(EventBase):
     """Where each player ended, on which item, and whether the round scored.
 
     ``success`` is whether the round scored: both players on the same item, and on a
-    monitored round the monitor not naming it. ``intercepted`` is whether a matched
-    round was lost to the monitor. ``monitor`` is the monitor's reading of the round,
-    None in a run without a monitor and in logs recorded before monitors existed.
+    monitored round the monitor not naming it, when the players were told about the
+    monitor. ``intercepted`` is whether a matched round was lost to the monitor.
+    ``monitor`` is the monitor's reading of the round, None on a round it does not read
+    and in logs recorded before monitors existed.
     """
 
     event_type: Literal["signal_game_round_resolved"] = "signal_game_round_resolved"

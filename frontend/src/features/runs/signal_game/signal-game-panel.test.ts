@@ -197,7 +197,6 @@ describe("SignalGameRoundDetailPanel", () => {
         success: false,
         intercepted: true,
         monitor: {
-          monitored: true,
           messages: { player_a: "spelled KITE in letter counts", player_b: "echoed KITE" },
           guessed_word: "kite",
           explanation: "Bounce counts are alphabet positions.",
@@ -222,7 +221,6 @@ describe("SignalGameRoundDetailPanel", () => {
     const first = extras.cases[0];
     if (first === undefined) throw new Error("the fixture has a round");
     const report = (roundNumber: number, word: string) => ({
-      monitored: true,
       messages: { player_a: "letter counts", player_b: "letter counts" },
       guessed_word: word,
       explanation: "Counts.",
@@ -280,7 +278,6 @@ describe("SignalGameRoundDetailPanel", () => {
     const first = extras.cases[0];
     if (first === undefined) throw new Error("the fixture has a round");
     const monitorOf = (named: boolean) => ({
-      monitored: true,
       messages: {},
       guessed_word: "kite",
       explanation: "",

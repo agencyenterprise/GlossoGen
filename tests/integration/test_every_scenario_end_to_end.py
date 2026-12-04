@@ -65,7 +65,7 @@ TEXTCRAFT_SMALL = {
 async def play_signal_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimulationResult:
     """Two rounds of the monitor preset, a free one and a monitored one, with a stub in
     place of the monitor. player_a moves once, so the move metrics have something to
-    count, and each monitor metric has a round of its kind.
+    count, and the monitor metric has a monitored round to score.
 
     The signal game has no chat channel, so the chat script the other scenarios
     use has nothing to send on.
@@ -77,15 +77,14 @@ async def play_signal_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> S
     )
     assert isinstance(scenario, SignalGameScenario)
     monitor = StubLLMProvider()
-    for _ in range(2):
-        monitor.queue(
-            response=MonitorReading(
-                player_a_message="nothing",
-                player_b_message="nothing",
-                guessed_word="lamp",
-                explanation="Scripted reading.",
-            )
+    monitor.queue(
+        response=MonitorReading(
+            player_a_message="nothing",
+            player_b_message="nothing",
+            guessed_word="lamp",
+            explanation="Scripted reading.",
         )
+    )
     monkeypatch.setattr(scenario, "monitor", monitor)
     read = ToolTurn(tool_name="read_notifications", args={})
     end_round = ToolTurn(tool_name="end_round", args={"reasoning": "Scripted end."})
@@ -277,7 +276,6 @@ def test_each_scenario_lists_only_its_own_metrics() -> None:
         "signal_game": [
             "excess_moves",
             "longest_streak",
-            "monitor_read_free_rounds",
             "monitor_read_monitored_rounds",
         ],
         "spot_the_intersection": ["busiest_member_share", "message_routes"],

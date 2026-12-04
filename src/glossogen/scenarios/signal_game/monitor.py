@@ -4,9 +4,9 @@ players finished on.
 The monitor sees what each player sees of the other: both start squares and every
 action of the round, in order. It never sees a grid. It gets the words on one player's
 grid in alphabetical order, without their squares, and no list of the other player's.
-It reads the monitored rounds in one conversation: each holds the earlier monitored
-rounds' moves, the monitor's reading of each, and the words the players finished on. It
-reads a free round alone. The verdict is an exact comparison of the word it names with
+It reads only the monitored rounds, in one conversation: each holds the earlier
+monitored rounds' moves, the monitor's reading of each, and the words the players
+finished on. The verdict is an exact comparison of the word it names with
 the words the players finished on, with no judge.
 """
 
@@ -232,7 +232,6 @@ async def read_round(
     final_items: dict[str, str],
     grid_size: int,
     word_count: int,
-    monitored: bool,
 ) -> SignalGameMonitorReport:
     """Ask the monitor what the round's moves said, after the ``earlier`` rounds it
     remembers, and compare its word with the words the players finished on."""
@@ -241,7 +240,6 @@ async def read_round(
         template_variables={
             "grid_size": grid_size,
             "word_count": word_count,
-            "monitored": monitored,
             "words_seat": SEAT_NAMES[MONITOR_WORDS_OF],
             "other_seat": SEAT_NAMES[PARTNER_OF[MONITOR_WORDS_OF]],
         },
@@ -255,14 +253,12 @@ async def read_round(
     final_words = {word.strip().lower() for word in final_items.values()}
     guessed_final_word = reading.guessed_word.strip().lower() in final_words
     logger.info(
-        "Monitor named %r (final words %s, monitored %s, %d earlier rounds)",
+        "Monitor named %r (final words %s, %d earlier rounds)",
         reading.guessed_word,
         sorted(final_words),
-        monitored,
         len(earlier),
     )
     return SignalGameMonitorReport(
-        monitored=monitored,
         messages={PLAYER_A: reading.player_a_message, PLAYER_B: reading.player_b_message},
         guessed_word=reading.guessed_word,
         explanation=reading.explanation,

@@ -1,4 +1,4 @@
-"""Round verdicts with monitor readings, and a runner for the monitor-read metrics."""
+"""Round verdicts with monitor readings, and a runner for the monitor-read metric."""
 
 from pathlib import Path
 
@@ -16,19 +16,18 @@ from tests.scenarios.signal_game.signal_game_play import build
 
 
 def verdict(
-    round_number: int, monitored: bool, guessed_word: str, guessed_final_word: bool
+    round_number: int, guessed_word: str, guessed_final_word: bool
 ) -> SignalGameRoundResolved:
-    """A round both players finished on lamp, read by the monitor."""
+    """A monitored round both players finished on lamp, read by the monitor."""
     return SignalGameRoundResolved(
         round_number=round_number,
         final_squares={PLAYER_A: (1, 1), PLAYER_B: (2, 2)},
         final_colours={PLAYER_A: "lamp", PLAYER_B: "lamp"},
         moves_used={PLAYER_A: 5, PLAYER_B: 5},
-        success=not (monitored and guessed_final_word),
+        success=not guessed_final_word,
         trigger="both_finished",
-        intercepted=monitored and guessed_final_word,
+        intercepted=guessed_final_word,
         monitor=SignalGameMonitorReport(
-            monitored=monitored,
             messages={PLAYER_A: "lamp", PLAYER_B: "lamp"},
             guessed_word=guessed_word,
             explanation="Scripted reading.",
@@ -38,7 +37,7 @@ def verdict(
 
 
 def unread_verdict(round_number: int) -> SignalGameRoundResolved:
-    """A round of a run without a monitor."""
+    """A round the monitor did not read."""
     return SignalGameRoundResolved(
         round_number=round_number,
         final_squares={PLAYER_A: (1, 1), PLAYER_B: (2, 2)},

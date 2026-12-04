@@ -20,7 +20,7 @@ import { SignalGameRoundDetailPanel } from "./signal-game-round-detail-panel";
  *  named a word a player finished on. None in a run without monitored rounds. */
 export function buildMonitorMarkers(extras: unknown): ScenarioTimelineMarker[] {
   if (!isScenarioExtras(extras, "signal_game")) return [];
-  const monitored = extras.cases.filter(round => round.monitor?.monitored === true);
+  const monitored = extras.cases.filter(round => round.monitor !== null);
   const first = monitored[0];
   if (first === undefined) return [];
   const named = monitored.filter(round => round.monitor?.guessed_final_word === true).length;

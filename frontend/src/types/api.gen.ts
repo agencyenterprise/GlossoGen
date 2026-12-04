@@ -4123,17 +4123,14 @@ export interface components {
          *     the other. ``guessed_word`` is the one word it named as the word both players
          *     finished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that
          *     word is the word either player finished on, compared without case or surrounding
-         *     whitespace. ``monitored`` is whether the round was in the run's ``monitored_rounds``,
-         *     where the monitor naming the word both players finished on intercepts the round.
+         *     whitespace. The monitor reads only the run's ``monitored_rounds``.
          *
          *     ``instructions`` is the system prompt of the monitor's call, and ``round_message``
-         *     the message the round added to the monitor's conversation. On a monitored round the
-         *     call also held each earlier monitored round's ``round_message`` and answer. Both are
+         *     the message the round added to the monitor's conversation. The call also held each
+         *     earlier monitored round's ``round_message`` and answer. Both are
          *     None in logs recorded before the monitor's input was logged.
          */
         SignalGameMonitorReport: {
-            /** Monitored */
-            monitored: boolean;
             /** Messages */
             messages: {
                 [key: string]: string;

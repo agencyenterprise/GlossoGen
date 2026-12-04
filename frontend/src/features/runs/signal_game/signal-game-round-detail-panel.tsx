@@ -220,7 +220,7 @@ export function SignalGameRoundDetailPanel({
 /** A round's panel: the grids and moves, and with a monitor a tab for what the monitor
  *  was sent and answered. A monitored round opens on that tab. */
 function RoundPanel({ round, rounds }: { round: SignalGameRound; rounds: SignalGameRound[] }) {
-  const [tab, setTab] = useState<RoundTab>(round.monitor?.monitored === true ? "monitor" : "grids");
+  const [tab, setTab] = useState<RoundTab>(round.monitor !== null ? "monitor" : "grids");
 
   return (
     <div className="mb-5 rounded-lg border border-border bg-muted/40 p-3">
