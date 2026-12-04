@@ -70,6 +70,7 @@ from glossogen.scenarios.signal_game.ids import (
     END_ROUND_TOOL,
     HIDDEN_BASE_TOOLS,
     INJECTION_TEMPLATE,
+    MONITOR_WORDS_OF,
     MOVE_RESULT_TEMPLATE,
     MOVE_TOOL,
     PARTNER_OF,
@@ -362,6 +363,7 @@ class SignalGameScenario(SimulationScenario):
                 "code_colours": sorted(self._colour_orders[agent_id]),
                 "code_shapes": sorted(self._shape_orders[agent_id]),
                 "monitored_rounds": round_list(round_numbers=self._knobs.monitored_rounds),
+                "monitor_gets_own_words": agent_id == MONITOR_WORDS_OF,
             },
         )
 

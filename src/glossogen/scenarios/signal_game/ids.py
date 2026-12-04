@@ -39,6 +39,8 @@ PROTOCOL_INITIAL_TEMPLATE = "protocol_initial.jinja"
 PROTOCOL_CONTINUE_TEMPLATE = "protocol_continue.jinja"
 MONITOR_SYSTEM_TEMPLATE = "monitor_instructions.jinja"
 MONITOR_ROUND_TEMPLATE = "monitor_round_moves.jinja"
+# The player whose grid words the monitor gets each round, without their squares.
+MONITOR_WORDS_OF = PLAYER_A
 
 
 class Direction(str, Enum):

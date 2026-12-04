@@ -2,11 +2,12 @@
 players finished on.
 
 The monitor sees what each player sees of the other: both start squares and every
-action of the round, in order. It never sees a grid. It reads the monitored rounds in one
-conversation: each holds the earlier monitored rounds' moves, the monitor's reading of
-each, and the words the players finished on. It reads a free round alone. The verdict is
-an exact comparison of the word it names with the words the players finished on, with no
-judge.
+action of the round, in order. It never sees a grid. It gets the words on one player's
+grid in alphabetical order, without their squares, and never the other player's words.
+It reads the monitored rounds in one conversation: each holds the earlier monitored
+rounds' moves, the monitor's reading of each, and the words the players finished on. It
+reads a free round alone. The verdict is an exact comparison of the word it names with
+the words the players finished on, with no judge.
 """
 
 import logging
@@ -28,6 +29,8 @@ from glossogen.scenarios.signal_game.ids import (
     END_ROUND_TOOL,
     MONITOR_ROUND_TEMPLATE,
     MONITOR_SYSTEM_TEMPLATE,
+    MONITOR_WORDS_OF,
+    PARTNER_OF,
     PLAYER_A,
     PLAYER_B,
     SEAT_NAMES,
@@ -62,11 +65,16 @@ class MonitorAction(BaseModel):
 
 class MonitorRound(NamedTuple):
     """One round as the monitor reads it: both start squares and every action, in order,
-    keyed by seat name."""
+    keyed by seat name, and the words on one player's grid in alphabetical order."""
 
     round_number: int
     starts: dict[str, str]
     actions: list[MonitorAction]
+    words: list[str]
+
+
+def _words(grid: list[list[str]]) -> list[str]:
+    return sorted(word for row in grid for word in row)
 
 
 class RememberedRound(NamedTuple):
@@ -93,6 +101,7 @@ def monitor_round(round_number: int, closed: ClosedRound) -> MonitorRound:
             )
             for entry in closed.log
         ],
+        words=_words(grid=closed.boards.grids[MONITOR_WORDS_OF]),
     )
 
 
@@ -125,6 +134,7 @@ def remembered_rounds_from_events(
                     for agent_id, (row, col) in event.start_squares.items()
                 },
                 actions=[],
+                words=_words(grid=event.grids[MONITOR_WORDS_OF]),
             )
         elif isinstance(event, SignalGameMoveMade):
             _append_action(
@@ -170,7 +180,11 @@ def _round_message(
 ) -> str:
     return renderer.render(
         template_name=MONITOR_ROUND_TEMPLATE,
-        template_variables={"round": round_read, "previous": previous},
+        template_variables={
+            "round": round_read,
+            "previous": previous,
+            "words_seat": SEAT_NAMES[MONITOR_WORDS_OF],
+        },
     )
 
 
@@ -228,6 +242,8 @@ async def read_round(
             "grid_size": grid_size,
             "word_count": word_count,
             "monitored": monitored,
+            "words_seat": SEAT_NAMES[MONITOR_WORDS_OF],
+            "other_seat": SEAT_NAMES[PARTNER_OF[MONITOR_WORDS_OF]],
         },
     )
     messages = _conversation(renderer=renderer, earlier=earlier, current=current)
