@@ -8,13 +8,8 @@ After each step, the loop stops a ``counterfactual_info`` run when one of these 
 - after step BONUS_CHECK_STEP: the mean information bonus over BONUS_LATER_STEPS is not more
   than BONUS_MIN_RISE bits above the mean over BONUS_BASELINE_STEPS;
 - after step GAP_CHECK_STEP: the mean mixed-pair gap over GAP_STEPS is MIN_GAP or below.
-
-Run it as a script to print each check's numbers for a run:
-
-    uv run --no-sync python modal/grpo/counterfactual_info_stops.py <records dir>/<run>/steps.jsonl
 """
 
-import argparse
 import json
 import statistics
 from pathlib import Path
@@ -115,36 +110,3 @@ def stop_reason(*, trends: list[StepTrend]) -> str | None:
             f"{span(steps=GAP_STEPS)} is not above {MIN_GAP:+.4f}"
         )
     return None
-
-
-def print_checks(*, trends: list[StepTrend]) -> None:
-    """Print each step's numbers, the checks that the recorded steps allow, and the stop."""
-    for trend in trends:
-        print(
-            f"step {trend.step}: wins {trend.win_share:.3f}, "
-            f"{trend.moves_per_player_round:.1f} moves per player-round, "
-            f"bonus {trend.mean_bonus:+.4f} bits, mixed-pair gap {trend.mixed_pair_gap:+.4f}"
-        )
-    recorded = {trend.step for trend in trends}
-    if recorded.issuperset(BONUS_LATER_STEPS):
-        check = bonus_check(trends=trends)
-        print(
-            f"bonus over steps {span(steps=BONUS_LATER_STEPS)} {check.later_mean:+.4f}, "
-            f"bar {check.bar:+.4f}"
-        )
-    if recorded.issuperset(GAP_STEPS):
-        print(f"mixed-pair gap over steps {span(steps=GAP_STEPS)} {gap_mean(trends=trends):+.4f}")
-    print(f"stop after step {trends[-1].step}: {stop_reason(trends=trends)}")
-
-
-def main() -> None:
-    """Print the checks of the ``steps.jsonl`` that the command line names."""
-    root = argparse.ArgumentParser(
-        description="Print the stop checks of a counterfactual_info run."
-    )
-    root.add_argument("steps", type=Path, help="a run's steps.jsonl")
-    print_checks(trends=step_trends(steps_path=root.parse_args().steps))
-
-
-if __name__ == "__main__":
-    main()

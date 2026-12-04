@@ -46,7 +46,8 @@ class GameOutcome(NamedTuple):
     players won, and ``first_item_finishes`` the player-rounds that ended on the player's first
     item. ``final_items`` gives the item that each player ended each of those rounds on.
     ``moves`` counts the accepted moves, and ``player_rounds_without_move`` the player-rounds in
-    which the player made none.
+    which the player made none. ``directions`` gives each player-round's accepted moves in order,
+    and ``grid_items`` the items on the player's grid, for the rounds in ``rounds``.
     """
 
     finished: bool
@@ -57,22 +58,23 @@ class GameOutcome(NamedTuple):
     final_items: dict[PlayerRound, str]
     moves: int
     player_rounds_without_move: int
+    directions: dict[PlayerRound, tuple[str, ...]]
+    grid_items: dict[PlayerRound, frozenset[str]]
 
 
 def game_outcome(*, events: list[SimulationEvent]) -> GameOutcome:
     """Read a signal_game run's events into its outcome."""
     grids: dict[int, dict[str, list[list[str]]]] = {}
     resolved: list[SignalGameRoundResolved] = []
-    moved: set[PlayerRound] = set()
-    moves = 0
+    directions: dict[PlayerRound, list[str]] = {}
     for event in events:
         if isinstance(event, SignalGameRoundStarted):
             grids[event.round_number] = event.grids
         elif isinstance(event, SignalGameRoundResolved):
             resolved.append(event)
         elif isinstance(event, SignalGameMoveMade):
-            moves += 1
-            moved.add(PlayerRound(player=event.agent_id, round_number=event.round_number))
+            key = PlayerRound(player=event.agent_id, round_number=event.round_number)
+            directions.setdefault(key, []).append(event.direction)
     players = tuple(
         sorted({event.agent_id for event in events if isinstance(event, AgentRegistered)})
     )
@@ -87,8 +89,16 @@ def game_outcome(*, events: list[SimulationEvent]) -> GameOutcome:
             for event in resolved
             for player, item in event.final_colours.items()
         },
-        moves=moves,
-        player_rounds_without_move=len(players) * len(resolved) - len(moved),
+        moves=sum(len(moved) for moved in directions.values()),
+        player_rounds_without_move=len(players) * len(resolved) - len(directions),
+        directions={key: tuple(moved) for key, moved in directions.items()},
+        grid_items={
+            PlayerRound(player=player, round_number=event.round_number): frozenset(
+                item for row in grids[event.round_number][player] for item in row
+            )
+            for event in resolved
+            for player in event.final_squares
+        },
     )
 
 

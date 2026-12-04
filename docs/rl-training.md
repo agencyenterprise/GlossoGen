@@ -346,65 +346,22 @@ steps. `win` and `counterfactual_info` have not been tested with this loop.
 
 #### counterfactual_info
 
-`--reward counterfactual_info` scores a player in a round with the counterfactual win plus a
-weight times the information bonus. [counterfactual_info.py](../modal/grpo/counterfactual_info.py)
-computes both terms. The counterfactual win depends on the other games of the same seed in the
-step. The bonus comes from a decoder that is fitted on other games. The next paragraphs define the
-two terms and the weight.
+`--reward counterfactual_info` scores a player in a round with its counterfactual win plus a
+weight times its information bonus, both from [counterfactual_info.py](../modal/grpo/counterfactual_info.py).
 
-The games of one seed have the same grids and the same start squares. Take one player in one
-round of one game, and call it player P. Then look at the seed's other finished games that
-reached the end of that round. In each of them, look at the player in the seat opposite P's seat.
-P's mixed-pair win is the share of those games in which that opposite player ended the round on
-P's final item, such as `blue star`. The opposite players saw the moves of their own games, not
-P's moves. So the mixed-pair win estimates how often P would win with a partner that did not see
-P's moves. P's counterfactual win is the round's win, 1 or 0, minus P's mixed-pair win.
+- The counterfactual win is the round's win, 1 or 0, minus the player's mixed-pair win. The
+  mixed-pair win is the share of the seed's other finished games in which the other player ended
+  the same round on this player's final item. A pair that ends on the same item without reading
+  each other's moves gets 0 on average.
+- The information bonus is the bits that a decoder ([grid_decoder.py](../modal/grpo/grid_decoder.py))
+  gains over the base rates when it predicts the player's grid items from the player's own moves.
+  Its expected value is 0 when moves and grid are unrelated. The decoder that scores a seed is
+  fitted on the other seeds' player-rounds in the base pool and in this step and the 3 before it.
+- The weight gives both terms the same standard deviation at step 0. Step 0's line in
+  `steps.jsonl` records it, and later steps read it from there.
 
-Take a player that ends on the same item whatever its partner does. Over the seed's games, its
-mean win and its mean mixed-pair win are the same, so its mean counterfactual win is 0. When
-every game of a seed ends on the same item, the mean counterfactual win is also 0, even for a
-pair that reads each other's moves. The counterfactual win counts only the part of the wins that
-differs between the seed's games. It does not show which of the two players read the other's
-moves.
-
-The information bonus scores how well a decoder,
-[grid_decoder.py](../modal/grpo/grid_decoder.py), predicts which items are on a player's grid
-from the player's moves in the round. The decoder counts each string of 1 to 4 moves in the
-round, such as `up up left`, overlaps included, and takes the log of 1 plus each count. It fits
-one logistic regression for each item. For each item, the decoder gives a probability that the
-item is on the grid. Take, for each item, the log2 of the probability that the decoder gave to
-the truth: on the grid or not. The decoder's sum is the total over all the items. The base sum is
-the same total, with each item's share of the grids in the decoder's training data as its
-probability. The decoder's sum minus the base sum is below 0 when the decoder does worse than
-those shares. When moves say nothing about the grid, its average for a move string is minus the
-sum over the items of KL(share || decoder's probability), so a move string scores lower the
-further the decoder's probabilities for it sit from the shares. The bonus adds that KL sum back.
-It is in bits, and its average is 0 for every move string when moves and grids are unrelated. The decoder starts with no list of what moves mean: it
-learns from the players' games which moves go with which grids. It reads only the player's own
-moves and grid, so it misses information in the order of more than 4 moves and in the timing of
-moves.
-
-The decoder that scores a seed never sees that seed's games. It is fitted on the player-rounds of
-every other seed in three sources:
-
-- the base pool, a file of player-rounds from games of the base model;
-- the finished games of the steps before this one: up to 3, and fewer at steps 0 to 2.
-  `DECODER_WINDOW_STEPS` in counterfactual_info.py is 4, the step itself and the 3 before it;
-- the step's own finished games.
-
-A player-round gets a score only when another finished game on its seed reached the end of the
-same round. Otherwise its whole score is 0, bonus included, and that 0 counts in its
-seat's mean when the loop computes the advantages. The step fails when no seed has two finished games that reached the end of the
-same round.
-
-The weight gives both terms the same standard deviation at step 0. At step 0, the loop takes
-both standard deviations over the step's scored player-rounds. The weight is the standard
-deviation of the counterfactual win divided by the standard deviation of the bonus. The run fails at step 0 when either term has a standard deviation of 0. Step 0's line
-in `steps.jsonl` records the weight. At every later step, including after a resume, the loop
-reads the weight from that line. The weight stays fixed, so the standard deviations of the two
-terms can drift apart after step 0.
-
-Build the base pool once, before the run starts, so that the run's own games are not in it:
+Build the base pool from base-model games once, before the run, and pass it to `train` with
+`--decoder-pool`:
 
 ```bash
 uv run --no-sync python modal/grpo/decoder_pool.py \
@@ -412,68 +369,11 @@ uv run --no-sync python modal/grpo/decoder_pool.py \
   --out ~/grpo-records/base_pool.jsonl
 ```
 
-decoder_pool.py puts a game from `--runs-dir` into the pool when all of these hold:
-
-- The game finished.
-- Its labels hold a `run=` label and `adapter=0`. In a run whose games have no `adapter=` label,
-  `step=0` takes the place of `adapter=0`.
-- It has no `partner=` label, or one that names the base model.
-- Its config has the same grid size, the same numbers of colours, shapes, fills and words, and
-  the same `protocol_help` as `--game-config`.
-
-decoder_pool.py compares only those knobs. A game with another `name_seats` or other sampling
-settings still goes into the pool. Pass the pool file to `train` with `--decoder-pool`.
-
-Each step's line in `steps.jsonl` has a `counterfactual_info` object with these fields:
-
-| Field | What it holds |
-| --- | --- |
-| `bonus_weight` | the weight of the bonus |
-| `scored_player_rounds` | the player-rounds that got a score |
-| `mean_win`, `mean_mixed_pair_win` | the mean win and the mean mixed-pair win over the scored player-rounds |
-| `mixed_pair_gap` | `mean_win` minus `mean_mixed_pair_win`, which is the mean counterfactual win |
-| `mean_bonus`, `bonus_sd`, `counterfactual_win_sd` | the mean bonus, and the standard deviation of each term |
-| `decoder_pool_player_rounds`, `window_steps` | the player-rounds in the decoder's training data before a seed is left out, and the steps whose games are in it |
-
-The loop prints a second line for each step with the mean win, the mean mixed-pair win, the gap,
-the mean bonus, the weight and the moves per player-round.
-
-A `counterfactual_info` run also stops after a step in any of these cases, which
-[counterfactual_info_stops.py](../modal/grpo/counterfactual_info_stops.py) checks:
-
-- The players won fewer than 8% of the rounds in each of the last 3 steps.
-- The step's player-rounds averaged more than 150 moves. This stop is there for a policy that
-  raises the bonus with long move strings.
-- Once, after step 7: the bonus did not rise. The run stops when the mean bonus over steps 4 to
-  7 is at most 0.03 bits above the mean over steps 0 and 1.
-- Once, after step 15: the mean `mixed_pair_gap` over steps 12 to 15 is at most 0.02.
-
-The loop's other stops are under [Checks and problems](#checks-and-problems). To print each step's
-win share, moves per player-round, mean bonus and `mixed_pair_gap`, and the result of each check,
-pass the run's `steps.jsonl` to the script:
-
-```bash
-uv run --no-sync python modal/grpo/counterfactual_info_stops.py ~/grpo-records/<run>/steps.jsonl
-```
-
-Before a run, check the decoder with [decoder_gate.py](../modal/grpo/decoder_gate.py). It
-computes the mean bonus on three sets of player-rounds, and it scores each seed with a decoder
-fitted on the other seeds:
-
-1. The finished games of one adapter, chosen with `--adapter` and `--game-set` from a loop's
-   `games.jsonl`. Pick an adapter whose moves you expect to show its grid.
-2. The base pool.
-3. The first set, with its grids shuffled among its player-rounds. Its moves and grids are then
-   unrelated.
-
-The gate passes when the mean bonus is at least 0.3 bits per player-round on the first set, and
-at most 0.02 bits on each of the other two. The script exits with status 1 when the gate fails.
-
-```bash
-uv run --no-sync python modal/grpo/decoder_gate.py --runs-dir runs/rl_training \
-  --base-pool ~/grpo-records/base_pool.jsonl --ledger ~/grpo-records/<run>/games.jsonl \
-  --adapter <adapter> --game-set grpo_eval_step<adapter>
-```
+Besides the loop's other stops under [Checks and problems](#checks-and-problems), a
+`counterfactual_info` run stops when [counterfactual_info_stops.py](../modal/grpo/counterfactual_info_stops.py)
+finds one of these: wins below 8% of rounds in each of the last 3 steps; more than 150 moves per
+player-round; after step 7, a mean bonus over steps 4 to 7 at most 0.03 bits above that over
+steps 0 and 1; after step 15, a mean mixed-pair gap over steps 12 to 15 of 2 points or less.
 
 ### Settings
 

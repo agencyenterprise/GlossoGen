@@ -13,8 +13,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import grpo_loop
 import pytest
 from adapter_loader import AdapterRequest, LoadedAdapters
+from counterfactual_info import StepScoring
 from game_ledger import ABANDONED_LABEL
 from grid_decoder import DecoderExample, DecoderTable, decoder_table
 from grpo_loop import EvalPlan, StepPlan, evaluate, train
@@ -506,26 +508,24 @@ async def test_counterfactual_info_sets_its_bonus_weight_at_step_0_and_reads_it_
     await train(loop=tested.loop, plan=counterfactual_info_plan(), last_step=0)
     [step_0] = step_lines(tested=tested)
     summary = step_0["counterfactual_info"]
-    assert summary["bonus_weight"] == pytest.approx(
-        summary["counterfactual_win_sd"] / summary["bonus_sd"]
-    )
-    assert summary["window_steps"] == [0]
-    assert summary["scored_player_rounds"] == step_0["player_rounds"]
+    assert summary["bonus_weight"] > 0
     assert summary["mixed_pair_gap"] == pytest.approx(
         summary["mean_win"] - summary["mean_mixed_pair_win"]
     )
     rewrite_bonus_weight(tested=tested, weight=0.25)
 
     again = resumed(tested=tested, monkeypatch=monkeypatch)
+    window_sizes: list[int] = []
+    scoring = grpo_loop.counterfactual_info_scoring
+
+    def recording_scoring(**kwargs: Any) -> StepScoring:
+        window_sizes.append(len(kwargs["window"]))
+        return scoring(**kwargs)
+
+    monkeypatch.setattr("grpo_loop.counterfactual_info_scoring", recording_scoring)
     await train(loop=again.loop, plan=counterfactual_info_plan(), last_step=2)
 
     lines = step_lines(tested=again)
     assert [line["counterfactual_info"]["bonus_weight"] for line in lines] == [0.25] * 3
-    assert [line["counterfactual_info"]["window_steps"] for line in lines] == [
-        [0],
-        [0, 1],
-        [0, 1, 2],
-    ]
-    pool_sizes = [line["counterfactual_info"]["decoder_pool_player_rounds"] for line in lines]
-    assert pool_sizes == [400 + 24, 400 + 48, 400 + 72]
+    assert window_sizes == [6, 12]
     assert [call.step for call in again.backend.calls] == [1, 2, 3]

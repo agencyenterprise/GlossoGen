@@ -190,7 +190,6 @@ async def score_step(
         window=window,
         base_pool=plan.decoder_pool,
         bonus_weight=bonus_weight,
-        steps=window_steps(step=step),
     )
 
 
@@ -325,7 +324,7 @@ async def train(*, loop: Loop, plan: StepPlan, last_step: int) -> None:
     A step that stopped partway reuses the games that ended before the stop (game_sets.py). A
     test that was playing when the loop stopped runs before the first step.
     """
-    first_step = next_step(steps_path=run_folder(settings=loop.settings) / "steps.jsonl")
+    first_step = next_step(steps_path=steps_path(loop=loop))
     if first_step > last_step:
         print(f"steps.jsonl already records steps 0 to {first_step - 1}", flush=True)
         return

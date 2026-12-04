@@ -53,28 +53,14 @@ class CounterfactualInfoSummary(NamedTuple):
     """A step's two reward terms over its scored player-rounds, for ``steps.jsonl``.
 
     ``mixed_pair_gap`` is ``mean_win`` minus ``mean_mixed_pair_win``, the mean counterfactual
-    win. ``decoder_pool_player_rounds`` counts the pool's player-rounds before a seed is left
-    out, and ``window_steps`` lists the steps whose games are in it.
+    win.
     """
 
     bonus_weight: float
-    scored_player_rounds: int
     mean_win: float
     mean_mixed_pair_win: float
     mixed_pair_gap: float
     mean_bonus: float
-    counterfactual_win_sd: float
-    bonus_sd: float
-    decoder_pool_player_rounds: int
-    window_steps: list[int]
-
-
-class InformationBonus(NamedTuple):
-    """The bits saved on each player-round of a step, and the player-rounds in the decoder pool
-    before a seed is left out."""
-
-    bits: dict[ScoreKey, float]
-    pool_player_rounds: int
 
 
 class StepScoring(NamedTuple):
@@ -139,28 +125,27 @@ def games_examples(*, games: list[FinishedGame]) -> list[DecoderExample]:
         example
         for game in games
         for example in decoder_examples(
-            events=game.events, run_id=game.game.run_id, seed=game.game.seed
+            outcome=game.outcome, run_id=game.game.run_id, seed=game.game.seed
         )
     ]
 
 
 def information_bonus(
     *, finished: list[FinishedGame], window: list[FinishedGame], base_pool: DecoderTable
-) -> InformationBonus:
+) -> dict[ScoreKey, float]:
     """The bits that the cross-fitted decoder saves on each player-round of the step's games."""
     scored = games_examples(games=finished)
     scored_table = decoder_table(examples=scored, items=base_pool.items)
     window_table = decoder_table(examples=games_examples(games=window), items=base_pool.items)
     pool = stacked(tables=[base_pool, window_table, scored_table])
     saved = cross_fit_bits(pool=pool, scored=scored_table)
-    bits = {
+    return {
         ScoreKey(
             run_id=example.run_id,
             player_round=PlayerRound(player=example.player, round_number=example.round_number),
         ): float(value)
         for example, value in zip(scored, saved, strict=True)
     }
-    return InformationBonus(bits=bits, pool_player_rounds=len(pool.seeds))
 
 
 def equal_spread_weight(*, counterfactual_wins: np.ndarray, bonuses: np.ndarray) -> float:
@@ -190,20 +175,19 @@ def counterfactual_info_scoring(
     window: list[FinishedGame],
     base_pool: DecoderTable,
     bonus_weight: float | None,
-    steps: list[int],
 ) -> StepScoring:
     """The step's scores and summary.
 
-    ``window`` holds the finished games of the steps before this one in ``steps``. With
+    ``window`` holds the finished games of the steps before this one. With
     ``bonus_weight`` None, as at step 0, the weight is set from this step's player-rounds.
     """
     wins = step_mixed_pair_wins(finished=finished)
     if not wins:
         raise ValueError("no seed of the step has two finished games that resolved a round")
-    bonus = information_bonus(finished=finished, window=window, base_pool=base_pool)
+    bonus_bits = information_bonus(finished=finished, window=window, base_pool=base_pool)
     keys = sorted(wins)
     counterfactual = np.array([wins[key].win - wins[key].mixed_pair_win for key in keys])
-    bonuses = np.array([bonus.bits[key] for key in keys])
+    bonuses = np.array([bonus_bits[key] for key in keys])
     weight = bonus_weight
     if weight is None:
         weight = equal_spread_weight(counterfactual_wins=counterfactual, bonuses=bonuses)
@@ -213,14 +197,9 @@ def counterfactual_info_scoring(
     }
     summary = CounterfactualInfoSummary(
         bonus_weight=weight,
-        scored_player_rounds=len(keys),
         mean_win=float(np.mean([wins[key].win for key in keys])),
         mean_mixed_pair_win=float(np.mean([wins[key].mixed_pair_win for key in keys])),
         mixed_pair_gap=float(np.mean(counterfactual)),
         mean_bonus=float(np.mean(bonuses)),
-        counterfactual_win_sd=float(np.std(counterfactual)),
-        bonus_sd=float(np.std(bonuses)),
-        decoder_pool_player_rounds=bonus.pool_player_rounds,
-        window_steps=steps,
     )
     return StepScoring(scores=scores, summary=summary)

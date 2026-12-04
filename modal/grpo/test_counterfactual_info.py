@@ -147,7 +147,9 @@ def test_the_mixed_pair_win_pairs_each_player_with_the_other_games_partners() ->
 
 def test_a_players_moves_become_letters_and_its_grid_items() -> None:
     events = one_round_game(final_a="red star", final_b="red star", moves_a=["up", "left", "up"])
-    [example_a, example_b] = decoder_examples(events=events, run_id="r", seed=7)
+    [example_a, example_b] = decoder_examples(
+        outcome=game_outcome(events=events), run_id="r", seed=7
+    )
     assert (example_a.player, example_a.moves, example_a.seed) == ("player_a", "ulu", 7)
     assert example_a.grid_items == ("blue circle", "green triangle", "red star")
     assert example_b.moves == ""

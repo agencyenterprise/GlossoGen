@@ -26,7 +26,6 @@ the results of our runs.
 | `grid_decoder.py` | The decoder of `counterfactual_info`: it predicts a player's grid items from the player's moves, each seed with a decoder fitted on the other seeds |
 | `decoder_pool.py` | The decoder's base pool of base-model games, and the command that builds it |
 | `counterfactual_info_stops.py` | The stops of a `counterfactual_info` run, and a command that prints them |
-| `decoder_gate.py` | The decoder's check before a run: bits saved on a coded adapter's games, on base games and on shuffled grids |
 | `first_item_baselines.py` | The random-square and start-square baselines of `first_item`, per step |
 | `token_sequences.py` | Training sequences from the token ids that a game logged |
 | `signal_game_shapes.json` | The game config: shapes on a 3×3 grid, 10 rounds, `record_token_ids` on, `self_hosted_strict_tools` off |

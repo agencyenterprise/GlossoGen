@@ -25,8 +25,9 @@ from typing import Any
 from grid_decoder import DecoderExample, DecoderTable, decoder_examples, decoder_table
 from grpo_records import BASE_MODEL
 from loop_services import SCENARIO
+from signal_game_rewards import game_outcome
 
-from glossogen.models.event import SimulationEnded, SimulationEvent, SimulationStarted
+from glossogen.models.event import SimulationEvent, SimulationStarted
 from glossogen.run_storage.event_log_reader import load_events
 from glossogen.run_storage.run_file_paths import event_log_path
 from glossogen.run_storage.run_labels_file import read_run_labels
@@ -105,9 +106,10 @@ def base_game_examples(
     started = next(event for event in events if isinstance(event, SimulationStarted))
     if not same_board(config=started.scenario_config, target=target):
         return []
-    if not any(isinstance(event, SimulationEnded) for event in events):
+    outcome = game_outcome(events=events)
+    if not outcome.finished:
         return []
-    return decoder_examples(events=events, run_id=run_id, seed=started.scenario_config["seed"])
+    return decoder_examples(outcome=outcome, run_id=run_id, seed=started.scenario_config["seed"])
 
 
 async def base_examples(*, runs_dir: Path, target: dict[str, Any]) -> list[DecoderExample]:

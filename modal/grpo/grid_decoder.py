@@ -20,14 +20,7 @@ import itertools
 from typing import NamedTuple
 
 import numpy as np
-from signal_game_rewards import PlayerRound
-
-from glossogen.models.event import SimulationEvent
-from glossogen.scenarios.signal_game.events import (
-    SignalGameMoveMade,
-    SignalGameRoundResolved,
-    SignalGameRoundStarted,
-)
+from signal_game_rewards import GameOutcome
 
 MOVE_LETTERS = {"up": "u", "down": "d", "left": "l", "right": "r"}
 MAX_GRAM = 4
@@ -77,37 +70,21 @@ class GridDecoder(NamedTuple):
     base_rates: np.ndarray
 
 
-def decoder_examples(
-    *, events: list[SimulationEvent], run_id: str, seed: int
-) -> list[DecoderExample]:
+def decoder_examples(*, outcome: GameOutcome, run_id: str, seed: int) -> list[DecoderExample]:
     """Each player-round of a game whose round ended with a result, as the decoder reads it."""
-    grids: dict[int, dict[str, list[list[str]]]] = {}
-    moves: dict[PlayerRound, list[str]] = {}
-    resolved: list[SignalGameRoundResolved] = []
-    for event in events:
-        if isinstance(event, SignalGameRoundStarted):
-            grids[event.round_number] = event.grids
-        elif isinstance(event, SignalGameMoveMade):
-            key = PlayerRound(player=event.agent_id, round_number=event.round_number)
-            moves.setdefault(key, []).append(MOVE_LETTERS[event.direction])
-        elif isinstance(event, SignalGameRoundResolved):
-            resolved.append(event)
-    examples: list[DecoderExample] = []
-    for event in resolved:
-        for player in sorted(event.final_squares):
-            grid = grids[event.round_number][player]
-            key = PlayerRound(player=player, round_number=event.round_number)
-            examples.append(
-                DecoderExample(
-                    run_id=run_id,
-                    seed=seed,
-                    player=player,
-                    round_number=event.round_number,
-                    moves="".join(moves.get(key, [])),
-                    grid_items=tuple(sorted({item for row in grid for item in row})),
-                )
-            )
-    return examples
+    return [
+        DecoderExample(
+            run_id=run_id,
+            seed=seed,
+            player=key.player,
+            round_number=key.round_number,
+            moves="".join(MOVE_LETTERS[move] for move in outcome.directions.get(key, ())),
+            grid_items=tuple(sorted(items)),
+        )
+        for key, items in sorted(
+            outcome.grid_items.items(), key=lambda pair: (pair[0].round_number, pair[0].player)
+        )
+    ]
 
 
 def move_features(*, moves: str) -> np.ndarray:
