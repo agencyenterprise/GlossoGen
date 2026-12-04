@@ -1,9 +1,9 @@
 """Veyru-specific extension to the platform run-detail API.
 
 Defines the DTOs and the :class:`ScenarioRunDetailExtension` subclass that
-materializes per-round case ground truth, the stabilization-judge
-verdicts keyed by tool ``call_id``, and the observer-swap / intern-join
-/ intern-takeover timeline anchors.
+materializes per-round case ground truth, the stabilization-judge verdicts
+keyed by each call's ``tool_call_key``, and the observer-swap / intern-join /
+intern-takeover timeline anchors.
 
 ``VeyruScenario.run_detail_extension`` returns the extension, and the server
 wires :class:`VeyruRunExtras` into the discriminated-union ``scenario_extras``
@@ -123,7 +123,7 @@ class VeyruRunExtras(ScenarioRunExtrasBase):
     swap_point: VeyruSwapPoint | None
     intern_join: VeyruInternAnchor | None
     intern_takeover: VeyruInternAnchor | None
-    judge_ground_truth_by_call_id: dict[str, JudgeGroundTruthMetadata]
+    judge_ground_truth_by_call_key: dict[str, JudgeGroundTruthMetadata]
 
 
 class _LinkAnchor(NamedTuple):
@@ -232,7 +232,7 @@ class VeyruRunDetailExtension(ScenarioRunDetailExtension):
             intern_takeover=_build_intern_anchor(
                 events=events, messages=messages, reason=INTERN_TAKEOVER_REASON
             ),
-            judge_ground_truth_by_call_id=pair_with_tool_calls(
+            judge_ground_truth_by_call_key=pair_with_tool_calls(
                 events=events,
                 judged_event_cls=VeyruStabilizationJudged,
                 tool_names=frozenset({STABILIZE_VEYRU_TOOL}),

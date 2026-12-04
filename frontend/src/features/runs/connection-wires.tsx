@@ -6,11 +6,11 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 export interface NotificationPair {
   callMessageId: string;
   resultMessageId: string;
-  callId: string;
+  callKey: string;
 }
 
 interface WireShape {
-  callId: string;
+  callKey: string;
   startX: number;
   startY: number;
   endX: number;
@@ -18,11 +18,11 @@ interface WireShape {
   color: string;
 }
 
-/** Deterministic hue from a call_id so each wire gets a stable unique color. */
-function hueFromCallId(callId: string): number {
+/** Deterministic hue from a tool-call key so each wire gets a stable color. */
+function hueFromCallKey(callKey: string): number {
   let h = 0;
-  for (let i = 0; i < callId.length; i += 1) {
-    h = (h * 31 + callId.charCodeAt(i)) >>> 0;
+  for (let i = 0; i < callKey.length; i += 1) {
+    h = (h * 31 + callKey.charCodeAt(i)) >>> 0;
   }
   return h % 360;
 }
@@ -36,12 +36,12 @@ export function ConnectionWires({
   pairs,
   messageRefs,
   containerRef,
-  hoveredCallId,
+  hoveredCallKey,
 }: {
   pairs: NotificationPair[];
   messageRefs: RefObject<Map<string, HTMLDivElement>>;
   containerRef: RefObject<HTMLDivElement | null>;
-  hoveredCallId: string | null;
+  hoveredCallKey: string | null;
 }) {
   const [wires, setWires] = useState<WireShape[]>([]);
 
@@ -92,12 +92,12 @@ export function ConnectionWires({
         const callX = callRect.left - containerRect.left;
         const resultX = resultRect.left - containerRect.left;
         next.push({
-          callId: pair.callId,
+          callKey: pair.callKey,
           startX: callX,
           startY: callMid,
           endX: resultX,
           endY: resultMid,
-          color: `hsl(${hueFromCallId(pair.callId)}, 72%, 55%)`,
+          color: `hsl(${hueFromCallKey(pair.callKey)}, 72%, 55%)`,
         });
       }
       setWires(prev => {
@@ -107,7 +107,7 @@ export function ConnectionWires({
           const b = next[i];
           if (a === undefined || b === undefined) return next;
           if (
-            a.callId !== b.callId ||
+            a.callKey !== b.callKey ||
             Math.abs(a.startY - b.startY) > 0.5 ||
             Math.abs(a.endY - b.endY) > 0.5 ||
             Math.abs(a.startX - b.startX) > 0.5 ||
@@ -143,9 +143,9 @@ export function ConnectionWires({
         const c1x = w.startX - bulge;
         const c2x = w.endX - bulge;
         const d = `M ${w.startX} ${w.startY} C ${c1x} ${w.startY}, ${c2x} ${w.endY}, ${w.endX} ${w.endY}`;
-        const isHovered = hoveredCallId === w.callId;
+        const isHovered = hoveredCallKey === w.callKey;
         return (
-          <g key={w.callId}>
+          <g key={w.callKey}>
             <path
               d={d}
               stroke={w.color}

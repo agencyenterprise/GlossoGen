@@ -198,7 +198,7 @@ _._validate_batch_size_distribution  # unused method (src/glossogen/scenarios/co
 _._validate_yard_capacity  # unused method (src/glossogen/scenarios/container_yard_stacking/knobs.py:74)
 _._validate_swap_round  # unused method (src/glossogen/scenarios/container_yard_stacking/knobs.py:84)
 _._validate_intern_mode  # unused method (src/glossogen/scenarios/container_yard_stacking/knobs.py:97)
-move_metadata_by_call_id  # unused variable (src/glossogen/scenarios/container_yard_stacking/run_detail_extension.py:71)
+move_metadata_by_call_key  # unused variable (src/glossogen/scenarios/container_yard_stacking/run_detail_extension.py:71)
 ContainerYardStackingScenario  # unused class (src/glossogen/scenarios/container_yard_stacking/scenario.py:105)
 container_summary  # unused variable (src/glossogen/scenarios/container_yard_stacking/world_state.py:27)
 step_count  # unused variable (src/glossogen/scenarios/container_yard_stacking/world_state.py:38)

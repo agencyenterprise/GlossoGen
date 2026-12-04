@@ -2,8 +2,8 @@
 
 Materializes the round-detail panel's scenario data: per-round case ground
 truth (both scenes and the planted differences) and each team's
-``submit_differences`` verdict (keyed by tool ``call_id`` and carrying its
-round). Each team's outcome is the platform's own ``round_results``. The
+``submit_differences`` verdict, keyed by its call's ``tool_call_key`` and
+carrying its round. Each team's outcome is the platform's own ``round_results``. The
 frontend panel shows, per round, what differs between the two scenes, what each
 team submitted, and why each team passed or failed.
 """
@@ -13,6 +13,7 @@ from typing import ClassVar, Literal
 from pydantic import BaseModel
 
 from glossogen.models.event import SimulationEvent, ToolResultReceived
+from glossogen.models.tool_call_key import tool_call_key
 from glossogen.scenario_contract.run_detail_extension import (
     ScenarioRunDetailExtension,
     ScenarioRunExtrasBase,
@@ -53,7 +54,7 @@ class SpotTheDifferenceCaseSummary(BaseModel):
 
 
 class SpotSubmissionMetadata(BaseModel):
-    """Verdict for a single ``submit_differences`` call attached by ``call_id``."""
+    """Verdict for a single ``submit_differences`` call attached by its tool-call key."""
 
     round_number: int
     team_id: str
@@ -70,8 +71,8 @@ class SpotTheDifferenceRunExtras(ScenarioRunExtrasBase):
 
     scenario_name: Literal["spot_the_difference"] = "spot_the_difference"
     cases: list[SpotTheDifferenceCaseSummary]
-    submission_metadata_by_call_id: dict[str, SpotSubmissionMetadata]
-    judge_ground_truth_by_call_id: dict[str, JudgeGroundTruthMetadata]
+    submission_metadata_by_call_key: dict[str, SpotSubmissionMetadata]
+    judge_ground_truth_by_call_key: dict[str, JudgeGroundTruthMetadata]
 
 
 def _build_submission_metadata(judged: DifferenceSubmissionJudged) -> SpotSubmissionMetadata:
@@ -87,8 +88,8 @@ def _build_submission_metadata(judged: DifferenceSubmissionJudged) -> SpotSubmis
     )
 
 
-def _build_call_id_map(events: list[SimulationEvent]) -> dict[str, SpotSubmissionMetadata]:
-    """Pair each judge verdict to its ``submit_differences`` tool-call ``call_id``.
+def _build_call_key_map(events: list[SimulationEvent]) -> dict[str, SpotSubmissionMetadata]:
+    """Pair each judge verdict to its ``submit_differences`` call's ``tool_call_key``.
 
     Keyed by ``(agent_id, round_number)``: an agent submits at most once per
     round (later submits are rejected) and is judged at most once per round,
@@ -104,7 +105,7 @@ def _build_call_id_map(events: list[SimulationEvent]) -> dict[str, SpotSubmissio
             verdict_by_agent_round[(event.agent_id, event.round_number)] = (
                 _build_submission_metadata(judged=event)
             )
-    by_call_id: dict[str, SpotSubmissionMetadata] = {}
+    by_call_key: dict[str, SpotSubmissionMetadata] = {}
     for event in events:
         if not isinstance(event, ToolResultReceived) or event.tool_name != SUBMIT_DIFFERENCES_TOOL:
             continue
@@ -115,13 +116,13 @@ def _build_call_id_map(events: list[SimulationEvent]) -> dict[str, SpotSubmissio
             continue
         verdict = verdict_by_agent_round.get((event.agent_id, event.round_number))
         if verdict is not None:
-            by_call_id[event.call_id] = verdict
-    return by_call_id
+            by_call_key[tool_call_key(agent_id=event.agent_id, call_id=event.call_id)] = verdict
+    return by_call_key
 
 
-def _build_judge_ground_truth_by_call_id(
+def _build_judge_ground_truth_by_call_key(
     cases: list[SpotTheDifferenceCaseSummary],
-    submission_metadata_by_call_id: dict[str, SpotSubmissionMetadata],
+    submission_metadata_by_call_key: dict[str, SpotSubmissionMetadata],
 ) -> dict[str, JudgeGroundTruthMetadata]:
     """Normalize each accepted ``submit_differences`` verdict into the platform-wide
     judge ground-truth shape, pairing the submission's round with that round's
@@ -130,18 +131,18 @@ def _build_judge_ground_truth_by_call_id(
     differences_by_round: dict[int, list[SpotPlantedDifference]] = {
         case.round_number: case.differences for case in cases
     }
-    judge_ground_truth_by_call_id: dict[str, JudgeGroundTruthMetadata] = {}
-    for call_id, submission in submission_metadata_by_call_id.items():
+    judge_ground_truth_by_call_key: dict[str, JudgeGroundTruthMetadata] = {}
+    for call_key, submission in submission_metadata_by_call_key.items():
         differences = differences_by_round.get(submission.round_number, [])
         expected_actions = "\n".join(
             f"{index + 1}. {difference.description}" for index, difference in enumerate(differences)
         )
-        judge_ground_truth_by_call_id[call_id] = JudgeGroundTruthMetadata(
+        judge_ground_truth_by_call_key[call_key] = JudgeGroundTruthMetadata(
             expected_actions=expected_actions,
             judge_match=submission.found_all,
             judge_explanation=submission.explanation,
         )
-    return judge_ground_truth_by_call_id
+    return judge_ground_truth_by_call_key
 
 
 class SpotTheDifferenceRunDetailExtension(ScenarioRunDetailExtension):
@@ -161,12 +162,12 @@ class SpotTheDifferenceRunDetailExtension(ScenarioRunDetailExtension):
             event_cls=SpotTheDifferenceCaseStarted,
             mirror_cls=SpotTheDifferenceCaseSummary,
         )
-        submission_metadata_by_call_id = _build_call_id_map(events=events)
+        submission_metadata_by_call_key = _build_call_key_map(events=events)
         return SpotTheDifferenceRunExtras(
             cases=cases,
-            submission_metadata_by_call_id=submission_metadata_by_call_id,
-            judge_ground_truth_by_call_id=_build_judge_ground_truth_by_call_id(
+            submission_metadata_by_call_key=submission_metadata_by_call_key,
+            judge_ground_truth_by_call_key=_build_judge_ground_truth_by_call_key(
                 cases=cases,
-                submission_metadata_by_call_id=submission_metadata_by_call_id,
+                submission_metadata_by_call_key=submission_metadata_by_call_key,
             ),
         )

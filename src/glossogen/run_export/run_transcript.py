@@ -27,6 +27,7 @@ from glossogen.models.event import (
     WaitRegistered,
 )
 from glossogen.models.glossogen_build import GlossogenBuild
+from glossogen.models.tool_call_key import tool_call_key
 
 _PLATFORM_ONLY_FIELDS = frozenset({"event_id", "timestamp", "event_type", "round_number", "usage"})
 
@@ -39,10 +40,13 @@ class TranscriptSection(NamedTuple):
 
 
 class _ResponseIndex(NamedTuple):
-    """The tool calls that ran, and the model response that made each of them."""
+    """The tool calls that ran, and the model response that made each of them.
 
-    invoked_call_ids: frozenset[str]
-    response_by_call_id: dict[str, LLMResponseReceived]
+    Both are keyed by ``tool_call_key``, because two agents can log the same ``call_id``.
+    """
+
+    invoked_call_keys: frozenset[str]
+    response_by_call_key: dict[str, LLMResponseReceived]
 
 
 def render_run_transcript(events: list[SimulationEvent]) -> list[TranscriptSection]:
@@ -68,18 +72,20 @@ def section_heading(round_number: int) -> str:
 
 def _index_responses(events: list[SimulationEvent]) -> _ResponseIndex:
     """Find which tool calls ran, and which response made each call that ran."""
-    invoked_call_ids = frozenset(
-        event.call_id for event in events if isinstance(event, ToolCallInvoked)
+    invoked_call_keys = frozenset(
+        tool_call_key(agent_id=event.agent_id, call_id=event.call_id)
+        for event in events
+        if isinstance(event, ToolCallInvoked)
     )
-    response_by_call_id = {
-        call.call_id: event
+    response_by_call_key = {
+        tool_call_key(agent_id=event.agent_id, call_id=call.call_id): event
         for event in events
         if isinstance(event, LLMResponseReceived)
         for call in event.tool_calls
-        if call.call_id in invoked_call_ids
+        if tool_call_key(agent_id=event.agent_id, call_id=call.call_id) in invoked_call_keys
     }
     return _ResponseIndex(
-        invoked_call_ids=invoked_call_ids, response_by_call_id=response_by_call_id
+        invoked_call_keys=invoked_call_keys, response_by_call_key=response_by_call_key
     )
 
 
@@ -122,7 +128,9 @@ def _render_tool_call(
 ) -> list[str]:
     """A call that ran, after the reasoning and text of its response when not yet shown."""
     lines: list[str] = []
-    response = index.response_by_call_id.get(event.call_id)
+    response = index.response_by_call_key.get(
+        tool_call_key(agent_id=event.agent_id, call_id=event.call_id)
+    )
     if response is not None and response.event_id not in shown_response_ids:
         shown_response_ids.add(response.event_id)
         lines.extend(_response_words(response=response))
@@ -145,7 +153,8 @@ def _render_llm_response(
     lines.extend(
         _call_line(agent_id=event.agent_id, tool_name=call.tool_name, arguments=call.arguments)
         for call in event.tool_calls
-        if call.call_id not in index.invoked_call_ids
+        if tool_call_key(agent_id=event.agent_id, call_id=call.call_id)
+        not in index.invoked_call_keys
     )
     return lines
 

@@ -11,9 +11,10 @@ import type { AgentSwapDivider, ContextCompactionMarker } from "./chat-pane";
 import {
   judgeMetadataFromExtras,
   mergeEntries,
-  notificationDisplaysByCallId,
+  notificationDisplaysByCallKey,
 } from "./display-entry";
 import type { ScenarioPlugin } from "./scenario-plugin";
+import { toolCallKey } from "./tool-call-key";
 
 /**
  * Fetch + derive everything the run-detail view renders.
@@ -263,30 +264,35 @@ export function useRunDetailData({
     const seenReasoningIds = new Set(restReasoning.map(r => r.message_id));
     const newReasoning = sse.reasoning.filter(r => !seenReasoningIds.has(r.message_id));
 
-    const seenToolCallIds = new Set(restToolUse.map(t => t.call_id));
-    const newToolUse = sse.toolUse.filter(t => !seenToolCallIds.has(t.call_id));
+    const seenToolCallKeys = new Set(
+      restToolUse.map(t => toolCallKey(t.sender_agent_id, t.call_id))
+    );
+    const newToolUse = sse.toolUse.filter(
+      t => !seenToolCallKeys.has(toolCallKey(t.sender_agent_id, t.call_id))
+    );
 
     const seenFailureIds = new Set(restRunCycleFailures.map(f => f.message_id));
     const newFailures = sse.runCycleFailures.filter(f => !seenFailureIds.has(f.message_id));
 
     const scenarioExtras = restData?.scenario_extras ?? null;
-    const judgeMetadataByCallId = {
+    const judgeMetadataByCallKey = {
       ...judgeMetadataFromExtras(scenarioExtras),
-      ...sse.judgeMetadataByCallId,
+      ...sse.judgeMetadataByCallKey,
     };
     const allToolUse = [...restToolUse, ...newToolUse];
     // Let the scenario plug-in render any bespoke per-tool-call supplement
     // (e.g. the container-yard move verdict) from scenario_extras, keyed by
-    // call_id. Empty for scenarios/tools whose plug-in adds nothing.
-    const toolMetadataByCallId: Record<string, ReactNode> = {};
+    // toolCallKey. Empty for scenarios/tools whose plug-in adds nothing.
+    const toolMetadataByCallKey: Record<string, ReactNode> = {};
     for (const t of allToolUse) {
+      const callKey = toolCallKey(t.sender_agent_id, t.call_id);
       const node = scenarioPlugin.renderToolMetadata({
         toolName: t.tool_name,
-        callId: t.call_id,
+        callKey,
         extras: scenarioExtras,
       });
       if (node != null) {
-        toolMetadataByCallId[t.call_id] = node;
+        toolMetadataByCallKey[callKey] = node;
       }
     }
 
@@ -296,9 +302,9 @@ export function useRunDetailData({
       allToolUse,
       [...restRunCycleFailures, ...newFailures],
       restData?.unrecognized_events ?? [],
-      judgeMetadataByCallId,
-      toolMetadataByCallId,
-      notificationDisplaysByCallId(allToolUse, scenarioPlugin)
+      judgeMetadataByCallKey,
+      toolMetadataByCallKey,
+      notificationDisplaysByCallKey(allToolUse, scenarioPlugin)
     );
   }, [
     restData,
@@ -306,7 +312,7 @@ export function useRunDetailData({
     sse.reasoning,
     sse.toolUse,
     sse.runCycleFailures,
-    sse.judgeMetadataByCallId,
+    sse.judgeMetadataByCallKey,
     scenarioPlugin,
   ]);
 
