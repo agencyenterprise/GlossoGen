@@ -1,9 +1,9 @@
 """drive_module_repair extension to the platform run-detail API.
 
 Surfaces per-round case ground truth (each unit's faults with the expected
-component, tool, torque, and calibration) and the replacement-judge verdict
-keyed by tool ``call_id``, so the round-timeline modal can show exactly what
-was wrong, the expected fix, the action the technician sent, and the judge's
+component, tool, torque, and calibration) and each replacement-judge verdict,
+keyed by its call's ``tool_call_key``. The round-timeline modal shows what was
+wrong, the expected fix, the action the technician sent, and the judge's
 ruling.
 
 ``DriveModuleRepairScenario.run_detail_extension`` returns the extension, and the server wires
@@ -100,7 +100,7 @@ class DriveModuleRepairRunExtras(ScenarioRunExtrasBase):
 
     scenario_name: Literal["drive_module_repair"] = "drive_module_repair"
     cases: list[DriveModuleCaseSummary]
-    judge_ground_truth_by_call_id: dict[str, JudgeGroundTruthMetadata]
+    judge_ground_truth_by_call_key: dict[str, JudgeGroundTruthMetadata]
 
 
 def _ground_truth(judged: DriveModuleReplacementJudged) -> JudgeGroundTruthMetadata:
@@ -129,7 +129,7 @@ class DriveModuleRepairRunDetailExtension(ScenarioRunDetailExtension):
             cases=mirror_events(
                 events=events, event_cls=DriveModuleCaseStarted, mirror_cls=DriveModuleCaseSummary
             ),
-            judge_ground_truth_by_call_id=pair_with_tool_calls(
+            judge_ground_truth_by_call_key=pair_with_tool_calls(
                 events=events,
                 judged_event_cls=DriveModuleReplacementJudged,
                 tool_names=ACTION_TOOL_NAMES,

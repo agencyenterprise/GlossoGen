@@ -4,6 +4,7 @@ from typing import Literal
 
 from glossogen.models.event import SimulationEvent, ToolResultReceived
 from glossogen.models.event_base import EventBase
+from glossogen.models.tool_call_key import tool_call_key
 from glossogen.scenario_contract.run_detail_extension import pair_with_tool_calls
 
 JUDGED_TOOLS = frozenset({"act", "act_again"})
@@ -49,7 +50,10 @@ def test_each_result_takes_the_oldest_verdict_queued_for_its_agent() -> None:
         result(agent_id="a", call_id="c2", tool_name="act_again"),
     ]
 
-    assert pair(events=events) == {"c1": "first", "c2": "second"}
+    assert pair(events=events) == {
+        tool_call_key(agent_id="a", call_id="c1"): "first",
+        tool_call_key(agent_id="a", call_id="c2"): "second",
+    }
 
 
 def test_agents_keep_separate_queues() -> None:
@@ -60,7 +64,24 @@ def test_agents_keep_separate_queues() -> None:
         result(agent_id="a", call_id="ca", tool_name="act"),
     ]
 
-    assert pair(events=events) == {"ca": "for a", "cb": "for b"}
+    assert pair(events=events) == {
+        tool_call_key(agent_id="a", call_id="ca"): "for a",
+        tool_call_key(agent_id="b", call_id="cb"): "for b",
+    }
+
+
+def test_agents_that_log_the_same_call_id_keep_their_own_verdicts() -> None:
+    events: list[SimulationEvent] = [
+        judged(agent_id="a", verdict="for a"),
+        judged(agent_id="b", verdict="for b"),
+        result(agent_id="b", call_id="act:3", tool_name="act"),
+        result(agent_id="a", call_id="act:3", tool_name="act"),
+    ]
+
+    assert pair(events=events) == {
+        tool_call_key(agent_id="a", call_id="act:3"): "for a",
+        tool_call_key(agent_id="b", call_id="act:3"): "for b",
+    }
 
 
 def test_results_of_other_tools_take_no_verdict() -> None:
@@ -70,7 +91,7 @@ def test_results_of_other_tools_take_no_verdict() -> None:
         result(agent_id="a", call_id="c1", tool_name="act"),
     ]
 
-    assert pair(events=events) == {"c1": "first"}
+    assert pair(events=events) == {tool_call_key(agent_id="a", call_id="c1"): "first"}
 
 
 def test_a_result_with_nothing_queued_stays_unpaired() -> None:
@@ -80,4 +101,4 @@ def test_a_result_with_nothing_queued_stays_unpaired() -> None:
         result(agent_id="a", call_id="c2", tool_name="act"),
     ]
 
-    assert pair(events=events) == {"c2": "late"}
+    assert pair(events=events) == {tool_call_key(agent_id="a", call_id="c2"): "late"}

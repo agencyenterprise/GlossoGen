@@ -34,6 +34,7 @@ from glossogen.models.event import (
     UnrecognizedEvent,
 )
 from glossogen.models.event_base import TokenUsage
+from glossogen.models.tool_call_key import tool_call_key
 from glossogen.run_storage.derivation_manifest_reader import (
     own_events_start,
     read_cross_run_replace_agent_source,
@@ -245,8 +246,9 @@ async def load_run_detail(
     duration_seconds = 0.0
     status = None
 
-    tool_use_by_call_id: dict[str, ToolUseEntry] = {}
-    pending_tool_results_by_call_id: dict[str, ToolResultReceived] = {}
+    # Keyed by tool_call_key: two agents of a run can log the same call_id.
+    tool_use_by_call_key: dict[str, ToolUseEntry] = {}
+    pending_tool_results_by_call_key: dict[str, ToolResultReceived] = {}
     billed_by_agent: dict[str, BilledModel] = {}
     cost_from_tokens = 0.0
     agent_tokens = AgentTokenUsageResponse(
@@ -343,13 +345,14 @@ async def load_run_detail(
                 round_number=event.round_number,
                 result_round_number=None,
             )
-            pending_result = pending_tool_results_by_call_id.pop(event.call_id, None)
+            call_key = tool_call_key(agent_id=event.agent_id, call_id=event.call_id)
+            pending_result = pending_tool_results_by_call_key.pop(call_key, None)
             if pending_result is not None:
                 tu_entry.result = pending_result.result
                 tu_entry.result_timestamp = pending_result.timestamp
                 tu_entry.result_round_number = pending_result.round_number
             tool_use.append(tu_entry)
-            tool_use_by_call_id[event.call_id] = tu_entry
+            tool_use_by_call_key[call_key] = tu_entry
 
         elif isinstance(event, LLMResponseReceived):
             # A derived run's cloned responses are its source's spend.
@@ -370,7 +373,8 @@ async def load_run_detail(
             # Fallback for runs predating ToolCallInvoked: create tool_use
             # entries from the LLMResponseReceived when none was created yet.
             for tc in event.tool_calls:
-                if tc.call_id in tool_use_by_call_id:
+                call_key = tool_call_key(agent_id=event.agent_id, call_id=tc.call_id)
+                if call_key in tool_use_by_call_key:
                     continue
                 total_messages += 1
                 tu_entry = ToolUseEntry(
@@ -385,23 +389,24 @@ async def load_run_detail(
                     round_number=event.round_number,
                     result_round_number=None,
                 )
-                pending_result = pending_tool_results_by_call_id.pop(tc.call_id, None)
+                pending_result = pending_tool_results_by_call_key.pop(call_key, None)
                 if pending_result is not None:
                     tu_entry.result = pending_result.result
                     tu_entry.result_timestamp = pending_result.timestamp
                     tu_entry.result_round_number = pending_result.round_number
                 tool_use.append(tu_entry)
-                tool_use_by_call_id[tc.call_id] = tu_entry
+                tool_use_by_call_key[call_key] = tu_entry
 
         elif isinstance(event, ToolResultReceived):
-            matched = tool_use_by_call_id.get(event.call_id)
+            call_key = tool_call_key(agent_id=event.agent_id, call_id=event.call_id)
+            matched = tool_use_by_call_key.get(call_key)
             if matched is not None:
                 matched.result = event.result
                 matched.result_timestamp = event.timestamp
                 matched.result_round_number = event.round_number
             else:
                 # Some runs log tool results before the parent LLM response block.
-                pending_tool_results_by_call_id[event.call_id] = event
+                pending_tool_results_by_call_key[call_key] = event
 
         elif isinstance(event, (ClosingPromptAnswered, ClosingPromptFailed)):
             _add_token_usage(totals=agent_tokens, usage=event.usage)

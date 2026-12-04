@@ -17,7 +17,7 @@ import { ConfigValueModal } from "./config-value-modal";
 import {
   judgeMetadataFromExtras,
   mergeEntries,
-  notificationDisplaysByCallId,
+  notificationDisplaysByCallKey,
 } from "./display-entry";
 import { LabelBadges } from "./eval-label-group";
 import { EvalPanel } from "./eval-panel";
@@ -26,6 +26,7 @@ import { RunInfoDropdown } from "./run-info-dropdown";
 import { RunKnobsDropdown } from "./run-knobs-dropdown";
 import { RunSidebar } from "./run-sidebar";
 import { getScenarioPlugin } from "./scenario-registry";
+import { toolCallKey } from "./tool-call-key";
 import { RoundTimelineModal } from "./round-timeline-modal";
 import { ScenarioDescriptionModal } from "./scenario-description-modal";
 
@@ -70,16 +71,16 @@ export function PublicRunViewer({ run }: { run: RunDetailResponse }) {
   const scenarioPlugin = getScenarioPlugin(run.scenario_name);
 
   const displayEntries = useMemo(() => {
-    const judgeMetadataByCallId = judgeMetadataFromExtras(run.scenario_extras);
-    const toolMetadataByCallId: Record<string, ReactNode> = {};
+    const judgeMetadataByCallKey = judgeMetadataFromExtras(run.scenario_extras);
+    const toolMetadataByCallKey: Record<string, ReactNode> = {};
     for (const tool of run.tool_use) {
       const node = scenarioPlugin.renderToolMetadata({
         toolName: tool.tool_name,
-        callId: tool.call_id,
+        callKey: toolCallKey(tool.sender_agent_id, tool.call_id),
         extras: run.scenario_extras,
       });
       if (node != null) {
-        toolMetadataByCallId[tool.call_id] = node;
+        toolMetadataByCallKey[toolCallKey(tool.sender_agent_id, tool.call_id)] = node;
       }
     }
     return mergeEntries(
@@ -88,9 +89,9 @@ export function PublicRunViewer({ run }: { run: RunDetailResponse }) {
       run.tool_use,
       run.run_cycle_failures,
       run.unrecognized_events,
-      judgeMetadataByCallId,
-      toolMetadataByCallId,
-      notificationDisplaysByCallId(run.tool_use, scenarioPlugin)
+      judgeMetadataByCallKey,
+      toolMetadataByCallKey,
+      notificationDisplaysByCallKey(run.tool_use, scenarioPlugin)
     );
   }, [
     run.messages,

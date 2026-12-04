@@ -22,7 +22,7 @@ vi.mock("@/shared/lib/use-event-stream", () => {
     channelIds: [],
     debugLogs: [],
     runCycleFailures: [],
-    judgeMetadataByCallId: {},
+    judgeMetadataByCallKey: {},
     isConnected: false,
     status: null,
     totalCostUsd: 0,

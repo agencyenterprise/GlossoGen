@@ -2,9 +2,10 @@
 
 Materializes per-round case ground truth (the occupancy row and the batch
 assignment of each container's intake slot → target bay) and per-tool-call
-verdicts (``move_container``) keyed by tool ``call_id``. The frontend renders
-the case data as a panel at the top of the round-timeline modal and the
-per-call verdicts inline alongside each tool call in the chat timeline.
+verdicts (``move_container``), each keyed by its call's ``tool_call_key``. The
+frontend renders the case data as a panel at the top of the round-timeline
+modal and the per-call verdicts inline alongside each tool call in the chat
+timeline.
 """
 
 from typing import ClassVar, Literal
@@ -45,7 +46,7 @@ class ContainerYardCaseSummary(BaseModel):
 
 
 class ContainerYardMoveMetadata(BaseModel):
-    """Verdict for a single ``move_container`` call attached by ``call_id``.
+    """Verdict for a single ``move_container`` call attached by its tool-call key.
 
     ``expected_from_slot`` / ``expected_to_slot`` are the batch container's
     ground-truth intake slot and target bay for the step the move targeted,
@@ -68,7 +69,7 @@ class ContainerYardRunExtras(ScenarioRunExtrasBase):
 
     scenario_name: Literal["container_yard_stacking"] = "container_yard_stacking"
     cases: list[ContainerYardCaseSummary]
-    move_metadata_by_call_id: dict[str, ContainerYardMoveMetadata]
+    move_metadata_by_call_key: dict[str, ContainerYardMoveMetadata]
 
 
 def _find_item(case: ContainerYardCaseSummary, step_index: int) -> ContainerYardBatchItem | None:
@@ -121,7 +122,7 @@ class ContainerYardRunDetailExtension(ScenarioRunDetailExtension):
         cases_by_round = {case.round_number: case for case in cases}
         return ContainerYardRunExtras(
             cases=cases,
-            move_metadata_by_call_id=pair_with_tool_calls(
+            move_metadata_by_call_key=pair_with_tool_calls(
                 events=events,
                 judged_event_cls=ContainerYardMoveJudged,
                 tool_names=frozenset({MOVE_CONTAINER_TOOL}),

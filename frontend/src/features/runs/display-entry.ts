@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { components } from "@/types/api.gen";
 import { parseNotificationResult, TOOL_NAME_READ_NOTIFICATIONS } from "./notification-display";
 import type { ScenarioExtras, ScenarioPlugin } from "./scenario-plugin";
+import { toolCallKey } from "./tool-call-key";
 
 type ChannelMessage = components["schemas"]["ChannelMessage"];
 type CanvasDrawing = components["schemas"]["CanvasDrawing"];
@@ -14,7 +15,7 @@ type UnrecognizedEventEntry = components["schemas"]["UnrecognizedEventEntry"];
  *
  *  Scenarios whose executor submits a free-text action scored by an LLM
  *  judge surface the same three facts per call, normalized backend-side into
- *  the uniform ``judge_ground_truth_by_call_id`` map on their
+ *  the uniform ``judge_ground_truth_by_call_key`` map on their
  *  ``scenario_extras``. Bespoke per-scenario verdicts (e.g. the container-yard
  *  move verdict) render through the scenario plug-in's ``renderToolMetadata``
  *  hook instead, carried on ``DisplayEntry.tool_metadata``. */
@@ -22,13 +23,13 @@ export type JudgeGroundTruthMetadata = components["schemas"]["JudgeGroundTruthMe
 
 /** Extract the per-call LLM-judge ground truth from a run's
  *  ``scenario_extras``. Every judged-action scenario exposes the same
- *  ``judge_ground_truth_by_call_id`` field (built by its backend run-detail
+ *  ``judge_ground_truth_by_call_key`` field (built by its backend run-detail
  *  extension); scenarios with no judged action omit it, yielding an empty map. */
 export function judgeMetadataFromExtras(
   extras: ScenarioExtras | null
 ): Record<string, JudgeGroundTruthMetadata> {
-  if (extras !== null && "judge_ground_truth_by_call_id" in extras) {
-    return extras.judge_ground_truth_by_call_id;
+  if (extras !== null && "judge_ground_truth_by_call_key" in extras) {
+    return extras.judge_ground_truth_by_call_key;
   }
   return {};
 }
@@ -56,7 +57,7 @@ export interface DisplayEntry {
   reasoning_kind: string;
   is_tool_use: boolean;
   /** True when this entry renders the parsed notification response paired
-   *  with a prior read_notifications tool-call entry sharing the same call_id. */
+   *  with a prior read_notifications tool-call entry sharing the same call_key. */
   is_notification_result: boolean;
   /** True when this entry renders an AgentRunCycleFailed event (content filter
    *  refusal, HTTP error, unexpected model behavior, etc.). */
@@ -73,8 +74,9 @@ export interface DisplayEntry {
   tool_name: string;
   tool_arguments: Record<string, unknown>;
   tool_result: string | null;
-  /** Call id linking a read_notifications tool call to its notification result entry. */
-  call_id: string;
+  /** The tool call's ``toolCallKey``, linking a read_notifications call to its
+   *  notification result entry. Empty for entries that are not tool calls. */
+  call_key: string;
   /** Paired entry's message_id for click-to-scroll (empty when there is no pair). */
   paired_message_id: string;
   judge_metadata: JudgeGroundTruthMetadata | null;
@@ -108,7 +110,7 @@ const EMPTY_ENTRY_DEFAULTS = {
   tool_name: "",
   tool_arguments: {} as Record<string, unknown>,
   tool_result: null as string | null,
-  call_id: "",
+  call_key: "",
   paired_message_id: "",
   judge_metadata: null as JudgeGroundTruthMetadata | null,
   tool_metadata: null as ReactNode,
@@ -122,25 +124,25 @@ const EMPTY_ENTRY_DEFAULTS = {
 /** Merge channel messages, reasoning entries, tool uses, run-cycle failures
  *  and unrecognized events into a single array sorted by round and timestamp.
  *
- *  ``judgeMetadataByCallId`` carries the generic LLM-judge ground truth
- *  keyed by tool ``call_id`` (empty for scenarios with no judged action).
- *  ``toolMetadataByCallId`` carries scenario-specific supplementary tool-call
+ *  ``judgeMetadataByCallKey`` carries the generic LLM-judge ground truth,
+ *  keyed by ``toolCallKey``. It is empty for scenarios with no judged action.
+ *  ``toolMetadataByCallKey`` carries scenario-specific supplementary tool-call
  *  content pre-rendered by the scenario plug-in's ``renderToolMetadata`` hook,
- *  keyed by tool ``call_id`` (empty for scenarios/tools with nothing to add).
+ *  keyed by ``toolCallKey``. It is empty for scenarios and tools with nothing to add.
  *  Both are plumbed in by the run-detail page from
  *  ``RunDetailResponse.scenario_extras`` and the live SSE stream.
- *  ``notificationDisplayByCallId`` carries the plug-in's rendering of each
+ *  ``notificationDisplayByCallKey`` carries the plug-in's rendering of each
  *  ``read_notifications`` result it chose to render, from
- *  ``notificationDisplaysByCallId``. */
+ *  ``notificationDisplaysByCallKey``. */
 export function mergeEntries(
   messages: ChannelMessage[],
   reasoning: ReasoningEntry[],
   toolUse: ToolUseEntry[],
   runCycleFailures: AgentRunCycleFailedEntry[],
   unrecognizedEvents: UnrecognizedEventEntry[],
-  judgeMetadataByCallId: Record<string, JudgeGroundTruthMetadata>,
-  toolMetadataByCallId: Record<string, ReactNode>,
-  notificationDisplayByCallId: Record<string, ReactNode>
+  judgeMetadataByCallKey: Record<string, JudgeGroundTruthMetadata>,
+  toolMetadataByCallKey: Record<string, ReactNode>,
+  notificationDisplayByCallKey: Record<string, ReactNode>
 ): DisplayEntry[] {
   const channelEntries: DisplayEntry[] = messages.map(m => ({
     ...EMPTY_ENTRY_DEFAULTS,
@@ -200,6 +202,7 @@ export function mergeEntries(
   const toolEntries: DisplayEntry[] = [];
   for (const t of toolUse) {
     const split = shouldSplitNotification(t);
+    const callKey = toolCallKey(t.sender_agent_id, t.call_id);
     const callMessageId = t.message_id;
     const resultMessageId = `${t.message_id}-result`;
     toolEntries.push({
@@ -217,10 +220,10 @@ export function mergeEntries(
       // When splitting, hide the result from the call pill — the result
       // renders in its own entry at its own timestamp.
       tool_result: split ? null : t.result,
-      call_id: t.call_id,
+      call_key: callKey,
       paired_message_id: split ? resultMessageId : "",
-      judge_metadata: judgeMetadataByCallId[t.call_id] ?? null,
-      tool_metadata: toolMetadataByCallId[t.call_id] ?? null,
+      judge_metadata: judgeMetadataByCallKey[callKey] ?? null,
+      tool_metadata: toolMetadataByCallKey[callKey] ?? null,
     });
     if (split && t.result_timestamp !== null) {
       toolEntries.push({
@@ -236,9 +239,9 @@ export function mergeEntries(
         tool_name: t.tool_name,
         tool_arguments: t.arguments,
         tool_result: t.result,
-        call_id: t.call_id,
+        call_key: callKey,
         paired_message_id: callMessageId,
-        notification_display: notificationDisplayByCallId[t.call_id] ?? null,
+        notification_display: notificationDisplayByCallKey[callKey] ?? null,
       });
     }
   }
@@ -271,10 +274,10 @@ export function mergeEntries(
 }
 
 /** The scenario plug-in's rendering of each ``read_notifications`` result it
- *  renders, keyed by ``call_id``. A result that does not parse as a
+ *  renders, keyed by ``toolCallKey``. A result that does not parse as a
  *  notification payload, and one the plug-in returns null for, is left out so
  *  the platform chip renders it. */
-export function notificationDisplaysByCallId(
+export function notificationDisplaysByCallKey(
   toolUse: ToolUseEntry[],
   scenarioPlugin: ScenarioPlugin
 ): Record<string, ReactNode> {
@@ -285,7 +288,7 @@ export function notificationDisplaysByCallId(
     if (payload === null) continue;
     const node = scenarioPlugin.renderNotification({ payload });
     if (node != null) {
-      out[t.call_id] = node;
+      out[toolCallKey(t.sender_agent_id, t.call_id)] = node;
     }
   }
   return out;
@@ -293,7 +296,7 @@ export function notificationDisplaysByCallId(
 
 /** True when a read_notifications tool entry has a parseable result and a
  *  result_timestamp, so the call pill and the notification chip can be
- *  rendered as two chronologically distinct entries linked by call_id. */
+ *  rendered as two chronologically distinct entries linked by call_key. */
 function shouldSplitNotification(t: ToolUseEntry): boolean {
   if (t.tool_name !== TOOL_NAME_READ_NOTIFICATIONS) return false;
   if (t.result_timestamp === null) return false;

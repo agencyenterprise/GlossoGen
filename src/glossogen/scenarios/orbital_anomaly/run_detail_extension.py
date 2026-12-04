@@ -2,8 +2,8 @@
 
 Surfaces per-round anomaly ground truth (each stage's cockpit alarm,
 panel observation, telemetry readout, and expected corrective action) and
-the actuation-judge verdict keyed by tool ``call_id``, so the round-timeline
-modal can show what the crew observed and what the correct fix was.
+each actuation-judge verdict, keyed by its call's ``tool_call_key``. The
+round-timeline modal shows what the crew observed and what the correct fix was.
 
 ``OrbitalAnomalyScenario.run_detail_extension`` returns the extension, and the server wires
 :class:`OrbitalAnomalyRunExtras` into the discriminated-union
@@ -77,7 +77,7 @@ class OrbitalAnomalyRunExtras(ScenarioRunExtrasBase):
 
     scenario_name: Literal["orbital_anomaly"] = "orbital_anomaly"
     cases: list[OrbitalAnomalyCaseSummary]
-    judge_ground_truth_by_call_id: dict[str, JudgeGroundTruthMetadata]
+    judge_ground_truth_by_call_key: dict[str, JudgeGroundTruthMetadata]
 
 
 def _ground_truth(judged: OrbitalAnomalyActuationJudged) -> JudgeGroundTruthMetadata:
@@ -108,7 +108,7 @@ class OrbitalAnomalyRunDetailExtension(ScenarioRunDetailExtension):
                 event_cls=OrbitalAnomalyCaseStarted,
                 mirror_cls=OrbitalAnomalyCaseSummary,
             ),
-            judge_ground_truth_by_call_id=pair_with_tool_calls(
+            judge_ground_truth_by_call_key=pair_with_tool_calls(
                 events=events,
                 judged_event_cls=OrbitalAnomalyActuationJudged,
                 tool_names=frozenset({ACTUATE_PANEL_TOOL}),

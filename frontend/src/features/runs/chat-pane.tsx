@@ -169,7 +169,7 @@ export function ChatPane({
   const isAtBottomRef = useRef(true);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const prevScrollHeightRef = useRef(0);
-  const [hoveredCallId, setHoveredCallId] = useState<string | null>(null);
+  const [hoveredCallKey, setHoveredCallKey] = useState<string | null>(null);
   const [timelineRound, setTimelineRound] = useState<number | null>(null);
 
   const messagesByRound = useMemo(() => {
@@ -362,13 +362,13 @@ export function ChatPane({
   // Wires are drawn between a read_notifications call pill and its parsed
   // response, so they follow what the tool filter left on screen.
   const notificationPairs = useMemo(() => {
-    const out: Array<{ callMessageId: string; resultMessageId: string; callId: string }> = [];
+    const out: Array<{ callMessageId: string; resultMessageId: string; callKey: string }> = [];
     for (const e of visibleFiltered) {
       if (e.is_notification_result && e.paired_message_id !== "") {
         out.push({
           callMessageId: e.paired_message_id,
           resultMessageId: e.message_id,
-          callId: e.call_id,
+          callKey: e.call_key,
         });
       }
     }
@@ -567,7 +567,7 @@ export function ChatPane({
             pairs={notificationPairs}
             messageRefs={messageRefs}
             containerRef={innerContentRef}
-            hoveredCallId={hoveredCallId}
+            hoveredCallKey={hoveredCallKey}
           />
           {virtualItems.map(virtualItem => {
             const row = rows[virtualItem.index];
@@ -732,12 +732,12 @@ export function ChatPane({
                     }
                     showChannelBadge={showChannelBadge}
                     isLinkHovered={
-                      row.entry.paired_message_id !== "" && hoveredCallId === row.entry.call_id
+                      row.entry.paired_message_id !== "" && hoveredCallKey === row.entry.call_key
                     }
                     forkPointMessageId={forkPointMessageId}
                     messageRefs={messageRefs}
                     onSelectAgent={onSelectAgent}
-                    setHoveredCallId={setHoveredCallId}
+                    setHoveredCallKey={setHoveredCallKey}
                     jumpToMessage={jumpToMessage}
                   />
                 ) : null}

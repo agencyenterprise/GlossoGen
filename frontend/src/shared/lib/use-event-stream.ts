@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "@/types/api.gen";
 import type { JudgeGroundTruthMetadata } from "@/features/runs/display-entry";
 import type { LiveJudgeConfig } from "@/features/runs/scenario-plugin";
+import { toolCallKey } from "@/features/runs/tool-call-key";
 import { buildEventStreamUrl } from "./api-client";
 
 /** Payload shared by every judged-action scenario's ``*_judged`` SSE event.
@@ -58,11 +59,16 @@ export interface EventStreamState {
   totalCostUsd: number;
   /** Duration in seconds from the simulation_ended event. */
   durationSeconds: number;
-  /** Generic LLM-judge ground truth keyed by tool ``call_id``, accumulated
+  /** Generic LLM-judge ground truth keyed by ``toolCallKey``, accumulated
    *  live from each judged-action scenario's ``*_judged`` SSE event. Empty
    *  for scenarios with no judged action. Mirrors the REST
-   *  ``scenario_extras.*_metadata_by_call_id`` map. */
-  judgeMetadataByCallId: Record<string, JudgeGroundTruthMetadata>;
+   *  ``scenario_extras.judge_ground_truth_by_call_key`` map. */
+  judgeMetadataByCallKey: Record<string, JudgeGroundTruthMetadata>;
+}
+
+/** True when ``entry`` is the call ``callId`` that agent ``agentId`` made. */
+function isSameCall(entry: ToolUseEntry, agentId: string, callId: string): boolean {
+  return entry.sender_agent_id === agentId && entry.call_id === callId;
 }
 
 /**
@@ -90,7 +96,7 @@ export function useEventStream(
   const [isConnected, setIsConnected] = useState(false);
   const [debugLogs, setDebugLogs] = useState<DebugLogEntry[]>([]);
   const [runCycleFailures, setRunCycleFailures] = useState<AgentRunCycleFailedEntry[]>([]);
-  const [judgeMetadataByCallId, setJudgeMetadataByCallId] = useState<
+  const [judgeMetadataByCallKey, setJudgeMetadataByCallKey] = useState<
     Record<string, JudgeGroundTruthMetadata>
   >({});
 
@@ -114,7 +120,7 @@ export function useEventStream(
     setIsConnected(false);
     setDebugLogs([]);
     setRunCycleFailures([]);
-    setJudgeMetadataByCallId({});
+    setJudgeMetadataByCallKey({});
     agentCostsRef.current = new Map();
     seenSseIdsRef.current = new Set();
     pendingJudgeMetadataRef.current = new Map();
@@ -267,7 +273,7 @@ export function useEventStream(
         const data: SSEToolCallInvoked = JSON.parse(e.data);
         if (isDuplicate(data.event_id)) return;
         setToolUse(prev => {
-          if (prev.some(t => t.call_id === data.call_id)) {
+          if (prev.some(t => isSameCall(t, data.agent_id, data.call_id))) {
             return prev;
           }
           const entry: ToolUseEntry = {
@@ -294,18 +300,18 @@ export function useEventStream(
           if (queue && queue.length > 0) {
             const attachedMetadata = queue.shift();
             if (attachedMetadata !== undefined) {
-              setJudgeMetadataByCallId(prev => ({
+              setJudgeMetadataByCallKey(prev => ({
                 ...prev,
-                [data.call_id]: attachedMetadata,
+                [toolCallKey(data.agent_id, data.call_id)]: attachedMetadata,
               }));
             }
           }
         }
         setToolUse(prev => {
-          const existing = prev.find(t => t.call_id === data.call_id);
+          const existing = prev.find(t => isSameCall(t, data.agent_id, data.call_id));
           if (existing) {
             return prev.map(t =>
-              t.call_id === data.call_id
+              isSameCall(t, data.agent_id, data.call_id)
                 ? {
                     ...t,
                     result: data.result,
@@ -334,7 +340,7 @@ export function useEventStream(
       });
 
       /** Queue a judged verdict per agent so the next matching tool_result
-       *  (same agent, FIFO) can attach it by call_id. */
+       *  (same agent, FIFO) can attach it by toolCallKey. */
       function enqueueJudgeMetadata(agentId: string, metadata: JudgeGroundTruthMetadata) {
         const queueMap = pendingJudgeMetadataRef.current;
         const existing = queueMap.get(agentId) ?? [];
@@ -438,6 +444,6 @@ export function useEventStream(
     runCycleFailures,
     totalCostUsd,
     durationSeconds,
-    judgeMetadataByCallId,
+    judgeMetadataByCallKey,
   };
 }

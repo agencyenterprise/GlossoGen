@@ -75,7 +75,7 @@ function buildTimelineRows(
     if (m.is_tool_use) {
       const verdict = plugin.summarizeToolVerdict({
         toolName: m.tool_name,
-        callId: m.call_id,
+        callKey: m.call_key,
         toolArguments: m.tool_arguments,
         extras,
       });
