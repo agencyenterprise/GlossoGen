@@ -116,7 +116,7 @@ function EarlierRound({ round }: { round: SignalGameRound }) {
     <div>
       <SentText label={`Round ${round.round_number}'s message`} text={roundMessage} />
       <div>
-        Its answer: <NamedWord monitor={monitor} />
+        What it decided: <NamedWord monitor={monitor} />
       </div>
     </div>
   );
