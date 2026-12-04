@@ -251,11 +251,11 @@ def trends(*, wins: list[float], bonuses: list[float], gaps: list[float]) -> lis
 
 
 def test_the_run_stops_on_low_wins_long_moves_a_flat_bonus_or_no_gap() -> None:
-    rising = [0.00, 0.01, -0.01, 0.0, 0.0, 0.1, 0.1, 0.1, 0.1, 0.1]
-    flat = [0.00, 0.01, -0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.02]
-    assert stop_reason(trends=trends(wins=[0.1] * 10, bonuses=rising, gaps=[0.0] * 10)) is None
-    flat_reason = stop_reason(trends=trends(wins=[0.1] * 10, bonuses=flat, gaps=[0.0] * 10))
-    assert flat_reason is not None and "steps 5-9" in flat_reason
+    rising = [0.00, 0.01, -0.01, 0.0, 0.05, 0.05, 0.05, 0.05]
+    flat = [0.00, 0.01, -0.01, 0.0, 0.0, 0.0, 0.0, 0.05]
+    assert stop_reason(trends=trends(wins=[0.1] * 8, bonuses=rising, gaps=[0.0] * 8)) is None
+    flat_reason = stop_reason(trends=trends(wins=[0.1] * 8, bonuses=flat, gaps=[0.0] * 8))
+    assert flat_reason is not None and "steps 4-7" in flat_reason
     low = stop_reason(
         trends=trends(wins=[0.1, 0.07, 0.07, 0.07], bonuses=[0.0] * 4, gaps=[0.0] * 4)
     )
@@ -263,7 +263,36 @@ def test_the_run_stops_on_low_wins_long_moves_a_flat_bonus_or_no_gap() -> None:
     long_moves = trends(wins=[0.1], bonuses=[0.0], gaps=[0.0])
     long_moves[-1] = long_moves[-1]._replace(moves_per_player_round=151.0)
     assert stop_reason(trends=long_moves) is not None
-    twenty = trends(wins=[0.1] * 20, bonuses=rising * 2, gaps=[0.0] * 20)
-    assert stop_reason(trends=twenty) is not None
-    gap = trends(wins=[0.1] * 20, bonuses=rising * 2, gaps=[0.0] * 15 + [0.01] * 5)
+    sixteen = trends(wins=[0.1] * 16, bonuses=rising * 2, gaps=[0.0] * 12 + [0.02] * 4)
+    no_gap = stop_reason(trends=sixteen)
+    assert no_gap is not None and "steps 12-15" in no_gap
+    gap = trends(wins=[0.1] * 16, bonuses=rising * 2, gaps=[0.0] * 12 + [0.03] * 4)
     assert stop_reason(trends=gap) is None
+
+
+def test_moves_that_say_nothing_about_the_grid_score_near_0_bits_at_any_length() -> None:
+    """Rare long move strings that ignore the grid score about 0 on average, not less than short
+    ones. Over 8 data seeds, their mean scored -0.44 to +0.48 bits with the expected null loss
+    and -1.41 to -0.58 without it."""
+    choices = random.Random(0)
+    examples: list[DecoderExample] = []
+    for seed in range(1, 6):
+        for row in range(400):
+            moves = choices.choice(["", "l", "r", "u", "d", "ul"])
+            if choices.random() < 0.05:
+                moves = "".join(choices.choice("udlr") for _ in range(choices.randint(8, 20)))
+            examples.append(
+                DecoderExample(
+                    run_id=f"r{seed}",
+                    seed=seed,
+                    player="player_a",
+                    round_number=row,
+                    moves=moves,
+                    grid_items=tuple(sorted(choices.sample(ITEMS, k=4))),
+                )
+            )
+    table = decoder_table(examples=examples, items=ITEMS)
+    crossed = cross_fit_bits(pool=table, scored=table)
+    lengths = np.array([len(example.moves) for example in examples])
+    assert float(crossed[lengths > 7].mean()) > -0.5
+    assert abs(float(crossed[lengths <= 2].mean())) < 0.05

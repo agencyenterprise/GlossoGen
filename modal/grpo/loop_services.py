@@ -9,6 +9,7 @@ app and run ``glossogen run``; the loop's tests replace both with fakes.
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import re
 import time
@@ -16,12 +17,21 @@ import uuid
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
-from adapter_loader import ADAPTER_REQUEST_KEY, ADAPTER_RESULT_KEY, AdapterRequest, AdapterResult
+from adapter_loader import (
+    ADAPTER_REQUEST_KEY,
+    ADAPTER_RESULT_KEY,
+    TUNNEL_URL_KEY,
+    AdapterRequest,
+    AdapterResult,
+)
 from grpo_records import StepMetrics, TrainingSequence
 from partner import Partner
 
+import httpx
 import modal
 from glossogen.run_storage.run_labels_file import RUN_LABELS_FILENAME
+
+logger = logging.getLogger(__name__)
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent.parent
@@ -29,6 +39,8 @@ SCENARIO = "signal_game"
 MAX_AGENT_TURNS = 400
 RUN_ID_WAIT_SECONDS = 300
 ADAPTER_LOAD_WAIT_SECONDS = 1800
+TUNNEL_WAIT_SECONDS = 1800
+TUNNEL_POLL_SECONDS = 10
 NEW_RUN_ID = re.compile(r"new_run_id=(\S+)")
 
 
@@ -137,6 +149,16 @@ def adapter_request(*, run_name: str, step: int, keep: list[int]) -> AdapterRequ
     )
 
 
+async def answers_health(*, client: httpx.AsyncClient, url: str) -> bool:
+    """Whether vLLM's ``/health`` at ``url`` answers 200."""
+    try:
+        response = await client.get(f"{url}/health")
+    except httpx.HTTPError:
+        logger.exception("the policy server's tunnel at %s did not answer", url)
+        return False
+    return response.status_code == 200
+
+
 class ModalBackend:
     """The deployed app of ``app_name``, for the training run ``run_name``."""
 
@@ -146,11 +168,23 @@ class ModalBackend:
         self._requests = asyncio.Lock()
 
     async def serve_url(self) -> str:
-        """The ``/v1`` URL of the policy server of the deployed app."""
-        url = await modal.Function.from_name(self._app_name, "serve").get_web_url.aio()
-        if url is None:
-            raise RuntimeError(f"{self._app_name}'s serve function has no web URL; is it deployed?")
-        return f"{url}/v1"
+        """The ``/v1`` URL of the policy server's tunnel, once vLLM answers through it.
+
+        The control Dict can hold the tunnel of a container that has stopped, so the URL counts
+        only after vLLM's ``/health`` answers 200 through it.
+        """
+        control = modal.Dict.from_name(f"{self._app_name}-adapters", create_if_missing=True)
+        deadline = time.monotonic() + TUNNEL_WAIT_SECONDS
+        async with httpx.AsyncClient(timeout=30) as client:
+            while time.monotonic() < deadline:
+                url = await control.get.aio(TUNNEL_URL_KEY)
+                if url is not None and await answers_health(client=client, url=url):
+                    return f"{url}/v1"
+                await asyncio.sleep(TUNNEL_POLL_SECONDS)
+        raise RuntimeError(
+            f"{self._app_name}'s policy server published no working tunnel within "
+            f"{TUNNEL_WAIT_SECONDS} s; is it deployed?"
+        )
 
     async def load_adapter(self, *, step: int, keep: list[int]) -> None:
         """Write the request into the control Dict, and wait until the loader reports it."""

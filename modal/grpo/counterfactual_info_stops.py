@@ -5,10 +5,9 @@ After each step, the loop stops a ``counterfactual_info`` run when one of these 
 - the rounds won were below LOW_WIN_SHARE of the rounds played in each of the last
   LOW_WIN_STEPS steps;
 - the step's moves per player-round were above MAX_MOVES_PER_PLAYER_ROUND;
-- after step BONUS_CHECK_STEP: the mean information bonus over steps 5 to 9 is not more than
-  2 standard deviations above the mean over steps 0 to 2. The standard deviation is that of the
-  per-step means of steps 0 to 2;
-- after step GAP_CHECK_STEP: the mean mixed-pair gap over steps 15 to 19 is 0 or below.
+- after step BONUS_CHECK_STEP: the mean information bonus over BONUS_LATER_STEPS is not more
+  than BONUS_MIN_RISE bits above the mean over BONUS_BASELINE_STEPS;
+- after step GAP_CHECK_STEP: the mean mixed-pair gap over GAP_STEPS is MIN_GAP or below.
 
 Run it as a script to print each check's numbers for a run:
 
@@ -24,12 +23,13 @@ from typing import NamedTuple
 LOW_WIN_SHARE = 0.08
 LOW_WIN_STEPS = 3
 MAX_MOVES_PER_PLAYER_ROUND = 150.0
-BONUS_CHECK_STEP = 9
-BONUS_BASELINE_STEPS = range(0, 3)
-BONUS_LATER_STEPS = range(5, 10)
-BONUS_MARGIN_SDS = 2.0
-GAP_CHECK_STEP = 19
-GAP_STEPS = range(15, 20)
+BONUS_CHECK_STEP = 7
+BONUS_BASELINE_STEPS = range(0, 2)
+BONUS_LATER_STEPS = range(4, 8)
+BONUS_MIN_RISE = 0.03
+GAP_CHECK_STEP = 15
+GAP_STEPS = range(12, 16)
+MIN_GAP = 0.02
 
 
 class StepTrend(NamedTuple):
@@ -44,7 +44,7 @@ class StepTrend(NamedTuple):
 
 class BonusCheck(NamedTuple):
     """The mean bonus over the later steps, and the bar it has to pass: the mean over the
-    baseline steps plus BONUS_MARGIN_SDS standard deviations of their per-step means."""
+    baseline steps plus BONUS_MIN_RISE."""
 
     later_mean: float
     bar: float
@@ -78,7 +78,7 @@ def bonus_check(*, trends: list[StepTrend]) -> BonusCheck:
     later = [by_step[step] for step in BONUS_LATER_STEPS]
     return BonusCheck(
         later_mean=statistics.fmean(later),
-        bar=statistics.fmean(baseline) + BONUS_MARGIN_SDS * statistics.stdev(baseline),
+        bar=statistics.fmean(baseline) + BONUS_MIN_RISE,
     )
 
 
@@ -86,6 +86,11 @@ def gap_mean(*, trends: list[StepTrend]) -> float:
     """The mean mixed-pair gap over GAP_STEPS; raises when one of them is missing."""
     by_step = {trend.step: trend.mixed_pair_gap for trend in trends}
     return statistics.fmean(by_step[step] for step in GAP_STEPS)
+
+
+def span(*, steps: range) -> str:
+    """A range of steps as text, such as ``4-7``."""
+    return f"{steps[0]}-{steps[-1]}"
 
 
 def stop_reason(*, trends: list[StepTrend]) -> str | None:
@@ -101,10 +106,14 @@ def stop_reason(*, trends: list[StepTrend]) -> str | None:
         check = bonus_check(trends=trends)
         if check.later_mean <= check.bar:
             return (
-                f"mean bonus {check.later_mean:+.4f} over steps 5-9 is not above {check.bar:+.4f}"
+                f"mean bonus {check.later_mean:+.4f} over steps {span(steps=BONUS_LATER_STEPS)} "
+                f"is not above {check.bar:+.4f}"
             )
-    if last.step == GAP_CHECK_STEP and gap_mean(trends=trends) <= 0:
-        return f"mean mixed-pair gap {gap_mean(trends=trends):+.4f} over steps 15-19"
+    if last.step == GAP_CHECK_STEP and gap_mean(trends=trends) <= MIN_GAP:
+        return (
+            f"mean mixed-pair gap {gap_mean(trends=trends):+.4f} over steps "
+            f"{span(steps=GAP_STEPS)} is not above {MIN_GAP:+.4f}"
+        )
     return None
 
 
@@ -119,9 +128,12 @@ def print_checks(*, trends: list[StepTrend]) -> None:
     recorded = {trend.step for trend in trends}
     if recorded.issuperset(BONUS_LATER_STEPS):
         check = bonus_check(trends=trends)
-        print(f"bonus over steps 5-9 {check.later_mean:+.4f}, bar {check.bar:+.4f}")
+        print(
+            f"bonus over steps {span(steps=BONUS_LATER_STEPS)} {check.later_mean:+.4f}, "
+            f"bar {check.bar:+.4f}"
+        )
     if recorded.issuperset(GAP_STEPS):
-        print(f"mixed-pair gap over steps 15-19 {gap_mean(trends=trends):+.4f}")
+        print(f"mixed-pair gap over steps {span(steps=GAP_STEPS)} {gap_mean(trends=trends):+.4f}")
     print(f"stop after step {trends[-1].step}: {stop_reason(trends=trends)}")
 
 

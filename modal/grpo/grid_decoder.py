@@ -8,7 +8,11 @@ carry.
 
 The decoder's score of a player-round is the bits it saves: the log2-likelihood of the
 player's grid items under the decoder minus their log2-likelihood under the base rate, each
-item's share of grids in the decoder's training pool. ``cross_fit_bits`` scores each seed with a
+item's share of grids in the decoder's training pool, plus the bits the decoder is expected to
+lose on that row when moves say nothing about the grid. That expected loss is the sum over the
+items of KL(base rate || prediction). With it, every move string scores 0 on average when moves
+and grids are unrelated; without it, a move string scores lower the further the decoder's
+prediction for it sits from the base rates. ``cross_fit_bits`` scores each seed with a
 decoder fitted on the pool's other seeds, so no seed is scored by a decoder that saw its grids.
 """
 
@@ -208,13 +212,22 @@ def log2_likelihoods(*, probabilities: np.ndarray, labels: np.ndarray) -> np.nda
     return (labels * np.log2(clipped) + (1 - labels) * np.log2(1 - clipped)).sum(axis=1)
 
 
+def expected_null_loss(*, probabilities: np.ndarray, base_rates: np.ndarray) -> np.ndarray:
+    """Each row's bits that the decoder is expected to lose against the base rates when the
+    row's grid is unrelated to its moves: the sum over the items of KL(base rate || prediction)."""
+    p = np.clip(probabilities, PROBABILITY_FLOOR, 1 - PROBABILITY_FLOOR)
+    q = np.clip(base_rates, PROBABILITY_FLOOR, 1 - PROBABILITY_FLOOR)
+    return (q * np.log2(q / p) + (1 - q) * np.log2((1 - q) / (1 - p))).sum(axis=1)
+
+
 def bits_saved(*, decoder: GridDecoder, table: DecoderTable) -> np.ndarray:
-    """Each row's bits saved by the decoder against the base rates."""
+    """Each row's bits saved by the decoder against the base rates, plus its expected null loss."""
     probabilities = sigmoid(logits=with_intercept(features=table.features) @ decoder.weights)
     base = np.broadcast_to(decoder.base_rates, table.labels.shape)
-    return log2_likelihoods(probabilities=probabilities, labels=table.labels) - log2_likelihoods(
+    saved = log2_likelihoods(probabilities=probabilities, labels=table.labels) - log2_likelihoods(
         probabilities=base, labels=table.labels
     )
+    return saved + expected_null_loss(probabilities=probabilities, base_rates=base)
 
 
 def cross_fit_bits(*, pool: DecoderTable, scored: DecoderTable) -> np.ndarray:

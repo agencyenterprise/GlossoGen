@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 
 ADAPTER_REQUEST_KEY = "adapter_request"
 ADAPTER_RESULT_KEY = "adapter_result"
+TUNNEL_URL_KEY = "tunnel_url"
+"""The control Dict's key for the URL of the policy server's Modal tunnel to vLLM."""
 LOAD_PATH = "/v1/load_lora_adapter"
 UNLOAD_PATH = "/v1/unload_lora_adapter"
 ALREADY_LOADED = "has already been loaded"

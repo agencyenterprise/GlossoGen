@@ -189,7 +189,7 @@ Stopping the app keeps the volume, which holds the adapters.
 | The policy server | the app, on an H200 or an H100 | a vLLM server that serves each loaded adapter k under the name `<run>-step<k>`, and the base model under its own name |
 | The trainer | the app, on a B200 or an H200 | updates the adapter and saves it on the volume |
 | The volume | Modal, named `$GRPO_APP_NAME` | each run's adapters and settings |
-| The Dict | Modal, named `$GRPO_APP_NAME-adapters` | a small key-value store on Modal. The loop writes into it the adapter that the policy server has to load |
+| The Dict | Modal, named `$GRPO_APP_NAME-adapters` | a small key-value store on Modal. The loop writes into it the adapter that the policy server has to load, and the policy server writes into it the URL of its tunnel |
 
 The model weights come from the shared `huggingface-cache` volume, as for the
 [serving apps](../modal/README.md). The first start downloads them if they are not there. The
@@ -375,8 +375,11 @@ one logistic regression for each item. For each item, the decoder gives a probab
 item is on the grid. Take, for each item, the log2 of the probability that the decoder gave to
 the truth: on the grid or not. The decoder's sum is the total over all the items. The base sum is
 the same total, with each item's share of the grids in the decoder's training data as its
-probability. The bonus is the decoder's sum minus the base sum. It is in bits, and it is below 0
-when the decoder does worse than those shares. The decoder starts with no list of what moves mean: it
+probability. The decoder's sum minus the base sum is below 0 when the decoder does worse than
+those shares. When moves say nothing about the grid, its average for a move string is minus the
+sum over the items of KL(share || decoder's probability), so a move string scores lower the
+further the decoder's probabilities for it sit from the shares. The bonus adds that KL sum back.
+It is in bits, and its average is 0 for every move string when moves and grids are unrelated. The decoder starts with no list of what moves mean: it
 learns from the players' games which moves go with which grids. It reads only the player's own
 moves and grid, so it misses information in the order of more than 4 moves and in the timing of
 moves.
@@ -441,10 +444,9 @@ A `counterfactual_info` run also stops after a step in any of these cases, which
 - The players won fewer than 8% of the rounds in each of the last 3 steps.
 - The step's player-rounds averaged more than 150 moves. This stop is there for a policy that
   raises the bonus with long move strings.
-- Once, after step 9: the bonus did not rise. The bar is the mean bonus over steps 0 to 2 plus
-  2 standard deviations of those 3 per-step means. The run stops when the mean bonus over steps
-  5 to 9 is at or below the bar.
-- Once, after step 19: the mean `mixed_pair_gap` over steps 15 to 19 is 0 or below.
+- Once, after step 7: the bonus did not rise. The run stops when the mean bonus over steps 4 to
+  7 is at most 0.03 bits above the mean over steps 0 and 1.
+- Once, after step 15: the mean `mixed_pair_gap` over steps 12 to 15 is at most 0.02.
 
 The loop's other stops are under [Checks and problems](#checks-and-problems). To print each step's
 win share, moves per player-round, mean bonus and `mixed_pair_gap`, and the result of each check,
@@ -768,10 +770,11 @@ stops after a step whose `kl` is above 0.3. It also stops after a step in which 
 the started games finished. A game that failed before `glossogen run` printed its run id
 does not count as started.
 
-**Expect a few retried requests.** Modal answers HTTP 303 to a request that has run for 150
-seconds. GlossoGen tries the request up to 3 times. If all 3 attempts fail, it starts a
-new turn. In one step of our runs, 8 of 2,156 requests got a 303, and every game finished. An
-answer that takes more than 150 seconds to generate never reaches the batch.
+**The games reach the policy server through a tunnel.** Modal answers HTTP 303 to a request to
+a web URL that has run for 150 seconds, and an answer with thinking on can take longer. The
+policy server opens a Modal tunnel to vLLM, which has no such limit, and writes its URL into the
+Dict. Before each step's games, the loop reads that URL and waits until vLLM's `/health` answers
+through it.
 
 ## Where to go next
 
