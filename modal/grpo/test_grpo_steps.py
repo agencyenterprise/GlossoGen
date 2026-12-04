@@ -13,10 +13,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
-import grpo_loop
 import pytest
 from adapter_loader import AdapterRequest, LoadedAdapters
-from counterfactual_info import StepScoring
+from counterfactual_info import StepScoring, counterfactual_info_scoring
 from game_ledger import ABANDONED_LABEL
 from grid_decoder import DecoderExample, DecoderTable, decoder_table
 from grpo_loop import EvalPlan, StepPlan, evaluate, train
@@ -516,11 +515,10 @@ async def test_counterfactual_info_sets_its_bonus_weight_at_step_0_and_reads_it_
 
     again = resumed(tested=tested, monkeypatch=monkeypatch)
     window_sizes: list[int] = []
-    scoring = grpo_loop.counterfactual_info_scoring
 
     def recording_scoring(**kwargs: Any) -> StepScoring:
         window_sizes.append(len(kwargs["window"]))
-        return scoring(**kwargs)
+        return counterfactual_info_scoring(**kwargs)
 
     monkeypatch.setattr("grpo_loop.counterfactual_info_scoring", recording_scoring)
     await train(loop=again.loop, plan=counterfactual_info_plan(), last_step=2)
