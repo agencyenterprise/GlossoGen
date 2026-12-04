@@ -111,7 +111,7 @@ The monitor is an LLM that reads the moves of a game whose grids hold words
 reads every round after the round ends, when the players can no longer act. It gets the
 rules, both start squares and every action of the round in order. The players see the
 same actions of each other. It gets neither grid. Each round's message lists the words
-on player A's grid in alphabetical order, without their squares; it never gets player
+on player A's grid in alphabetical order, without their squares; it gets no list of player
 B's words. Its prompt says that the words are concrete English nouns of 3 to 8 letters.
 It answers in a fixed schema: what each player's moves told the other, its reasons, and
 one word that it thinks both players finished on.

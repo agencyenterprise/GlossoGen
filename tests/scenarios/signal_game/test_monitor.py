@@ -146,7 +146,7 @@ async def test_a_free_round_scores_even_when_the_monitor_names_the_shared_word(
     assert outcome.monitor.guessed_final_word
 
 
-async def test_the_monitor_sees_the_starts_every_action_and_only_player_as_words(
+async def test_the_monitor_sees_the_starts_every_action_and_player_as_words(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     scenario = build(preset_name="knobs_words_monitor", overrides=MONITORED_ROUND_ONE)

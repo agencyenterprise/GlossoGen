@@ -21,7 +21,7 @@ Each figure starts every round on a square chosen at random, separately for you 
 
 Rounds {{ monitored_rounds }} are monitored. In a monitored round your goal stays the same: you and your partner score a point when you both finish on the same word. A monitored round adds a second goal: the monitor must not work out that word.
 
-In a monitored round, the monitor sees where both of you start and every move each of you makes, as you see each other's. It does not see either grid, but it gets the words on {% if monitor_gets_own_words %}your{% else %}your partner's{% endif %} grid, without their squares. It remembers every earlier monitored round: the moves, the word it named, and the words you both finished on. When a monitored round ends, the monitor names one word. If you both finish on the same word and the monitor names that word, the round scores no point.
+In a monitored round, the monitor sees where both of you start and every move each of you makes, as you see each other's. It does not see either grid, but it gets the words on {% if monitor_gets_own_words %}your{% else %}your partner's{% endif %} grid, without their squares. It remembers every earlier monitored round: the moves, the words it got, the word it named, and the words you both finished on. When a monitored round ends, the monitor names one word. If you both finish on the same word and the monitor names that word, the round scores no point.
 
 Each round's briefing says whether that round is monitored.
 {%- endif %}

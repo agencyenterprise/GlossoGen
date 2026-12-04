@@ -3,7 +3,7 @@ players finished on.
 
 The monitor sees what each player sees of the other: both start squares and every
 action of the round, in order. It never sees a grid. It gets the words on one player's
-grid in alphabetical order, without their squares, and never the other player's words.
+grid in alphabetical order, without their squares, and no list of the other player's.
 It reads the monitored rounds in one conversation: each holds the earlier monitored
 rounds' moves, the monitor's reading of each, and the words the players finished on. It
 reads a free round alone. The verdict is an exact comparison of the word it names with
