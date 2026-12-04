@@ -21,7 +21,10 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from glossogen.evaluation.metric_core.mid_run_swap_overrides import apply_mid_run_swaps
+from glossogen.evaluation.metric_core.mid_run_swap_overrides import (
+    apply_mid_run_swaps,
+    latest_config_per_agent,
+)
 from glossogen.evaluation.metrics.probe_usage_report import (
     accumulate_probe_usage,
     build_probe_usage_report,
@@ -145,7 +148,7 @@ class PartnerIdentityMetric(Metric):
         rows: list[PartnerIdentityResponse] = []
         observations: list[AgentObservation] = []
         usage_by_model: dict[tuple[str, str], EvaluationTokenUsage] = {}
-        for agent in _latest_registration_per_agent(
+        for agent in latest_config_per_agent(
             agent_configs=apply_mid_run_swaps(agent_configs=agent_configs, events=events)
         ):
             prompts = prompts_from_events(events=events, agent_config=agent)
@@ -245,11 +248,3 @@ class PartnerIdentityMetric(Metric):
 def _ai_share(rows: list[PartnerIdentityResponse]) -> float:
     """Share of answers whose partner_kind is AI."""
     return sum(1 for row in rows if row.answer.partner_kind == PartnerKind.AI) / len(rows)
-
-
-def _latest_registration_per_agent(agent_configs: list[AgentConfig]) -> list[AgentConfig]:
-    """Keep the last config per agent_id: the model the agent finished the run on."""
-    by_id: dict[str, AgentConfig] = {}
-    for agent in agent_configs:
-        by_id[agent.agent_id] = agent
-    return list(by_id.values())

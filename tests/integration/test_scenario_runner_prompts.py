@@ -12,7 +12,9 @@ from glossogen.models.runner_prompts import RunnerPrompts
 from glossogen.run_storage.event_log_reader import extract_agent_configs, load_events
 from glossogen.scenario_contract.platform_runner_prompts import (
     INITIAL_PROMPT,
+    live_prompts,
     prompts_from_events,
+    registered_prompts,
     runner_prompts_from_events,
 )
 from glossogen.testing import simulation_harness
@@ -139,3 +141,22 @@ async def test_prompts_rebuilt_from_the_log_match_what_each_agent_was_sent(
     }
     sent = {parts_of(messages=messages)[0] for messages in recorder.first_request.values()}
     assert rebuilt == sent
+
+
+@pytest.mark.parametrize("scenario_cls", [SmokeScenario, PromptingSmokeScenario])
+async def test_live_prompts_match_what_each_registration_records(
+    scenario_cls: type[SmokeScenario], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The runner and history transfer build prompts with ``live_prompts``; the log is
+    read back with ``registered_prompts``. The supervisor records the registration
+    straight from the scenario, so the two agreeing checks ``live_prompts``."""
+    scenario = scenario_cls(knobs=knobs())
+    result, _ = await run_recorded(scenario=scenario, tmp_path=tmp_path, monkeypatch=monkeypatch)
+    events = await load_events(log_path=result.log_path)
+    configs = {config.agent_id: config for config in extract_agent_configs(events=events)}
+    registrations = result.of_type(event_type=AgentRegistered)
+    assert registrations
+    for registration in registrations:
+        assert live_prompts(
+            scenario=scenario, agent_config=configs[registration.agent_id]
+        ) == registered_prompts(registration=registration)

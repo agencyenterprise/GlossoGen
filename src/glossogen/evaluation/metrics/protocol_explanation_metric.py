@@ -27,7 +27,10 @@ from typing import NamedTuple
 
 from pydantic import BaseModel, Field
 
-from glossogen.evaluation.metric_core.mid_run_swap_overrides import apply_mid_run_swaps
+from glossogen.evaluation.metric_core.mid_run_swap_overrides import (
+    apply_mid_run_swaps,
+    latest_config_per_agent,
+)
 from glossogen.evaluation.metrics.probe_usage_report import (
     accumulate_probe_usage,
     build_probe_usage_report,
@@ -138,7 +141,7 @@ class ProtocolExplanationMetric(Metric):
         manifest = read_replace_manifest(run_dir=run_dir)
         run_id = compose_run_id(scenario_name=scenario.name(), run_dir_name=run_dir.name)
         target_timestamp = resolve_history_timestamp(events=events)
-        latest_per_agent = _dedupe_latest_registration(
+        latest_per_agent = latest_config_per_agent(
             agent_configs=apply_mid_run_swaps(agent_configs=agent_configs, events=events)
         )
 
@@ -342,18 +345,3 @@ def _replaced_seat_history_floor(manifest: ReplaceManifest | None, agent_id: str
     if manifest is None or manifest.replaced_agent_id != agent_id:
         return None
     return manifest.history_floor_round
-
-
-def _dedupe_latest_registration(agent_configs: list[AgentConfig]) -> list[AgentConfig]:
-    """Keep one ``AgentConfig`` per ``agent_id``: the last one in the input.
-
-    ``extract_agent_configs`` emits one entry per ``AgentRegistered`` event,
-    so on a replace-agent / multi-swap run the same ``agent_id`` shows up
-    once for every model swap. We want the post-resume / final registration
-    because that's the agent whose model+system_prompt is actually active at
-    end-of-run and whose probe answer represents the run's final state.
-    """
-    by_id: dict[str, AgentConfig] = {}
-    for agent in agent_configs:
-        by_id[agent.agent_id] = agent
-    return list(by_id.values())
