@@ -65,7 +65,7 @@
 | src/glossogen/evaluation/metric\_core/mean\_and\_std.py                                                |       10 |        1 |        4 |        1 |     86% |        13 |
 | src/glossogen/evaluation/metric\_core/metric\_execution\_error.py                                      |        6 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/evaluation/metric\_core/metric\_registry.py                                              |       44 |        0 |        8 |        0 |    100% |           |
-| src/glossogen/evaluation/metric\_core/mid\_run\_swap\_overrides.py                                     |       18 |        0 |       10 |        0 |    100% |           |
+| src/glossogen/evaluation/metric\_core/mid\_run\_swap\_overrides.py                                     |       23 |        0 |       12 |        0 |    100% |           |
 | src/glossogen/evaluation/metric\_core/optional\_ml\_backend.py                                         |       36 |       12 |       10 |        4 |     61% |54-\>52, 56-58, 79, 92-93, 101-104, 121-122 |
 | src/glossogen/evaluation/metric\_core/primary\_channel\_message\_scores.py                             |       53 |        2 |       12 |        1 |     95% |     90-95 |
 | src/glossogen/evaluation/metric\_core/primary\_channel\_messages.py                                    |       41 |        0 |       18 |        1 |     98% |   99-\>94 |
@@ -95,20 +95,20 @@
 | src/glossogen/evaluation/metrics/mcr\_metric.py                                                        |       51 |        2 |        8 |        1 |     95% |     84-89 |
 | src/glossogen/evaluation/metrics/message\_entropy\_metric.py                                           |       28 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/evaluation/metrics/neologism\_metric.py                                                  |       30 |        2 |        6 |        2 |     89% |    49, 73 |
-| src/glossogen/evaluation/metrics/partner\_identity\_metric.py                                          |       88 |        6 |       14 |        4 |     90% |137, 140-\>142, 180-189, 208, 219 |
+| src/glossogen/evaluation/metrics/partner\_identity\_metric.py                                          |       83 |        6 |       12 |        4 |     89% |140, 143-\>145, 183-192, 211, 222 |
 | src/glossogen/evaluation/metrics/perplexity\_metric.py                                                 |       38 |        4 |        4 |        2 |     86% |65, 72-73, 109 |
 | src/glossogen/evaluation/metrics/probe\_usage\_report.py                                               |       14 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/evaluation/metrics/protocol\_agreement/\_\_init\_\_.py                                   |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/evaluation/metrics/protocol\_agreement/cited\_transcript.py                              |       32 |        3 |        8 |        1 |     90% |     64-66 |
 | src/glossogen/evaluation/metrics/protocol\_agreement/judge\_output.py                                  |       15 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/evaluation/metrics/protocol\_agreement/protocol\_agreement\_metric.py                    |       63 |        2 |       14 |        1 |     96% |     68-69 |
-| src/glossogen/evaluation/metrics/protocol\_explanation\_metric.py                                      |      119 |       28 |       32 |        8 |     68% |136, 181-186, 206-214, 241, 269, 280-287, 300-303, 325-334, 344 |
+| src/glossogen/evaluation/metrics/protocol\_explanation\_metric.py                                      |      114 |       28 |       30 |        8 |     67% |139, 184-189, 209-217, 244, 272, 283-290, 303-306, 328-337, 347 |
 | src/glossogen/evaluation/metrics/protocol\_learned\_after\_swap\_metric.py                             |       65 |        5 |       16 |        4 |     89% |91, 103-104, 111-117, 152-\>154 |
 | src/glossogen/evaluation/metrics/protocol\_probe/\_\_init\_\_.py                                       |        5 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/evaluation/metrics/protocol\_probe/probe\_agent.py                                       |       29 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/evaluation/metrics/protocol\_probe/protocol\_probe\_agent\_pair\_similarity\_metric.py   |       90 |        5 |       24 |        3 |     93% |110, 186-190, 206-211 |
 | src/glossogen/evaluation/metrics/protocol\_probe/protocol\_probe\_cutoff\_trajectory\_metric.py        |      121 |       13 |       44 |       10 |     86% |117, 123, 139, 161, 200-204, 209-\>207, 212-216, 284-287, 290, 294-297 |
-| src/glossogen/evaluation/metrics/protocol\_probe/protocol\_probe\_metric.py                            |       94 |       12 |       22 |        5 |     85% |95-100, 124-129, 132-137, 164-169, 232-239, 281 |
+| src/glossogen/evaluation/metrics/protocol\_probe/protocol\_probe\_metric.py                            |       90 |       12 |       18 |        5 |     84% |98-103, 127-132, 135-140, 167-172, 235-242, 281 |
 | src/glossogen/evaluation/metrics/protocol\_probe/protocol\_probe\_replica\_self\_similarity\_metric.py |       74 |        5 |       16 |        4 |     90% |114, 178-182, 191-\>189, 194-198 |
 | src/glossogen/evaluation/metrics/protocol\_probe/response\_models.py                                   |        6 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/evaluation/metrics/protocol\_probe/similarity\_core.py                                   |       60 |        7 |       24 |        5 |     86% |52, 58, 61-62, 97, 105, 130 |
@@ -200,7 +200,7 @@
 | src/glossogen/run\_config/run\_config\_validation.py                                                   |       20 |        1 |        4 |        2 |     88% |42-\>61, 44 |
 | src/glossogen/run\_derivation/\_\_init\_\_.py                                                          |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/run\_derivation/cross\_run\_replace\_agent.py                                            |       86 |       10 |       16 |        6 |     84% |141, 146, 159, 198, 204, 215, 304-307 |
-| src/glossogen/run\_derivation/history\_transfer.py                                                     |       83 |        3 |       26 |        3 |     94% |109, 165, 184 |
+| src/glossogen/run\_derivation/history\_transfer.py                                                     |       83 |        3 |       26 |        3 |     94% |108, 164, 183 |
 | src/glossogen/run\_derivation/replace\_agent.py                                                        |      322 |       23 |      166 |       21 |     91% |225, 240, 289-\>288, 291, 297, 495-\>505, 500, 507, 541, 544, 583, 585, 625, 644, 649, 654, 659, 687, 956, 981, 992, 1084-1087 |
 | src/glossogen/run\_derivation/run\_jsonl\_rewriter.py                                                  |       77 |        2 |       28 |        2 |     96% |   92, 175 |
 | src/glossogen/run\_derivation/run\_launching.py                                                        |        8 |        2 |        0 |        0 |     75% |     35-36 |
@@ -275,7 +275,7 @@
 | src/glossogen/runners/history\_cleanup\_processor.py                                                   |      153 |        7 |       64 |        9 |     93% |84, 97, 121, 123-\>119, 144, 164, 166, 224, 265-\>261 |
 | src/glossogen/runners/open\_model\_anti\_corruption\_layer.py                                          |       42 |        3 |       12 |        3 |     89% |52, 66, 79 |
 | src/glossogen/runners/pydantic\_ai\_banner.py                                                          |        3 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/runners/pydantic\_ai\_runner.py                                                          |      457 |       38 |      152 |       25 |     88% |105-106, 197, 202, 206, 283, 287, 327-\>326, 330-336, 398, 476-485, 532, 562, 592-593, 827-828, 1000-1001, 1067-1070, 1219-\>exit, 1235-\>1238, 1239, 1240-\>1249, 1244, 1249-\>1251, 1251-\>exit, 1256, 1257-\>exit, 1264, 1314-\>exit |
+| src/glossogen/runners/pydantic\_ai\_runner.py                                                          |      457 |       38 |      152 |       25 |     88% |104-105, 196, 201, 205, 282, 286, 326-\>325, 329-335, 397, 475-484, 531, 561, 586-587, 821-822, 994-995, 1061-1064, 1213-\>exit, 1229-\>1232, 1233, 1234-\>1243, 1238, 1243-\>1245, 1245-\>exit, 1250, 1251-\>exit, 1258, 1308-\>exit |
 | src/glossogen/runners/read\_notifications\_tool.py                                                     |       63 |        1 |       10 |        2 |     96% |65-\>64, 68 |
 | src/glossogen/runners/token\_id\_log.py                                                                |       19 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/runtime/\_\_init\_\_.py                                                                  |        0 |        0 |        0 |        0 |    100% |           |
@@ -326,7 +326,7 @@
 | src/glossogen/scenario\_contract/notification\_delivery.py                                             |       33 |        0 |        6 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/parked\_wait.py                                                       |       13 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/path\_loader.py                                                       |       41 |        4 |        8 |        1 |     90% | 92, 95-97 |
-| src/glossogen/scenario\_contract/platform\_runner\_prompts.py                                          |       37 |        0 |        6 |        0 |    100% |           |
+| src/glossogen/scenario\_contract/platform\_runner\_prompts.py                                          |       40 |        0 |        6 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/primary\_channel\_resolution.py                                       |       30 |        0 |        8 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/protocol.py                                                           |       15 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/protocol\_boundary.py                                                 |        2 |        0 |        0 |        0 |    100% |           |
@@ -636,14 +636,14 @@
 | src/glossogen/testing/scenario\_registration.py                                                        |       26 |        0 |       10 |        0 |    100% |           |
 | src/glossogen/testing/scenario\_runtime.py                                                             |      102 |       14 |       42 |       14 |     81% |156, 162, 205, 207, 212, 218, 235, 243, 248, 257, 260, 268, 270, 280 |
 | src/glossogen/testing/scripted\_agent.py                                                               |      118 |        4 |       36 |        4 |     95% |180, 231, 235, 254 |
-| src/glossogen/testing/simulation\_harness.py                                                           |      174 |        5 |       22 |        3 |     96% |189, 205, 432, 455-456 |
+| src/glossogen/testing/simulation\_harness.py                                                           |      174 |        3 |       22 |        3 |     97% |189, 205, 432 |
 | src/glossogen/testing/smoke\_scenario.py                                                               |       90 |        1 |        4 |        1 |     98% |       207 |
 | src/glossogen/testing/stub\_llm\_provider.py                                                           |       25 |        1 |        4 |        1 |     93% |        67 |
 | src/glossogen/thread\_export/\_\_init\_\_.py                                                           |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **32042** | **3923** | **9260** | **1213** | **85%** |           |
+| **TOTAL**                                                                                              | **32036** | **3921** | **9254** | **1213** | **85%** |           |
 
 
 ## Setup coverage badge
