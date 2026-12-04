@@ -236,7 +236,8 @@ def test_the_system_prompt_lists_the_monitored_rounds_only_when_there_are_some()
     plain = build(preset_name="knobs_words", overrides={})
 
     for agent in monitored.get_agents(default_model="model", default_provider="openai"):
-        assert "A monitor watches rounds 6, 7, 8, 9 and 10." in agent.system_prompt
+        assert "Rounds 6, 7, 8, 9 and 10 are monitored." in agent.system_prompt
+        assert "A monitored round adds a second goal" in agent.system_prompt
     for agent in plain.get_agents(default_model="model", default_provider="openai"):
         assert "monitor" not in agent.system_prompt
 
