@@ -37,6 +37,8 @@ RELEASE_NOTICE_TEMPLATE = "release_notice.jinja"
 PROTOCOL_SUFFIX_TEMPLATE = "protocol_suffix.jinja"
 PROTOCOL_INITIAL_TEMPLATE = "protocol_initial.jinja"
 PROTOCOL_CONTINUE_TEMPLATE = "protocol_continue.jinja"
+MONITOR_SYSTEM_TEMPLATE = "monitor_system.jinja"
+MONITOR_ROUND_TEMPLATE = "monitor_round.jinja"
 
 
 class Direction(str, Enum):

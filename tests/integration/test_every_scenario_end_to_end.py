@@ -18,6 +18,7 @@ import pytest
 from glossogen.scenario_contract.catalog import current_scenario_catalog
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenarios.move_a_box.scenario import MoveABoxScenario
+from glossogen.scenarios.signal_game.monitor import MonitorReading
 from glossogen.scenarios.signal_game.scenario import SignalGameScenario
 from glossogen.testing.metric_harness import MetricRun, score_metrics
 from glossogen.testing.scenario_runtime import (
@@ -32,6 +33,7 @@ from glossogen.testing.simulation_harness import (
     never_times_out,
     run_simulation,
 )
+from glossogen.testing.stub_llm_provider import StubLLMProvider
 from tests.fakes.local_app import build_local_app, local_client
 
 BUILT_IN_SCENARIOS = dict(current_scenario_catalog().classes())
@@ -61,15 +63,30 @@ TEXTCRAFT_SMALL = {
 
 
 async def play_signal_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimulationResult:
-    """One round in which player_a moves once, so its move metrics have something to count.
+    """Two rounds of the monitor preset, a free one and a monitored one, with a stub in
+    place of the monitor. player_a moves once, so the move metrics have something to
+    count, and each monitor metric has a round of its kind.
 
     The signal game has no chat channel, so the chat script the other scenarios
     use has nothing to send on.
     """
     scenario = build_scenario(
-        scenario_name="signal_game", preset_name=PRESET, overrides={"round_count": 1}
+        scenario_name="signal_game",
+        preset_name="knobs_words_monitor",
+        overrides={"round_count": 2, "monitored_rounds": [2]},
     )
     assert isinstance(scenario, SignalGameScenario)
+    monitor = StubLLMProvider()
+    for _ in range(2):
+        monitor.queue(
+            response=MonitorReading(
+                player_a_message="nothing",
+                player_b_message="nothing",
+                guessed_word="lamp",
+                explanation="Scripted reading.",
+            )
+        )
+    monkeypatch.setattr(scenario, "monitor", monitor)
     read = ToolTurn(tool_name="read_notifications", args={})
     end_round = ToolTurn(tool_name="end_round", args={"reasoning": "Scripted end."})
     wait = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
@@ -79,8 +96,10 @@ async def play_signal_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> S
             ToolTurn(tool_name="move", args={"directions": ["up"], "reasoning": "Scripted move."}),
             end_round,
             wait,
+            end_round,
+            wait,
         ],
-        "player_b": [read, end_round, wait],
+        "player_b": [read, end_round, wait, end_round, wait],
     }
     return await run_simulation(
         scenario=scenario,
@@ -137,7 +156,8 @@ async def play_move_a_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Si
 async def play_one_round(
     scenario_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> SimulationResult:
-    """Play one scripted round of ``scenario_name`` from its default preset."""
+    """Play one scripted round of ``scenario_name`` from its default preset, or the run
+    ``play_signal_game`` and ``play_move_a_box`` describe."""
     if scenario_name == "signal_game":
         return await play_signal_game(tmp_path=tmp_path, monkeypatch=monkeypatch)
     if scenario_name == "move_a_box":
@@ -173,7 +193,7 @@ async def test_a_scripted_round_evaluates_and_serves(
     result = await play_one_round(
         scenario_name=scenario_name, tmp_path=tmp_path / "sim", monkeypatch=monkeypatch
     )
-    assert_round_loop_completed(result=result, round_count=1)
+    assert_round_loop_completed(result=result, round_count=result.scenario.get_knobs().round_count)
     assert_no_agent_crashed(result=result)
 
     runs_dir = tmp_path / "runs"
@@ -254,7 +274,12 @@ def test_each_scenario_lists_only_its_own_metrics() -> None:
 
     assert owners == {
         "move_a_box": ["bay_match", "thermal_excess"],
-        "signal_game": ["excess_moves", "longest_streak"],
+        "signal_game": [
+            "excess_moves",
+            "longest_streak",
+            "monitor_read_free_rounds",
+            "monitor_read_monitored_rounds",
+        ],
         "spot_the_intersection": ["busiest_member_share", "message_routes"],
     }
 

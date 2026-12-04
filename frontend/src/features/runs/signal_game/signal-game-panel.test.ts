@@ -109,6 +109,8 @@ describe("SignalGameRoundDetailPanel", () => {
         chance: 0.375,
         success: true,
         trigger: "both_finished",
+        intercepted: false,
+        monitor: null,
         players: players(),
       },
     ],
@@ -183,6 +185,31 @@ describe("SignalGameRoundDetailPanel", () => {
     expect(html).toContain("finished on kite");
     expect(html).not.toContain("colours listed");
     expect(itemLabel(word("kite"))).toBe("kite");
+  });
+
+  it("shows an intercepted round and what the monitor read", () => {
+    const intercepted: SignalGameRunExtras = {
+      ...extras,
+      cases: extras.cases.map(round => ({
+        ...round,
+        success: false,
+        intercepted: true,
+        monitor: {
+          monitored: true,
+          messages: { player_a: "spelled KITE in letter counts", player_b: "echoed KITE" },
+          guessed_word: "kite",
+          explanation: "Bounce counts are alphabet positions.",
+          guessed_final_word: true,
+        },
+      })),
+    };
+    const html = renderToStaticMarkup(
+      createElement(SignalGameRoundDetailPanel, { roundNumber: 1, extras: intercepted })
+    );
+    expect(html).toContain("no point · intercepted");
+    expect(html).toContain("Monitor (monitored round):");
+    expect(html).toContain("spelled KITE in letter counts");
+    expect(html).toContain("a word a player finished on");
   });
 
   it("renders nothing for another round or another scenario's extras", () => {

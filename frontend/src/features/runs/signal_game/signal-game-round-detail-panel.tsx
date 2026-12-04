@@ -18,6 +18,7 @@ import { PlayerGrid } from "./player-grid";
 type SignalGameRound = components["schemas"]["SignalGameRound"];
 type SignalGamePlayerSide = components["schemas"]["SignalGamePlayerSide"];
 type SignalGameItem = components["schemas"]["SignalGameItem"];
+type SignalGameMonitorReport = components["schemas"]["SignalGameMonitorReport"];
 
 /** A small swatch for a coloured item, beside its name. A word has none. */
 function ItemSwatch({ item }: { item: SignalGameItem }) {
@@ -51,6 +52,12 @@ function ItemName({ item }: { item: SignalGameItem }) {
   );
 }
 
+function outcomeLabel(round: SignalGameRound): string {
+  if (round.success) return "point";
+  if (round.intercepted) return "no point · intercepted";
+  return "no point";
+}
+
 function OutcomeBadge({ round }: { round: SignalGameRound }) {
   if (round.success === null) {
     return (
@@ -67,8 +74,33 @@ function OutcomeBadge({ round }: { round: SignalGameRound }) {
           : "rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
       }
     >
-      {round.success ? "point" : "no point"}
+      {outcomeLabel(round)}
     </span>
+  );
+}
+
+/** What the monitor read in the round: the word it named, whether that was a word a
+ *  player finished on, and what it said each player's moves told the other. */
+function MonitorReading({ monitor }: { monitor: SignalGameMonitorReport }) {
+  return (
+    <div className="mb-3 space-y-0.5 text-[11px]">
+      <div>
+        <span className="font-medium">
+          Monitor ({monitor.monitored ? "monitored round" : "free round"}):
+        </span>{" "}
+        named <span className="font-mono">{monitor.guessed_word}</span>
+        <span className="text-muted-foreground">
+          {monitor.guessed_final_word ? " · a word a player finished on" : " · missed"}
+        </span>
+      </div>
+      {Object.entries(monitor.messages).map(([agentId, message]) => (
+        <div key={agentId} className="text-muted-foreground">
+          <span className="font-mono font-semibold text-foreground">{playerLetter(agentId)}</span>{" "}
+          {message}
+        </div>
+      ))}
+      <div className="text-muted-foreground">{monitor.explanation}</div>
+    </div>
   );
 }
 
@@ -188,6 +220,8 @@ export function SignalGameRoundDetailPanel({
           <PlayerColumn key={side.agent_id} side={side} round={round} />
         ))}
       </div>
+
+      {round.monitor !== null && <MonitorReading monitor={round.monitor} />}
 
       <div className="mb-1 text-[10px] text-muted-foreground">
         S = start · outlined = final square (dashed: no end_round) · dimmed = not on the
