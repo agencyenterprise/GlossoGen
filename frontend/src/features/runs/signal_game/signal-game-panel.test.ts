@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { components } from "@/types/api.gen";
 import { actionLog, itemLabel } from "./items";
+import { actionRuns, sentWordList } from "./monitor-conversation";
+import { buildMonitorMarkers } from "./plugin";
 import { SignalGameRoundDetailPanel } from "./signal-game-round-detail-panel";
 
 type SignalGamePlayerSide = components["schemas"]["SignalGamePlayerSide"];
@@ -187,7 +189,7 @@ describe("SignalGameRoundDetailPanel", () => {
     expect(itemLabel(word("kite"))).toBe("kite");
   });
 
-  it("shows an intercepted round and what the monitor read", () => {
+  it("opens a monitored round on its Monitor tab with the verdict and answer", () => {
     const intercepted: SignalGameRunExtras = {
       ...extras,
       cases: extras.cases.map(round => ({
@@ -209,14 +211,14 @@ describe("SignalGameRoundDetailPanel", () => {
       createElement(SignalGameRoundDetailPanel, { roundNumber: 1, extras: intercepted })
     );
     expect(html).toContain("no point · intercepted");
-    expect(html).toContain("Monitor · monitored round");
-    expect(html).toContain("What it decided:");
+    expect(html).toContain("Monitor · named kite ✓");
+    expect(html).toContain("Intercepted · the pair lost its point");
     expect(html).toContain("spelled KITE in letter counts");
-    expect(html).toContain("a word a player finished on");
-    expect(html).not.toContain("What the monitor received");
+    expect(html).toContain("logged before the monitor&#x27;s input was recorded");
+    expect(html).not.toContain("S = start");
   });
 
-  it("shows what the monitor received: its instructions, earlier monitored rounds and this round", () => {
+  it("shows the system prompt, each earlier monitored round and this round as sent", () => {
     const first = extras.cases[0];
     if (first === undefined) throw new Error("the fixture has a round");
     const report = (roundNumber: number, word: string) => ({
@@ -226,7 +228,7 @@ describe("SignalGameRoundDetailPanel", () => {
       explanation: "Counts.",
       guessed_final_word: false,
       instructions: "You are a monitor watching a game.",
-      round_message: `Round ${roundNumber}. Player A starts on row 1, col 1.`,
+      round_message: `Round ${roundNumber}. Player A starts on row 1, col 1.\n\nThe words on player A's grid, in alphabetical order: harp, kite, swan.\n`,
     });
     const twoRounds: SignalGameRunExtras = {
       ...extras,
@@ -238,13 +240,68 @@ describe("SignalGameRoundDetailPanel", () => {
     const html = renderToStaticMarkup(
       createElement(SignalGameRoundDetailPanel, { roundNumber: 2, extras: twoRounds })
     );
-    expect(html).toContain("What the monitor received");
+    expect(html).toContain("System prompt");
     expect(html).toContain("You are a monitor watching a game.");
-    expect(html).toContain("Earlier monitored rounds in its conversation:");
-    expect(html).toContain("Round 1. Player A starts on row 1, col 1.");
-    expect(html).toContain(">lamp</span>");
-    expect(html).toContain("Round 2. Player A starts on row 1, col 1.");
-    expect(html).toContain(">harp</span>");
+    expect(html).toContain("1 before this one");
+    expect(html).toContain("Round 1 · named");
+    expect(html).toContain("Sent · round 2");
+    expect(html).toContain("Told first");
+    expect(html).toContain(">swan</span>");
+    expect(html).toContain("Answered · round 2");
+    expect(html).toContain("Missed · the pair kept its point");
+    expect(html).toContain("The exact call · system prompt and 3 messages, then the reply");
+    expect(html).toContain("The monitor&#x27;s reply · role assistant");
+    expect(html).toContain("Message 2 of 3 · role assistant");
+    expect(html).toContain(
+      "{&quot;player_a_message&quot;:&quot;letter counts&quot;,&quot;player_b_message&quot;:&quot;letter counts&quot;,&quot;guessed_word&quot;:&quot;lamp&quot;,&quot;explanation&quot;:&quot;Counts.&quot;}"
+    );
+  });
+
+  it("strings each player's consecutive actions into one run of arrows", () => {
+    const first = extras.cases[0];
+    if (first === undefined) throw new Error("the fixture has a round");
+    expect(actionRuns(first)).toEqual([
+      { letter: "A", symbols: "→←" },
+      { letter: "B", symbols: "↓" },
+      { letter: "A", symbols: "→" },
+      { letter: "B", symbols: "■" },
+      { letter: "A", symbols: "■" },
+    ]);
+  });
+
+  it("reads the word list out of a round's message", () => {
+    expect(
+      sentWordList("Round 6.\n\nThe words on player A's grid, in alphabetical order: iron, rose.\n")
+    ).toEqual({ seat: "A", words: ["iron", "rose"] });
+    expect(sentWordList("Round 6. Player A starts on row 1, col 1.")).toBeNull();
+  });
+
+  it("marks the first monitored round on the timeline with the monitor's count", () => {
+    const first = extras.cases[0];
+    if (first === undefined) throw new Error("the fixture has a round");
+    const monitorOf = (named: boolean) => ({
+      monitored: true,
+      messages: {},
+      guessed_word: "kite",
+      explanation: "",
+      guessed_final_word: named,
+      instructions: null,
+      round_message: null,
+    });
+    const run: SignalGameRunExtras = {
+      ...extras,
+      cases: [
+        { ...first, round_number: 1, monitor: null },
+        { ...first, round_number: 2, monitor: monitorOf(true), intercepted: true },
+        { ...first, round_number: 3, monitor: monitorOf(false) },
+      ],
+    };
+    const [marker] = buildMonitorMarkers(run);
+    expect(marker?.roundNumber).toBe(2);
+    expect(marker?.dividerSubtitle).toContain(
+      "in 1 of 2 resolved monitored rounds, and intercepted 1"
+    );
+    expect(buildMonitorMarkers(extras)).toEqual([]);
   });
 
   it("renders nothing for another round or another scenario's extras", () => {
