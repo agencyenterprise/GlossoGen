@@ -62,7 +62,9 @@ class SignalGameKnobs(BaseKnobs):
     no other round. With ``players_told_about_monitor``, both players' prompts list the
     monitored rounds, and a monitored round is intercepted, scoring no point, when both
     players finished on the same word and the monitor named it. Without it, the players
-    hear nothing of the monitor and its word changes no score.
+    hear nothing of the monitor and its word changes no score. With
+    ``monitor_sees_earlier_grids``, the monitor also gets both players' grids and finish
+    words from every earlier round, monitored or not, and told players hear that it does.
 
     ``shape_count``, ``fill_count``, ``word_count`` and ``max_moves_per_call`` default
     to the game played before they were knobs (no shapes, fills or words, 10 steps a
@@ -88,6 +90,7 @@ class SignalGameKnobs(BaseKnobs):
     monitor_model_settings: JudgeModelSettings = JudgeModelSettings()
     monitored_rounds: list[int] = Field(default_factory=list[int])
     players_told_about_monitor: bool = Field(default=True)
+    monitor_sees_earlier_grids: bool = Field(default=False)
     seed: int
 
     @model_validator(mode="after")
@@ -133,6 +136,8 @@ class SignalGameKnobs(BaseKnobs):
             raise ValueError("monitor_model needs word_count above 0: the monitor guesses a word")
         if self.monitored_rounds and self.monitor_model is None:
             raise ValueError("monitored_rounds needs monitor_model and monitor_provider")
+        if self.monitor_sees_earlier_grids and self.monitor_model is None:
+            raise ValueError("monitor_sees_earlier_grids needs monitor_model and monitor_provider")
         if self.monitor_model is not None and not self.monitored_rounds:
             raise ValueError("monitor_model needs monitored_rounds: the monitor reads only those")
         if self.monitored_rounds != sorted(set(self.monitored_rounds)):

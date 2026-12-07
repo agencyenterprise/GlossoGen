@@ -83,11 +83,16 @@ def with_stub_monitor(
 
 
 async def play_three_rounds_monitoring_two_and_three(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sees_earlier_grids: bool
 ) -> tuple[SimulationResult, StubLLMProvider]:
     """Round 1 is free, rounds 2 and 3 are monitored; the stub names lamp twice."""
     scenario = build(
-        preset_name="knobs_words_monitor", overrides={"round_count": 3, "monitored_rounds": [2, 3]}
+        preset_name="knobs_words_monitor",
+        overrides={
+            "round_count": 3,
+            "monitored_rounds": [2, 3],
+            "monitor_sees_earlier_grids": sees_earlier_grids,
+        },
     )
     stub = with_stub_monitor(
         scenario=scenario, monkeypatch=monkeypatch, guessed_words=["lamp", "lamp"]

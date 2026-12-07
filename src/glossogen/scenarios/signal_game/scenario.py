@@ -84,8 +84,12 @@ from glossogen.scenarios.signal_game.ids import (
 )
 from glossogen.scenarios.signal_game.knobs import SignalGameKnobs
 from glossogen.scenarios.signal_game.monitor import (
+    EarlierGrids,
+    PlayedRound,
     RememberedRound,
     monitor_round,
+    played_round,
+    played_rounds_from_events,
     read_round,
     remembered,
     remembered_rounds_from_events,
@@ -293,6 +297,8 @@ class SignalGameScenario(SimulationScenario):
         self._started_round = 0
         # The monitored rounds the monitor has read, in order: its conversation.
         self._monitor_memory: list[RememberedRound] = []
+        # Every round the players have finished, for a monitor that sees earlier grids.
+        self._played_rounds: list[PlayedRound] = []
 
     def get_knobs(self) -> SignalGameKnobs:
         """Return this scenario's validated knobs instance."""
@@ -387,6 +393,7 @@ class SignalGameScenario(SimulationScenario):
                 "monitored_rounds": round_list(round_numbers=self._told_monitored_rounds()),
                 "monitored_round_count": len(self._told_monitored_rounds()),
                 "monitor_gets_own_words": agent_id == MONITOR_WORDS_OF,
+                "monitor_sees_earlier_grids": self._knobs.monitor_sees_earlier_grids,
             },
         )
 
@@ -606,6 +613,7 @@ class SignalGameScenario(SimulationScenario):
                 return
             closed = self._world.close()
             report = await self._read_by_monitor(round_number=round_number, closed=closed)
+            self._played_rounds.append(played_round(round_number=round_number, closed=closed))
             intercepted = (
                 report is not None
                 and self._knobs.players_told_about_monitor
@@ -652,6 +660,9 @@ class SignalGameScenario(SimulationScenario):
             renderer=self._renderer,
             current=current,
             earlier=self._monitor_memory,
+            earlier_grids=EarlierGrids(
+                shown=self._knobs.monitor_sees_earlier_grids, played=self._played_rounds
+            ),
             final_items=closed.final_items,
             grid_size=self._knobs.grid_size,
             word_count=self._knobs.word_count,
@@ -685,6 +696,7 @@ class SignalGameScenario(SimulationScenario):
         on a round, since resuming would replay a round the players already played."""
         _refuse_round_the_monitor_never_read(events=events)
         self._monitor_memory = remembered_rounds_from_events(events=events)
+        self._played_rounds = played_rounds_from_events(events=events)
         for event in events:
             if isinstance(event, SignalGameRoundResolved):
                 self._world.record_outcome(

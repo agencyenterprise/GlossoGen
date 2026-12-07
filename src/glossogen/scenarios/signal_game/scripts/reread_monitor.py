@@ -34,7 +34,13 @@ from glossogen.scenario_contract.scenario_sources import (
     load_configured_scenario_catalog_unless_loaded,
 )
 from glossogen.scenarios.signal_game.knobs import SignalGameKnobs
-from glossogen.scenarios.signal_game.monitor import RememberedRound, remembered_rounds_from_events
+from glossogen.scenarios.signal_game.monitor import (
+    EarlierGrids,
+    PlayedRound,
+    RememberedRound,
+    played_rounds_from_events,
+    remembered_rounds_from_events,
+)
 from glossogen.scenarios.signal_game.monitor_reread import (
     MonitorReread,
     reread_path,
@@ -61,6 +67,7 @@ class PreparedRun(NamedTuple):
 
     run_dir: Path
     originals: list[RememberedRound]
+    played: list[PlayedRound]
     knobs: SignalGameKnobs
     output_path: Path
 
@@ -89,6 +96,7 @@ async def prepare(run_dir: Path, monitor: MonitorChoice) -> PreparedRun | Refuse
     return PreparedRun(
         run_dir=run_dir,
         originals=remembered_rounds_from_events(events=events),
+        played=played_rounds_from_events(events=events),
         knobs=SignalGameKnobs.model_validate(extract_scenario_config(events=events)),
         output_path=output_path,
     )
@@ -107,6 +115,9 @@ async def reread(prepared: PreparedRun, monitor: MonitorChoice) -> MonitorReread
         provider=provider,
         renderer=TemplateRenderer(prompts_dirs=[PROMPTS_DIR]),
         originals=prepared.originals,
+        earlier_grids=EarlierGrids(
+            shown=prepared.knobs.monitor_sees_earlier_grids, played=prepared.played
+        ),
         grid_size=prepared.knobs.grid_size,
         word_count=prepared.knobs.word_count,
     )

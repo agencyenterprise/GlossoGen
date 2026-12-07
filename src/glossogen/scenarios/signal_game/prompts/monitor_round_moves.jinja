@@ -1,4 +1,9 @@
-{% if previous %}In round {{ previous.round.round_number }}, player A finished on {{ previous.final_words["A"] }} and player B finished on {{ previous.final_words["B"] }}.
+{% if played %}{% for earlier in played %}Round {{ earlier.round_number }}, already played.
+{% for seat in ["A", "B"] %}Player {{ seat }}'s grid:
+{% for row in earlier.grids[seat] %}  row {{ loop.index }}: {{ row | join(" | ") }}
+{% endfor %}{% endfor %}Player A finished on {{ earlier.final_words["A"] }} and player B finished on {{ earlier.final_words["B"] }}.
+
+{% endfor %}{% elif previous %}In round {{ previous.round.round_number }}, player A finished on {{ previous.final_words["A"] }} and player B finished on {{ previous.final_words["B"] }}.
 
 {% endif %}Round {{ round.round_number }}. Player A starts on {{ round.starts["A"] }}. Player B starts on {{ round.starts["B"] }}.
 

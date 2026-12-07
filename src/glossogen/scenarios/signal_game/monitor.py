@@ -6,8 +6,10 @@ action of the round, in order. It never sees a grid. It gets the words on one pl
 grid in alphabetical order, without their squares, and no list of the other player's.
 It reads only the monitored rounds, in one conversation: each holds the earlier
 monitored rounds' moves, the monitor's reading of each, and the words the players
-finished on. The verdict is an exact comparison of the word it names with
-the words the players finished on, with no judge.
+finished on. With ``monitor_sees_earlier_grids``, each round's message also holds both
+grids of every earlier round it has not shown yet, monitored or not, and the word each
+player finished on in it, but no move of an unmonitored round. The verdict is an exact
+comparison of the word it names with the words the players finished on, with no judge.
 """
 
 import logging
@@ -99,6 +101,48 @@ class RememberedRound(NamedTuple):
     final_words: dict[str, str]
 
 
+class PlayedRound(NamedTuple):
+    """A round the players have finished, as the monitor gets it when it sees earlier
+    grids: each player's grid as rows and the word each finished on, keyed by seat name."""
+
+    round_number: int
+    grids: dict[str, list[list[str]]]
+    final_words: dict[str, str]
+
+
+def played_round(round_number: int, closed: ClosedRound) -> PlayedRound:
+    """The closed round's grids and finish words."""
+    return PlayedRound(
+        round_number=round_number,
+        grids={SEAT_NAMES[agent_id]: closed.boards.grids[agent_id] for agent_id in AGENT_IDS},
+        final_words={SEAT_NAMES[agent_id]: closed.final_items[agent_id] for agent_id in AGENT_IDS},
+    )
+
+
+def played_rounds_from_events(events: list[Any]) -> list[PlayedRound]:
+    """Every resolved round's grids and finish words, rebuilt from its start and
+    resolution events in log order."""
+    grids: dict[int, dict[str, list[list[str]]]] = {}
+    played: list[PlayedRound] = []
+    for event in events:
+        if isinstance(event, SignalGameRoundStarted):
+            grids[event.round_number] = {
+                SEAT_NAMES[agent_id]: event.grids[agent_id] for agent_id in AGENT_IDS
+            }
+        elif isinstance(event, SignalGameRoundResolved):
+            played.append(
+                PlayedRound(
+                    round_number=event.round_number,
+                    grids=grids[event.round_number],
+                    final_words={
+                        SEAT_NAMES[agent_id]: event.final_colours[agent_id]
+                        for agent_id in AGENT_IDS
+                    },
+                )
+            )
+    return played
+
+
 def monitor_round(round_number: int, closed: ClosedRound) -> MonitorRound:
     """The closed round as the monitor reads it."""
     starts: dict[str, Square] = closed.boards.starts
@@ -185,14 +229,37 @@ def _append_action(
     )
 
 
+class EarlierGrids(NamedTuple):
+    """Whether the monitor gets earlier rounds' grids, and every round played before the
+    one it reads."""
+
+    shown: bool
+    played: list[PlayedRound]
+
+    def since(self, previous: RememberedRound | None, round_number: int) -> list[PlayedRound]:
+        """The played rounds a round's message shows: those from the previous monitored
+        round, whose grids the monitor has not seen, up to ``round_number``. Empty when
+        the monitor does not get earlier grids."""
+        if not self.shown:
+            return []
+        first = 1
+        if previous is not None:
+            first = previous.round.round_number
+        return [played for played in self.played if first <= played.round_number < round_number]
+
+
 def _round_message(
-    renderer: TemplateRenderer, round_read: MonitorRound, previous: RememberedRound | None
+    renderer: TemplateRenderer,
+    round_read: MonitorRound,
+    previous: RememberedRound | None,
+    earlier_grids: EarlierGrids,
 ) -> str:
     return renderer.render(
         template_name=MONITOR_ROUND_TEMPLATE,
         template_variables={
             "round": round_read,
             "previous": previous,
+            "played": earlier_grids.since(previous=previous, round_number=round_read.round_number),
             "words_seat": SEAT_NAMES[MONITOR_WORDS_OF],
         },
     )
@@ -208,10 +275,15 @@ def _answer(report: SignalGameMonitorReport) -> str:
 
 
 def _conversation(
-    renderer: TemplateRenderer, earlier: list[RememberedRound], current: MonitorRound
+    renderer: TemplateRenderer,
+    earlier: list[RememberedRound],
+    current: MonitorRound,
+    earlier_grids: EarlierGrids,
 ) -> list[LLMMessage]:
     """Each earlier round and the monitor's answer to it, then the current round. A
-    round's message opens with the words the players finished on in the round before."""
+    round's message opens with the words the players finished on in the round before,
+    or, when the monitor gets earlier grids, with the grids and finish words of every
+    round since the previous message."""
     messages: list[LLMMessage] = []
     previous: RememberedRound | None = None
     for entry in earlier:
@@ -219,7 +291,10 @@ def _conversation(
             LLMMessage(
                 role="user",
                 content=_round_message(
-                    renderer=renderer, round_read=entry.round, previous=previous
+                    renderer=renderer,
+                    round_read=entry.round,
+                    previous=previous,
+                    earlier_grids=earlier_grids,
                 ),
             )
         )
@@ -228,7 +303,12 @@ def _conversation(
     messages.append(
         LLMMessage(
             role="user",
-            content=_round_message(renderer=renderer, round_read=current, previous=previous),
+            content=_round_message(
+                renderer=renderer,
+                round_read=current,
+                previous=previous,
+                earlier_grids=earlier_grids,
+            ),
         )
     )
     return messages
@@ -239,6 +319,7 @@ async def read_round(
     renderer: TemplateRenderer,
     current: MonitorRound,
     earlier: list[RememberedRound],
+    earlier_grids: EarlierGrids,
     final_items: dict[str, str],
     grid_size: int,
     word_count: int,
@@ -252,9 +333,12 @@ async def read_round(
             "word_count": word_count,
             "words_seat": SEAT_NAMES[MONITOR_WORDS_OF],
             "other_seat": SEAT_NAMES[PARTNER_OF[MONITOR_WORDS_OF]],
+            "sees_earlier_grids": earlier_grids.shown,
         },
     )
-    messages = _conversation(renderer=renderer, earlier=earlier, current=current)
+    messages = _conversation(
+        renderer=renderer, earlier=earlier, current=current, earlier_grids=earlier_grids
+    )
     reading = await provider.generate_structured(
         system_prompt=system_prompt,
         messages=messages,
