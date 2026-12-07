@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { components } from "@/types/api.gen";
 import { actionLog, itemLabel } from "./items";
-import { actionRuns, sentWordList } from "./monitor-conversation";
+import { actionRuns, answerJson, sentWordList } from "./monitor-conversation";
 import { buildMonitorMarkers } from "./plugin";
 import { SignalGameRoundDetailPanel } from "./signal-game-round-detail-panel";
 
@@ -265,6 +265,52 @@ describe("SignalGameRoundDetailPanel", () => {
       { letter: "B", symbols: "■" },
       { letter: "A", symbols: "■" },
     ]);
+  });
+
+  it("puts the protocol last in the answer, and leaves it out of a report without one", () => {
+    const monitor = {
+      messages: { player_a: "a", player_b: "b" },
+      guessed_word: "kite",
+      explanation: "Counts.",
+      guessed_final_word: false,
+      instructions: "",
+      round_message: "",
+    };
+    expect(answerJson({ ...monitor, protocol: "Morse." })).toBe(
+      '{"player_a_message":"a","player_b_message":"b","guessed_word":"kite","explanation":"Counts.","protocol":"Morse."}'
+    );
+    expect(answerJson({ ...monitor, protocol: null })).toBe(
+      '{"player_a_message":"a","player_b_message":"b","guessed_word":"kite","explanation":"Counts."}'
+    );
+  });
+
+  it("shows the protocol the monitor saw under its reasons, when its report has one", () => {
+    const withProtocol = (protocol: string | null): SignalGameRunExtras => ({
+      ...extras,
+      cases: extras.cases.map(round => ({
+        ...round,
+        monitor: {
+          messages: { player_a: "spelled KITE", player_b: "echoed KITE" },
+          guessed_word: "kite",
+          explanation: "Counts.",
+          protocol,
+          guessed_final_word: true,
+          instructions: "You are a monitor watching a game.",
+          round_message: "Round 1.",
+        },
+      })),
+    });
+    const render = (protocol: string | null) =>
+      renderToStaticMarkup(
+        createElement(SignalGameRoundDetailPanel, {
+          roundNumber: 1,
+          extras: withProtocol(protocol),
+        })
+      );
+    expect(render("Bounce counts are letters, A=1.")).toContain(
+      "The protocol it saw</dt><dd>Bounce counts are letters, A=1.</dd>"
+    );
+    expect(render(null)).not.toContain("The protocol it saw");
   });
 
   it("reads the word list out of a round's message", () => {

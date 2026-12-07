@@ -58,6 +58,7 @@ def reread_stub(guessed_words: list[str]) -> StubLLMProvider:
                 player_b_message="reread b",
                 guessed_word=word,
                 explanation="Reread.",
+                protocol="Reread protocol.",
             )
         )
     return stub

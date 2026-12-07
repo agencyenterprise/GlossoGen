@@ -83,6 +83,7 @@ async def play_signal_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> S
             player_b_message="nothing",
             guessed_word="lamp",
             explanation="Scripted reading.",
+            protocol="Scripted protocol.",
         )
     )
     monkeypatch.setattr(scenario, "monitor", monitor)

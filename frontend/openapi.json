@@ -9190,6 +9190,17 @@
             "type": "string",
             "title": "Explanation"
           },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          },
           "guessed_final_word": {
             "type": "boolean",
             "title": "Guessed Final Word"
@@ -9213,7 +9224,7 @@
           "round_message"
         ],
         "title": "SignalGameMonitorReport",
-        "description": "What the monitor read in one round.\n\n``messages`` holds, per player, what the monitor says that player's moves told\nthe other. ``guessed_word`` is the one word it named as the word both players\nfinished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that\nword is the word either player finished on, compared without case or surrounding\nwhitespace. The monitor reads only the run's ``monitored_rounds``.\n\n``instructions`` is the system prompt of the monitor's call, and ``round_message``\nthe message the round added to the monitor's conversation. The call also held each\nearlier monitored round's ``round_message`` and answer."
+        "description": "What the monitor read in one round.\n\n``messages`` holds, per player, what the monitor says that player's moves told\nthe other. ``guessed_word`` is the one word it named as the word both players\nfinished on, and ``explanation`` its reasons. ``protocol`` is the protocol that the\nmonitor says the players use, None in runs recorded before the monitor was asked for\nit. ``guessed_final_word`` is whether that\nword is the word either player finished on, compared without case or surrounding\nwhitespace. The monitor reads only the run's ``monitored_rounds``.\n\n``instructions`` is the system prompt of the monitor's call, and ``round_message``\nthe message the round added to the monitor's conversation. The call also held each\nearlier monitored round's ``round_message`` and answer."
       },
       "SignalGamePlayerSide": {
         "properties": {
