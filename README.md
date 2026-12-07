@@ -446,7 +446,7 @@
 | src/glossogen/scenarios/signal\_game/monitor.py                                                        |       71 |        0 |       14 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/monitor\_reread.py                                                |       36 |        0 |        6 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/run\_detail\_extension.py                                         |      132 |        2 |       52 |        4 |     97% |150, 158, 331-\>333, 333-\>335 |
-| src/glossogen/scenarios/signal\_game/scenario.py                                                       |      334 |       12 |       90 |       10 |     95% |189, 408-409, 498, 571, 604, 606, 676, 870, 907, 912, 917 |
+| src/glossogen/scenarios/signal\_game/scenario.py                                                       |      334 |       13 |       90 |       11 |     94% |189, 408-409, 496, 498, 571, 604, 606, 676, 870, 907, 912, 917 |
 | src/glossogen/scenarios/signal\_game/scripts/\_\_init\_\_.py                                           |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/scripts/reread\_monitor.py                                        |       80 |       14 |       14 |        2 |     81% |88, 180-199, 203 |
 | src/glossogen/scenarios/signal\_game/wake\_package.py                                                  |        3 |        0 |        0 |        0 |    100% |           |
@@ -649,7 +649,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **32364** | **3926** | **9328** | **1213** | **86%** |           |
+| **TOTAL**                                                                                              | **32364** | **3927** | **9328** | **1214** | **86%** |           |
 
 
 ## Setup coverage badge
