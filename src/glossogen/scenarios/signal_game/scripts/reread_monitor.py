@@ -2,7 +2,7 @@ r"""Reread the monitored rounds of finished signal_game runs with another monito
 
 Takes one or more run directories and a monitor model, rereads every run at once, writes
 each reread to the run's ``monitor_rereads`` folder and prints one table per run. When a
-run has not ended, has no monitor, or was already reread by this model, it names the run
+run has not ended, its monitor read no round, or this model already reread it, it names the run
 and calls no model:
 
     VIRTUAL_ENV= uv run --no-sync python -m \

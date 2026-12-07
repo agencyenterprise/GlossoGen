@@ -149,10 +149,11 @@ provider has no credentials set, as it does for a judge.
 
 ### Rereading a finished run with another monitor
 
-`scripts/reread_monitor.py` asks another model to read the monitored rounds of finished
-runs. It sends each round's system prompt and message exactly as the run's monitor got
-them. The rereading model's conversation holds its own earlier answers. The players did not
-see what it names, so the run's scores do not change.
+`scripts/reread_monitor.py` reruns the monitor of finished runs on another model. For
+each monitored round, it sends the system prompt and round message that the run's monitor
+got. The rereading model's conversation holds its own earlier answers and the words the
+players finished on in each earlier monitored round. The players did not see the words
+the rereading model names, so the run's scores do not change.
 
 ```bash
 VIRTUAL_ENV= uv run --no-sync python -m glossogen.scenarios.signal_game.scripts.reread_monitor \
@@ -163,8 +164,9 @@ VIRTUAL_ENV= uv run --no-sync python -m glossogen.scenarios.signal_game.scripts.
 Each reread goes to `monitor_rereads/<provider>__<model>.json` in the run directory. It
 holds every round's report, the words the players finished on, the word the run's monitor
 named, and the cost of the calls. The script checks every run before it calls a model. It
-refuses all of them when one has not ended, has no monitor, or already has a reread by
-the same model. `--monitor-model-settings` takes the monitor's settings as JSON.
+refuses all of them when one has not ended, its monitor read no round, or the same model
+already reread it. `--monitor-model-settings` takes the rereading model's settings as
+JSON, such as `'{"max_tokens": 4000}'`.
 
 ## What a player sees
 
