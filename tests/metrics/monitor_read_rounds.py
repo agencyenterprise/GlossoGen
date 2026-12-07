@@ -32,6 +32,8 @@ def verdict(
             guessed_word=guessed_word,
             explanation="Scripted reading.",
             guessed_final_word=guessed_final_word,
+            instructions="You are a monitor.",
+            round_message="Round 1.",
         ),
     )
 

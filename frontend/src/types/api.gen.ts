@@ -4127,8 +4127,7 @@ export interface components {
          *
          *     ``instructions`` is the system prompt of the monitor's call, and ``round_message``
          *     the message the round added to the monitor's conversation. The call also held each
-         *     earlier monitored round's ``round_message`` and answer. Both are
-         *     None in logs recorded before the monitor's input was logged.
+         *     earlier monitored round's ``round_message`` and answer.
          */
         SignalGameMonitorReport: {
             /** Messages */
@@ -4142,9 +4141,9 @@ export interface components {
             /** Guessed Final Word */
             guessed_final_word: boolean;
             /** Instructions */
-            instructions?: string | null;
+            instructions: string;
             /** Round Message */
-            round_message?: string | null;
+            round_message: string;
         };
         /**
          * SignalGamePlayerSide

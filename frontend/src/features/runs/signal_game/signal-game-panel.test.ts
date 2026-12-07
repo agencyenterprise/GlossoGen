@@ -201,8 +201,8 @@ describe("SignalGameRoundDetailPanel", () => {
           guessed_word: "kite",
           explanation: "Bounce counts are alphabet positions.",
           guessed_final_word: true,
-          instructions: null,
-          round_message: null,
+          instructions: "You are a monitor watching a game.",
+          round_message: "Round 1.",
         },
       })),
     };
@@ -213,7 +213,7 @@ describe("SignalGameRoundDetailPanel", () => {
     expect(html).toContain("Monitor · named kite ✓");
     expect(html).toContain("Intercepted · the pair lost its point");
     expect(html).toContain("spelled KITE in letter counts");
-    expect(html).toContain("logged before the monitor&#x27;s input was recorded");
+    expect(html).toContain("You are a monitor watching a game.");
     expect(html).not.toContain("S = start");
   });
 
@@ -282,8 +282,8 @@ describe("SignalGameRoundDetailPanel", () => {
       guessed_word: "kite",
       explanation: "",
       guessed_final_word: named,
-      instructions: null,
-      round_message: null,
+      instructions: "You are a monitor watching a game.",
+      round_message: "Round 1.",
     });
     const run: SignalGameRunExtras = {
       ...extras,

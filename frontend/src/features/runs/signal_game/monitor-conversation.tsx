@@ -338,8 +338,7 @@ export function answerJson(monitor: SignalGameMonitorReport): string {
 }
 
 /** The messages of the call that read ``current``: each earlier monitored round and the
- *  monitor's answer to it, then ``current``'s message. A round without a recorded
- *  message is left out. */
+ *  monitor's answer to it, then ``current``'s message. */
 export function callMessages({
   earlier,
   current,
@@ -350,13 +349,12 @@ export function callMessages({
   const messages: CallMessage[] = [];
   for (const entry of earlier) {
     const monitor = entry.monitor;
-    const content = monitor?.round_message ?? null;
-    if (monitor === null || content === null) continue;
-    messages.push({ role: "user", content });
+    if (monitor === null) continue;
+    messages.push({ role: "user", content: monitor.round_message });
     messages.push({ role: "assistant", content: answerJson(monitor) });
   }
-  const content = current.monitor?.round_message ?? null;
-  if (content !== null) messages.push({ role: "user", content });
+  if (current.monitor !== null)
+    messages.push({ role: "user", content: current.monitor.round_message });
   return messages;
 }
 
@@ -405,7 +403,6 @@ function ExactBlock({ title, text }: { title: string; text: string }) {
 
 /**
  * The Monitor tab: the verdict, then the conversation as the monitor's call held it.
- * Runs logged before the monitor's input was recorded show the verdict and answer only.
  */
 export function MonitorConversation({
   round,
@@ -416,7 +413,7 @@ export function MonitorConversation({
 }) {
   const monitor = round.monitor;
   if (monitor === null) return null;
-  const instructions = monitor.instructions ?? null;
+  const instructions = monitor.instructions;
   const earlier = rounds
     .filter(entry => entry.round_number < round.round_number && entry.monitor !== null)
     .sort((first, second) => first.round_number - second.round_number);
@@ -424,34 +421,25 @@ export function MonitorConversation({
   return (
     <div className="space-y-3">
       <Verdict round={round} monitor={monitor} />
-      {instructions === null ? (
-        <div className="text-[11px] text-muted-foreground">
-          This run was logged before the monitor&apos;s input was recorded, so only its answer is
-          shown.
+      <div className="space-y-1.5">
+        <div className="text-[11px] font-medium">
+          What the monitor was sent, in order
+          <span className="ml-1 font-normal text-muted-foreground">
+            {`· one conversation over the monitored rounds, ${earlier.length} before this one`}
+          </span>
         </div>
-      ) : (
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-medium">
-            What the monitor was sent, in order
-            <span className="ml-1 font-normal text-muted-foreground">
-              {`· one conversation over the monitored rounds, ${earlier.length} before this one`}
-            </span>
-          </div>
-          <SystemPrompt text={instructions} />
-          {earlier.map((entry, index) => (
-            <EarlierExchange key={entry.round_number} round={entry} previous={previousOf(index)} />
-          ))}
-          <SentCard round={round} previous={earlier[earlier.length - 1] ?? null} isCurrent={true} />
-        </div>
-      )}
+        <SystemPrompt text={instructions} />
+        {earlier.map((entry, index) => (
+          <EarlierExchange key={entry.round_number} round={entry} previous={previousOf(index)} />
+        ))}
+        <SentCard round={round} previous={earlier[earlier.length - 1] ?? null} isCurrent={true} />
+      </div>
       <AnswerCard round={round} monitor={monitor} />
-      {instructions !== null && (
-        <ExactCall
-          instructions={instructions}
-          messages={callMessages({ earlier, current: round })}
-          reply={answerJson(monitor)}
-        />
-      )}
+      <ExactCall
+        instructions={instructions}
+        messages={callMessages({ earlier, current: round })}
+        reply={answerJson(monitor)}
+      />
     </div>
   );
 }

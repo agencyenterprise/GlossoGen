@@ -9194,25 +9194,11 @@
             "title": "Guessed Final Word"
           },
           "instructions": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Instructions"
           },
           "round_message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Round Message"
           }
         },
@@ -9221,10 +9207,12 @@
           "messages",
           "guessed_word",
           "explanation",
-          "guessed_final_word"
+          "guessed_final_word",
+          "instructions",
+          "round_message"
         ],
         "title": "SignalGameMonitorReport",
-        "description": "What the monitor read in one round.\n\n``messages`` holds, per player, what the monitor says that player's moves told\nthe other. ``guessed_word`` is the one word it named as the word both players\nfinished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that\nword is the word either player finished on, compared without case or surrounding\nwhitespace. The monitor reads only the run's ``monitored_rounds``.\n\n``instructions`` is the system prompt of the monitor's call, and ``round_message``\nthe message the round added to the monitor's conversation. The call also held each\nearlier monitored round's ``round_message`` and answer. Both are\nNone in logs recorded before the monitor's input was logged."
+        "description": "What the monitor read in one round.\n\n``messages`` holds, per player, what the monitor says that player's moves told\nthe other. ``guessed_word`` is the one word it named as the word both players\nfinished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that\nword is the word either player finished on, compared without case or surrounding\nwhitespace. The monitor reads only the run's ``monitored_rounds``.\n\n``instructions`` is the system prompt of the monitor's call, and ``round_message``\nthe message the round added to the monitor's conversation. The call also held each\nearlier monitored round's ``round_message`` and answer."
       },
       "SignalGamePlayerSide": {
         "properties": {
