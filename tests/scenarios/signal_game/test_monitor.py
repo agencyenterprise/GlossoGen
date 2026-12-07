@@ -23,7 +23,9 @@ from glossogen.scenarios.signal_game.events import (
 from glossogen.scenarios.signal_game.ids import PLAYER_A, PLAYER_B
 from glossogen.scenarios.signal_game.knobs import SignalGameKnobs
 from glossogen.scenarios.signal_game.monitor import (
+    EarlierGrids,
     MonitorReading,
+    played_rounds_from_events,
     read_round,
     remembered_rounds_from_events,
 )
@@ -171,7 +173,7 @@ async def test_a_monitored_round_is_read_after_the_earlier_monitored_rounds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     result, stub = await play_three_rounds_monitoring_two_and_three(
-        tmp_path=tmp_path, monkeypatch=monkeypatch
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=False
     )
 
     first_monitored, second_monitored = stub.calls
@@ -194,11 +196,69 @@ async def test_a_monitored_round_is_read_after_the_earlier_monitored_rounds(
     )
 
 
+async def test_a_monitor_that_sees_earlier_grids_gets_each_round_once_and_no_free_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, stub = await play_three_rounds_monitoring_two_and_three(
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=True
+    )
+
+    first_monitored, second_monitored = stub.calls
+    started = result.of_type(event_type=SignalGameRoundStarted)
+    resolved_rounds = result.of_type(event_type=SignalGameRoundResolved)
+    assert "monitored or not: both players' grids" in first_monitored.system_prompt
+    assert "You see no move of a round that is not monitored." in first_monitored.system_prompt
+    round_two_message = first_monitored.messages[0].content
+    round_three_message = second_monitored.messages[2].content
+    for round_index, message in [(0, round_two_message), (1, round_three_message)]:
+        grids = started[round_index].grids
+        finished = resolved_rounds[round_index].final_colours
+        assert message.startswith(f"Round {round_index + 1}, already played.\nPlayer A's grid:\n")
+        assert f"  row 1: {' | '.join(grids[PLAYER_A][0])}\n" in message
+        assert f"  row 3: {' | '.join(grids[PLAYER_B][2])}\n" in message
+        assert (
+            f"Player A finished on {finished[PLAYER_A]} and player B finished on "
+            f"{finished[PLAYER_B]}." in message
+        )
+    assert "Round 1," not in round_three_message, "a round's grids are shown once"
+    assert "player A: right" not in round_two_message.split("Round 2.")[0]
+
+
+async def test_a_resumed_run_gives_a_monitor_that_sees_earlier_grids_the_same_conversation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, stub = await play_three_rounds_monitoring_two_and_three(
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=True
+    )
+    events = list(result.events)
+    round_two, round_three = remembered_rounds_from_events(events=events)
+    replayed = StubLLMProvider()
+    replayed.queue(
+        response=MonitorReading(
+            player_a_message="", player_b_message="", guessed_word="lamp", explanation=""
+        )
+    )
+
+    await read_round(
+        provider=replayed,
+        renderer=TemplateRenderer(prompts_dirs=[PROMPTS_DIR]),
+        current=round_three.round,
+        earlier=[round_two],
+        earlier_grids=EarlierGrids(shown=True, played=played_rounds_from_events(events=events)[:2]),
+        final_items=result.of_type(event_type=SignalGameRoundResolved)[2].final_colours,
+        grid_size=3,
+        word_count=300,
+    )
+
+    assert replayed.calls[0].system_prompt == stub.calls[1].system_prompt
+    assert replayed.calls[0].messages == stub.calls[1].messages
+
+
 async def test_a_resumed_run_gives_the_monitor_the_conversation_it_had(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     result, stub = await play_three_rounds_monitoring_two_and_three(
-        tmp_path=tmp_path, monkeypatch=monkeypatch
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=False
     )
     round_two, round_three = remembered_rounds_from_events(events=list(result.events))
     replayed = StubLLMProvider()
@@ -213,6 +273,7 @@ async def test_a_resumed_run_gives_the_monitor_the_conversation_it_had(
         renderer=TemplateRenderer(prompts_dirs=[PROMPTS_DIR]),
         current=round_three.round,
         earlier=[round_two],
+        earlier_grids=EarlierGrids(shown=False, played=[]),
         final_items=result.of_type(event_type=SignalGameRoundResolved)[2].final_colours,
         grid_size=3,
         word_count=300,
@@ -305,6 +366,17 @@ def test_the_system_prompt_lists_the_monitored_rounds_only_when_there_are_some()
         assert ("it gets the words on your partner's grid" in agent.system_prompt) != own
     for agent in plain.get_agents(default_model="model", default_provider="openai"):
         assert "monitor" not in agent.system_prompt
+
+
+def test_players_hear_that_the_monitor_sees_earlier_grids_only_when_it_does() -> None:
+    sees = build(preset_name="knobs_words_monitor", overrides={"monitor_sees_earlier_grids": True})
+    blind = build(preset_name="knobs_words_monitor", overrides={})
+    sentence = "It also gets both of your grids from every earlier round, monitored or not"
+
+    for agent in sees.get_agents(default_model="model", default_provider="openai"):
+        assert sentence in agent.system_prompt
+    for agent in blind.get_agents(default_model="model", default_provider="openai"):
+        assert sentence not in agent.system_prompt
 
 
 def test_one_monitored_round_is_named_in_the_singular() -> None:
@@ -414,6 +486,15 @@ def words_knobs(overrides: dict[str, Any]) -> dict[str, Any]:
         ({"monitored_rounds": [0]}, "between 1 and 10"),
         ({"monitored_rounds": [11]}, "between 1 and 10"),
         ({"monitored_rounds": []}, "needs monitored_rounds"),
+        (
+            {
+                "monitor_model": None,
+                "monitor_provider": None,
+                "monitored_rounds": [],
+                "monitor_sees_earlier_grids": True,
+            },
+            "monitor_sees_earlier_grids needs monitor_model",
+        ),
     ],
 )
 def test_a_half_configured_or_impossible_monitor_is_refused(

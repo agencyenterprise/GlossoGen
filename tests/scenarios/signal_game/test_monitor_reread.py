@@ -12,7 +12,9 @@ from glossogen.models.event import SimulationEnded
 from glossogen.run_storage.run_file_paths import event_log_path
 from glossogen.scenarios.signal_game.ids import PLAYER_A, PLAYER_B
 from glossogen.scenarios.signal_game.monitor import (
+    EarlierGrids,
     MonitorReading,
+    played_rounds_from_events,
     remembered_rounds_from_events,
 )
 from glossogen.scenarios.signal_game.monitor_reread import (
@@ -61,11 +63,37 @@ def reread_stub(guessed_words: list[str]) -> StubLLMProvider:
     return stub
 
 
+async def test_the_reread_of_a_run_whose_monitor_saw_earlier_grids_gets_them_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, run_monitor = await play_three_rounds_monitoring_two_and_three(
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=True
+    )
+    rereader = reread_stub(guessed_words=["kite", "harp"])
+    events = list(result.events)
+
+    await reread_rounds(
+        provider=rereader,
+        renderer=TemplateRenderer(prompts_dirs=[PROMPTS_DIR]),
+        originals=remembered_rounds_from_events(events=events),
+        earlier_grids=EarlierGrids(shown=True, played=played_rounds_from_events(events=events)),
+        grid_size=3,
+        word_count=300,
+    )
+
+    first, second = rereader.calls
+    original_first, original_second = run_monitor.calls
+    assert first.system_prompt == original_first.system_prompt
+    assert first.messages == original_first.messages
+    assert second.messages[0] == original_second.messages[0]
+    assert second.messages[2] == original_second.messages[2]
+
+
 async def test_the_reread_gets_the_runs_rounds_and_remembers_its_own_answers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     result, run_monitor = await play_three_rounds_monitoring_two_and_three(
-        tmp_path=tmp_path, monkeypatch=monkeypatch
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=False
     )
     rereader = reread_stub(guessed_words=["kite", "harp"])
 
@@ -73,6 +101,7 @@ async def test_the_reread_gets_the_runs_rounds_and_remembers_its_own_answers(
         provider=rereader,
         renderer=TemplateRenderer(prompts_dirs=[PROMPTS_DIR]),
         originals=remembered_rounds_from_events(events=list(result.events)),
+        earlier_grids=EarlierGrids(shown=False, played=[]),
         grid_size=3,
         word_count=300,
     )
@@ -94,7 +123,7 @@ async def test_a_reread_names_a_final_word_when_it_names_the_word_a_player_finis
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     result, _ = await play_three_rounds_monitoring_two_and_three(
-        tmp_path=tmp_path, monkeypatch=monkeypatch
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=False
     )
     originals = remembered_rounds_from_events(events=list(result.events))
     finished_on = originals[0].final_words["A"]
@@ -104,6 +133,7 @@ async def test_a_reread_names_a_final_word_when_it_names_the_word_a_player_finis
         provider=rereader,
         renderer=TemplateRenderer(prompts_dirs=[PROMPTS_DIR]),
         originals=originals,
+        earlier_grids=EarlierGrids(shown=False, played=[]),
         grid_size=3,
         word_count=300,
     )
@@ -116,7 +146,7 @@ async def test_an_unfinished_run_and_a_run_without_a_monitor_are_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monitored, _ = await play_three_rounds_monitoring_two_and_three(
-        tmp_path=tmp_path / "monitored", monkeypatch=monkeypatch
+        tmp_path=tmp_path / "monitored", monkeypatch=monkeypatch, sees_earlier_grids=False
     )
     unfinished = [event for event in monitored.events if not isinstance(event, SimulationEnded)]
     free = await play(
@@ -147,7 +177,7 @@ async def test_the_command_saves_each_reread_and_refuses_a_second_by_the_same_mo
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     result, _ = await play_three_rounds_monitoring_two_and_three(
-        tmp_path=tmp_path, monkeypatch=monkeypatch
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=False
     )
     run_dir = tmp_path / "1796000000"
     run_dir.mkdir()
@@ -181,7 +211,7 @@ async def test_a_run_whose_calls_fail_does_not_stop_the_others_being_saved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     result, _ = await play_three_rounds_monitoring_two_and_three(
-        tmp_path=tmp_path, monkeypatch=monkeypatch
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=False
     )
     failing_dir, saved_dir = tmp_path / "1796000001", tmp_path / "1796000002"
     for run_dir in (failing_dir, saved_dir):

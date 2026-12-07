@@ -1,8 +1,9 @@
 """Rereading a finished run's monitored rounds with another monitor model.
 
 The reread monitor gets each monitored round as the run's own monitor got it: the same
-system prompt, the same round message, and, from its second round on, the words the
-players finished on in the round before. Its conversation holds its own earlier answers,
+system prompt and the same round message: from its second round on, the words the
+players finished on in the round before, and, in a run whose monitor saw earlier grids,
+those grids. Its conversation holds its own earlier answers,
 not the run's monitor's. The players never saw what it names, so the run's scores stay as
 they were: a reread records only which word this monitor would have named.
 
@@ -22,6 +23,7 @@ from glossogen.models.agent_model_settings import JudgeModelSettings
 from glossogen.models.event import SimulationEnded
 from glossogen.scenarios.signal_game.events import SignalGameMonitorReport
 from glossogen.scenarios.signal_game.monitor import (
+    EarlierGrids,
     RememberedRound,
     read_round,
     remembered_rounds_from_events,
@@ -76,11 +78,13 @@ async def reread_rounds(
     provider: LLMProvider,
     renderer: TemplateRenderer,
     originals: list[RememberedRound],
+    earlier_grids: EarlierGrids,
     grid_size: int,
     word_count: int,
 ) -> list[RereadRound]:
     """Ask ``provider`` to read each of ``originals`` in order, in one conversation that
-    holds its own earlier answers."""
+    holds its own earlier answers, and the earlier rounds' grids when ``earlier_grids``
+    shows them."""
     memory: list[RememberedRound] = []
     rounds: list[RereadRound] = []
     for original in originals:
@@ -89,6 +93,7 @@ async def reread_rounds(
             renderer=renderer,
             current=original.round,
             earlier=memory,
+            earlier_grids=earlier_grids,
             final_items=original.final_words,
             grid_size=grid_size,
             word_count=word_count,
