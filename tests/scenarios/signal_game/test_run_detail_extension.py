@@ -271,10 +271,13 @@ async def test_each_wait_reaches_the_panel_after_the_action_it_followed(
     )
     [final_wait] = [wait for wait in side_a.waits if wait.wait_for == "next_round"]
     assert final_wait.reasoning == "My square is final."
-    # Both players had ended by then, so the wait follows the round's last action.
-    assert final_wait.after_sequence == max(
+    # The wait follows player A's own end_round. The players run concurrently, so
+    # player B may end before or after the wait: either way it falls inside the round.
+    assert side_a.end_sequence is not None
+    last_sequence = max(
         side.end_sequence for side in round_view.players if side.end_sequence is not None
     )
+    assert side_a.end_sequence <= final_wait.after_sequence <= last_sequence
 
 
 async def test_a_wait_without_the_knob_reaches_the_panel_without_a_sentence(
