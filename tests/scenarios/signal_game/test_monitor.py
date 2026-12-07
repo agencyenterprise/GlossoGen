@@ -410,15 +410,15 @@ def test_players_told_the_monitor_is_a_human_hear_they_rather_than_it() -> None:
     )
     it_sentences = [
         "It does not see either grid, but it gets the words on",
-        "It remembers every earlier monitored round: the moves, the words it got, the word it "
-        "named",
+        "It remembers every earlier monitored round:",
+        "the moves, the words it got, the word it named,",
         "It also gets both of your grids from every earlier round",
         "It sees no move of a round that is not monitored.",
     ]
     they_sentences = [
         "They do not see either grid, but they get the words on",
-        "They remember every earlier monitored round: the moves, the words they got, the word they "
-        "named",
+        "They remember every earlier monitored round:",
+        "the moves, the words they got, the word they named,",
         "They also get both of your grids from every earlier round",
         "They see no move of a round that is not monitored.",
     ]
