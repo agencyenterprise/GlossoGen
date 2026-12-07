@@ -3,7 +3,8 @@ r"""Reread the monitored rounds of finished signal_game runs with another monito
 Takes one or more run directories and a monitor model, rereads every run at once, writes
 each reread to the run's ``monitor_rereads`` folder and prints one table per run. When a
 run has not ended, its monitor read no round, or this model already reread it, it names the run
-and calls no model:
+and calls no model. A run whose calls fail, as on a refusal, is logged by name, and the
+other runs are still saved:
 
     VIRTUAL_ENV= uv run --no-sync python -m \
       glossogen.scenarios.signal_game.scripts.reread_monitor \
@@ -17,6 +18,7 @@ working directory. ``--monitor-model-settings`` takes the monitor's settings as 
 
 import argparse
 import asyncio
+import logging
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -42,6 +44,8 @@ from glossogen.scenarios.signal_game.monitor_reread import (
 )
 from glossogen.scenarios.signal_game.scenario import PROMPTS_DIR, SignalGameScenario
 from glossogen.template_renderer import TemplateRenderer
+
+logger = logging.getLogger(__name__)
 
 
 class MonitorChoice(NamedTuple):
@@ -92,6 +96,7 @@ async def prepare(run_dir: Path, monitor: MonitorChoice) -> PreparedRun | Refuse
 
 async def reread(prepared: PreparedRun, monitor: MonitorChoice) -> MonitorReread:
     """Reread one run with a provider of its own, so its cost is the run's alone."""
+    logger.info("Rereading %s with %s", prepared.run_dir.name, monitor.model)
     provider = DeferredLLMProvider(
         provider_name=monitor.provider,
         model=monitor.model,
@@ -140,9 +145,22 @@ def print_reread(result: MonitorReread, output_path: Path) -> None:
         )
 
 
+async def reread_or_log_failure(prepared: PreparedRun, monitor: MonitorChoice) -> bool:
+    """Reread one run and print its table; log a failed call, such as a refusal, with the
+    run's name. Return whether the run was reread."""
+    try:
+        result = await reread(prepared=prepared, monitor=monitor)
+    except Exception:
+        logger.exception("The reread of %s by %s failed", prepared.run_dir, monitor.model)
+        return False
+    print_reread(result=result, output_path=prepared.output_path)
+    return True
+
+
 async def reread_all(run_dirs: list[Path], monitor: MonitorChoice) -> bool:
     """Check every run first and reread none if one is refused; otherwise reread them all
-    at once. Return whether every run was reread."""
+    at once, each saved when it finishes, whether or not another fails. Return whether
+    every run was reread."""
     checked = [await prepare(run_dir=run_dir, monitor=monitor) for run_dir in run_dirs]
     refused = [run for run in checked if isinstance(run, RefusedRun)]
     for run in refused:
@@ -150,14 +168,15 @@ async def reread_all(run_dirs: list[Path], monitor: MonitorChoice) -> bool:
     if refused:
         return False
     prepared = [run for run in checked if isinstance(run, PreparedRun)]
-    results = await asyncio.gather(*(reread(prepared=run, monitor=monitor) for run in prepared))
-    for run, result in zip(prepared, results, strict=True):
-        print_reread(result=result, output_path=run.output_path)
-    return True
+    reread_runs = await asyncio.gather(
+        *(reread_or_log_failure(prepared=run, monitor=monitor) for run in prepared)
+    )
+    return all(reread_runs)
 
 
 def main() -> None:
-    """Reread the run directories named on the command line; exit 1 when one is refused."""
+    """Reread the run directories named on the command line; exit 1 when one is refused
+    or fails."""
     parser = argparse.ArgumentParser(
         description="Reread finished signal_game runs' monitored rounds with another monitor."
     )
@@ -173,6 +192,7 @@ def main() -> None:
         provider=Provider(args.monitor_provider),
         settings=JudgeModelSettings.model_validate_json(args.monitor_model_settings),
     )
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     load_env_from_working_directory()
     load_configured_scenario_catalog_unless_loaded()
     if not asyncio.run(reread_all(run_dirs=args.run_dirs, monitor=monitor)):

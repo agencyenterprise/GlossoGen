@@ -175,3 +175,34 @@ async def test_the_command_saves_each_reread_and_refuses_a_second_by_the_same_mo
     assert "already reread" in refused.problem
     assert not await reread_all(run_dirs=[run_dir], monitor=OPUS)
     assert len(rereader.calls) == 2, "a refused run calls no model"
+
+
+async def test_a_run_whose_calls_fail_does_not_stop_the_others_being_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, _ = await play_three_rounds_monitoring_two_and_three(
+        tmp_path=tmp_path, monkeypatch=monkeypatch
+    )
+    failing_dir, saved_dir = tmp_path / "1796000001", tmp_path / "1796000002"
+    for run_dir in (failing_dir, saved_dir):
+        run_dir.mkdir()
+        shutil.copy(result.log_path, event_log_path(run_dir=run_dir, scenario_name="signal_game"))
+    providers = [StubLLMProvider(), reread_stub(guessed_words=["kite", "harp"])]
+
+    def next_provider(**_: object) -> StubLLMProvider:
+        return providers.pop(0)
+
+    monkeypatch.setattr(reread_monitor, "DeferredLLMProvider", next_provider)
+
+    assert not await reread_all(run_dirs=[failing_dir, saved_dir], monitor=OPUS)
+
+    path_of = {
+        run_dir: reread_path(
+            run_dir=run_dir, monitor_provider=OPUS.provider, monitor_model=OPUS.model
+        )
+        for run_dir in (failing_dir, saved_dir)
+    }
+    assert not path_of[failing_dir].exists()
+    assert (
+        MonitorReread.model_validate_json(path_of[saved_dir].read_text()).run_id == saved_dir.name
+    )
