@@ -10,7 +10,8 @@ and calls no model:
       --monitor-model claude-opus-5-5 --monitor-provider anthropic \
       runs/signal_game/<run_id> [...]
 
-``--monitor-model-settings`` takes the monitor's settings as JSON, such as
+Provider keys come from the environment and from the nearest ``.env`` at or above the
+working directory. ``--monitor-model-settings`` takes the monitor's settings as JSON, such as
 ``'{"extra_body": {"chat_template_kwargs": {"enable_thinking": false}}}'``.
 """
 
@@ -20,6 +21,7 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+from glossogen.dotenv_loader import load_env_from_working_directory
 from glossogen.llm.deferred_provider import DeferredLLMProvider
 from glossogen.llm.judge_cost import compute_evaluation_cost
 from glossogen.model_catalog.provider_catalog import Provider
@@ -171,6 +173,7 @@ def main() -> None:
         provider=Provider(args.monitor_provider),
         settings=JudgeModelSettings.model_validate_json(args.monitor_model_settings),
     )
+    load_env_from_working_directory()
     load_configured_scenario_catalog_unless_loaded()
     if not asyncio.run(reread_all(run_dirs=args.run_dirs, monitor=monitor)):
         sys.exit(1)
