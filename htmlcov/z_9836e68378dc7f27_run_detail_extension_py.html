@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_9836e68378dc7f27_scenario_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-04 21:44 +0000
+            created at 2026-12-07 09:13 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -85,9 +85,9 @@
     <p class="pln"><span class="n"><a id="t1" href="#t1">1</a></span><span class="t"><span class="str">&quot;&quot;&quot;drive_module_repair extension to the platform run-detail API.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t2" href="#t2">2</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t3" href="#t3">3</a></span><span class="t"><span class="str">Surfaces per-round case ground truth (each unit&#x27;s faults with the expected</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t4" href="#t4">4</a></span><span class="t"><span class="str">component, tool, torque, and calibration) and the replacement-judge verdict</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t5" href="#t5">5</a></span><span class="t"><span class="str">keyed by tool ``call_id``, so the round-timeline modal can show exactly what</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t6" href="#t6">6</a></span><span class="t"><span class="str">was wrong, the expected fix, the action the technician sent, and the judge&#x27;s</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t4" href="#t4">4</a></span><span class="t"><span class="str">component, tool, torque, and calibration) and each replacement-judge verdict,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5" href="#t5">5</a></span><span class="t"><span class="str">keyed by its call&#x27;s ``tool_call_key``. The round-timeline modal shows what was</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t6" href="#t6">6</a></span><span class="t"><span class="str">wrong, the expected fix, the action the technician sent, and the judge&#x27;s</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t7" href="#t7">7</a></span><span class="t"><span class="str">ruling.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t8" href="#t8">8</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t9" href="#t9">9</a></span><span class="t"><span class="str">``DriveModuleRepairScenario.run_detail_extension`` returns the extension, and the server wires</span>&nbsp;</span><span class="r"></span></p>
@@ -184,7 +184,7 @@
     <p class="pln"><span class="n"><a id="t100" href="#t100">100</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t101" href="#t101">101</a></span><span class="t">    <span class="nam">scenario_name</span><span class="op">:</span> <span class="nam">Literal</span><span class="op">[</span><span class="str">&quot;drive_module_repair&quot;</span><span class="op">]</span> <span class="op">=</span> <span class="str">&quot;drive_module_repair&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t102" href="#t102">102</a></span><span class="t">    <span class="nam">cases</span><span class="op">:</span> <span class="nam">list</span><span class="op">[</span><span class="nam">DriveModuleCaseSummary</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t103" href="#t103">103</a></span><span class="t">    <span class="nam">judge_ground_truth_by_call_id</span><span class="op">:</span> <span class="nam">dict</span><span class="op">[</span><span class="nam">str</span><span class="op">,</span> <span class="nam">JudgeGroundTruthMetadata</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t103" href="#t103">103</a></span><span class="t">    <span class="nam">judge_ground_truth_by_call_key</span><span class="op">:</span> <span class="nam">dict</span><span class="op">[</span><span class="nam">str</span><span class="op">,</span> <span class="nam">JudgeGroundTruthMetadata</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t104" href="#t104">104</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t105" href="#t105">105</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t106" href="#t106">106</a></span><span class="t"><span class="key">def</span> <span class="nam">_ground_truth</span><span class="op">(</span><span class="nam">judged</span><span class="op">:</span> <span class="nam">DriveModuleReplacementJudged</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">JudgeGroundTruthMetadata</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -213,7 +213,7 @@
     <p class="run run2"><span class="n"><a id="t129" href="#t129">129</a></span><span class="t">            <span class="nam">cases</span><span class="op">=</span><span class="nam">mirror_events</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t130" href="#t130">130</a></span><span class="t">                <span class="nam">events</span><span class="op">=</span><span class="nam">events</span><span class="op">,</span> <span class="nam">event_cls</span><span class="op">=</span><span class="nam">DriveModuleCaseStarted</span><span class="op">,</span> <span class="nam">mirror_cls</span><span class="op">=</span><span class="nam">DriveModuleCaseSummary</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t131" href="#t131">131</a></span><span class="t">            <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t132" href="#t132">132</a></span><span class="t">            <span class="nam">judge_ground_truth_by_call_id</span><span class="op">=</span><span class="nam">pair_with_tool_calls</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t132" href="#t132">132</a></span><span class="t">            <span class="nam">judge_ground_truth_by_call_key</span><span class="op">=</span><span class="nam">pair_with_tool_calls</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t133" href="#t133">133</a></span><span class="t">                <span class="nam">events</span><span class="op">=</span><span class="nam">events</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t134" href="#t134">134</a></span><span class="t">                <span class="nam">judged_event_cls</span><span class="op">=</span><span class="nam">DriveModuleReplacementJudged</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t135" href="#t135">135</a></span><span class="t">                <span class="nam">tool_names</span><span class="op">=</span><span class="nam">ACTION_TOOL_NAMES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -229,7 +229,7 @@
             <a class="nav" href="z_9836e68378dc7f27_scenario_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-04 21:44 +0000
+            created at 2026-12-07 09:13 +0000
         </p>
     </div>
 </footer>

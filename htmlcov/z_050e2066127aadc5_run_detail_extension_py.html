@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_050e2066127aadc5_scenario_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-04 21:44 +0000
+            created at 2026-12-07 09:13 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -86,8 +86,8 @@
     <p class="pln"><span class="n"><a id="t2" href="#t2">2</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t3" href="#t3">3</a></span><span class="t"><span class="str">Surfaces per-round anomaly ground truth (each stage&#x27;s cockpit alarm,</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t4" href="#t4">4</a></span><span class="t"><span class="str">panel observation, telemetry readout, and expected corrective action) and</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t5" href="#t5">5</a></span><span class="t"><span class="str">the actuation-judge verdict keyed by tool ``call_id``, so the round-timeline</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t6" href="#t6">6</a></span><span class="t"><span class="str">modal can show what the crew observed and what the correct fix was.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5" href="#t5">5</a></span><span class="t"><span class="str">each actuation-judge verdict, keyed by its call&#x27;s ``tool_call_key``. The</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t6" href="#t6">6</a></span><span class="t"><span class="str">round-timeline modal shows what the crew observed and what the correct fix was.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t7" href="#t7">7</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t8" href="#t8">8</a></span><span class="t"><span class="str">``OrbitalAnomalyScenario.run_detail_extension`` returns the extension, and the server wires</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t9" href="#t9">9</a></span><span class="t"><span class="str">:class:`OrbitalAnomalyRunExtras` into the discriminated-union</span>&nbsp;</span><span class="r"></span></p>
@@ -161,7 +161,7 @@
     <p class="pln"><span class="n"><a id="t77" href="#t77">77</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t78" href="#t78">78</a></span><span class="t">    <span class="nam">scenario_name</span><span class="op">:</span> <span class="nam">Literal</span><span class="op">[</span><span class="str">&quot;orbital_anomaly&quot;</span><span class="op">]</span> <span class="op">=</span> <span class="str">&quot;orbital_anomaly&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t79" href="#t79">79</a></span><span class="t">    <span class="nam">cases</span><span class="op">:</span> <span class="nam">list</span><span class="op">[</span><span class="nam">OrbitalAnomalyCaseSummary</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t80" href="#t80">80</a></span><span class="t">    <span class="nam">judge_ground_truth_by_call_id</span><span class="op">:</span> <span class="nam">dict</span><span class="op">[</span><span class="nam">str</span><span class="op">,</span> <span class="nam">JudgeGroundTruthMetadata</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t80" href="#t80">80</a></span><span class="t">    <span class="nam">judge_ground_truth_by_call_key</span><span class="op">:</span> <span class="nam">dict</span><span class="op">[</span><span class="nam">str</span><span class="op">,</span> <span class="nam">JudgeGroundTruthMetadata</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t81" href="#t81">81</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t82" href="#t82">82</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t83" href="#t83">83</a></span><span class="t"><span class="key">def</span> <span class="nam">_ground_truth</span><span class="op">(</span><span class="nam">judged</span><span class="op">:</span> <span class="nam">OrbitalAnomalyActuationJudged</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">JudgeGroundTruthMetadata</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -192,7 +192,7 @@
     <p class="run run2"><span class="n"><a id="t108" href="#t108">108</a></span><span class="t">                <span class="nam">event_cls</span><span class="op">=</span><span class="nam">OrbitalAnomalyCaseStarted</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t109" href="#t109">109</a></span><span class="t">                <span class="nam">mirror_cls</span><span class="op">=</span><span class="nam">OrbitalAnomalyCaseSummary</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">            <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">            <span class="nam">judge_ground_truth_by_call_id</span><span class="op">=</span><span class="nam">pair_with_tool_calls</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">            <span class="nam">judge_ground_truth_by_call_key</span><span class="op">=</span><span class="nam">pair_with_tool_calls</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">                <span class="nam">events</span><span class="op">=</span><span class="nam">events</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t113" href="#t113">113</a></span><span class="t">                <span class="nam">judged_event_cls</span><span class="op">=</span><span class="nam">OrbitalAnomalyActuationJudged</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t114" href="#t114">114</a></span><span class="t">                <span class="nam">tool_names</span><span class="op">=</span><span class="nam">frozenset</span><span class="op">(</span><span class="op">{</span><span class="nam">ACTUATE_PANEL_TOOL</span><span class="op">}</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -208,7 +208,7 @@
             <a class="nav" href="z_050e2066127aadc5_scenario_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-04 21:44 +0000
+            created at 2026-12-07 09:13 +0000
         </p>
     </div>
 </footer>
