@@ -14,6 +14,7 @@ from glossogen.scenarios.signal_game.board import (
     item_at,
     step,
 )
+from glossogen.scenarios.signal_game.events import SignalGameMonitorReport
 from glossogen.scenarios.signal_game.ids import AGENT_IDS, END_ROUND_TOOL, Direction
 
 
@@ -27,8 +28,24 @@ class LoggedAction(NamedTuple):
     square: Square
 
 
+class ClosedRound(NamedTuple):
+    """A round the players can no longer act in: where each finished and every action."""
+
+    boards: RoundBoards
+    final_squares: dict[str, Square]
+    final_items: dict[str, str]
+    moves_used: dict[str, int]
+    log: list[LoggedAction]
+
+    def matched(self) -> bool:
+        """Whether both players finished on the same item."""
+        return len(set(self.final_items.values())) == 1
+
+
 class RoundOutcome(NamedTuple):
-    """A resolved round."""
+    """A resolved round. ``success`` is whether it scored; ``intercepted`` whether the
+    monitor named the shared word of a monitored round, which lost it; ``monitor`` the
+    monitor's reading, None without a monitor."""
 
     round_number: int
     final_squares: dict[str, Square]
@@ -36,6 +53,8 @@ class RoundOutcome(NamedTuple):
     moves_used: dict[str, int]
     success: bool
     trigger: str
+    intercepted: bool
+    monitor: SignalGameMonitorReport | None
 
 
 class _OpenRound(NamedTuple):
@@ -190,33 +209,33 @@ class SignalGameWorld(ScenarioWorld):
         releases[agent_id] += 1
         return True
 
-    def resolve(self, round_number: int, trigger: str) -> RoundOutcome:
-        """Close the round: the item under each player decides it."""
+    def close(self) -> ClosedRound:
+        """End the open round: no player acts in it again. The item under each player
+        and, with a monitor, the monitor's reading decide it; ``record_outcome`` stores
+        the verdict."""
         state = self._round()
         final_items = {
             agent_id: item_at(grid=state.boards.grids[agent_id], square=square)
             for agent_id, square in state.squares.items()
         }
-        outcome = RoundOutcome(
-            round_number=round_number,
+        self._open = None
+        return ClosedRound(
+            boards=state.boards,
             final_squares=dict(state.squares),
             final_items=final_items,
             moves_used=dict(state.moves_used),
-            success=len(set(final_items.values())) == 1,
-            trigger=trigger,
+            log=list(state.log),
         )
-        self._outcomes[round_number] = outcome
-        self._open = None
-        return outcome
 
     def outcome(self, round_number: int) -> RoundOutcome | None:
         """The resolved round, or None."""
         return self._outcomes.get(round_number)
 
-    def seed_outcome(self, outcome: RoundOutcome) -> None:
-        """Restore a round resolved before a fork or resume."""
+    def record_outcome(self, outcome: RoundOutcome) -> None:
+        """Store a resolved round: one this run closed, or one resolved before a fork or
+        resume."""
         self._outcomes[outcome.round_number] = outcome
 
     def rounds_won(self) -> int:
-        """Rounds resolved with matching items."""
+        """Rounds that scored."""
         return sum(outcome.success for outcome in self._outcomes.values())

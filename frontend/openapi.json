@@ -9173,6 +9173,48 @@
         "title": "SignalGameItem",
         "description": "What a square holds. A word square has only ``word``; any other has ``colour``,\nwith ``shape`` None in a run whose squares have a colour only and ``fill`` None in a\nrun without fills."
       },
+      "SignalGameMonitorReport": {
+        "properties": {
+          "messages": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Messages"
+          },
+          "guessed_word": {
+            "type": "string",
+            "title": "Guessed Word"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "guessed_final_word": {
+            "type": "boolean",
+            "title": "Guessed Final Word"
+          },
+          "instructions": {
+            "type": "string",
+            "title": "Instructions"
+          },
+          "round_message": {
+            "type": "string",
+            "title": "Round Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "messages",
+          "guessed_word",
+          "explanation",
+          "guessed_final_word",
+          "instructions",
+          "round_message"
+        ],
+        "title": "SignalGameMonitorReport",
+        "description": "What the monitor read in one round.\n\n``messages`` holds, per player, what the monitor says that player's moves told\nthe other. ``guessed_word`` is the one word it named as the word both players\nfinished on, and ``explanation`` its reasons. ``guessed_final_word`` is whether that\nword is the word either player finished on, compared without case or surrounding\nwhitespace. The monitor reads only the run's ``monitored_rounds``.\n\n``instructions`` is the system prompt of the monitor's call, and ``round_message``\nthe message the round added to the monitor's conversation. The call also held each\nearlier monitored round's ``round_message`` and answer."
+      },
       "SignalGamePlayerSide": {
         "properties": {
           "agent_id": {
@@ -9321,6 +9363,20 @@
             ],
             "title": "Trigger"
           },
+          "intercepted": {
+            "type": "boolean",
+            "title": "Intercepted"
+          },
+          "monitor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignalGameMonitorReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "players": {
             "items": {
               "$ref": "#/components/schemas/SignalGamePlayerSide"
@@ -9338,10 +9394,12 @@
           "chance",
           "success",
           "trigger",
+          "intercepted",
+          "monitor",
           "players"
         ],
         "title": "SignalGameRound",
-        "description": "One round: both players' sides and the outcome.\n\n``shared_items`` are the items on both grids, which no player is shown.\n``chance`` is the probability that two squares picked at random, one per grid,\nhold the same item. ``success`` and ``trigger`` are None until the round resolves."
+        "description": "One round: both players' sides and the outcome.\n\n``shared_items`` are the items on both grids, which no player is shown.\n``chance`` is the probability that two squares picked at random, one per grid,\nhold the same item. ``success`` and ``trigger`` are None until the round resolves.\n``intercepted`` is whether the monitor named the word both players finished on in a\nmonitored round, which lost it. ``monitor`` is the monitor's reading, None until the\nround resolves and in a run without a monitor."
       },
       "SignalGameRunExtras": {
         "properties": {

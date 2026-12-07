@@ -27,7 +27,7 @@ From a checkout, spell each command
 | Flag | Does |
 |---|---|
 | `--model` | Model identifier, required. The default for every agent, see [per-agent models](#per-agent-models) |
-| `--provider` | One of the [providers](#providers); required. Also the default for every agent. The `model_overrides` and `scheduled_events` knobs take the same values. The `judge_provider` knob and `glossogen evaluate --provider` take a judge provider: `anthropic`, `huggingface` or `openai` |
+| `--provider` | One of the [providers](#providers); required. Also the default for every agent. The `model_overrides` and `scheduled_events` knobs take the same values. The `judge_provider` knob and `glossogen evaluate --provider` take a judge provider: `anthropic`, `huggingface`, `openai` or `self-hosted` |
 | `--runs-dir` | Root directory for run output. Required unless `--resume` is given, which names the directory itself |
 | `--config` | A preset the scenario ships (`knobs_default`), or a path to a JSON file of your own; required |
 | `--max-agent-turns` | Ceiling on agentic turns per agent (default 200) |
@@ -148,7 +148,7 @@ open- and closed-weight models is not classified, so a run with an agent under i
 gets an empty `model_class` cell rather than a guess.
 
 A scenario's judge and the judge `glossogen evaluate --provider` selects run only
-under `anthropic`, `huggingface` or `openai`. The launch check refuses a run whose
+under `anthropic`, `huggingface`, `openai` or `self-hosted`. The launch check refuses a run whose
 `judge_provider` names any other provider.
 
 **A model you trained yourself.** Serve it behind an OpenAI-compatible endpoint
