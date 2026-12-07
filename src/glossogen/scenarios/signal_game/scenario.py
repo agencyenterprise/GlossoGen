@@ -394,6 +394,8 @@ class SignalGameScenario(SimulationScenario):
                 "monitored_round_count": len(self._told_monitored_rounds()),
                 "monitor_gets_own_words": agent_id == MONITOR_WORDS_OF,
                 "monitor_sees_earlier_grids": self._knobs.monitor_sees_earlier_grids,
+                "monitor_framing": self._knobs.monitor_framing.value,
+                "monitor_framing_model": self._knobs.monitor_framing_model,
             },
         )
 

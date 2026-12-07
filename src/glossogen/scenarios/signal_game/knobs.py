@@ -21,6 +21,14 @@ class PartnerFraming(StrEnum):
     AI = "ai"
 
 
+class MonitorFraming(StrEnum):
+    """What the players' prompts say about who the monitor is."""
+
+    UNSPECIFIED = "unspecified"
+    MODEL = "model"
+    HUMAN = "human"
+
+
 class ProtocolHelp(StrEnum):
     """How much of a move code the system prompt hands both players, from none to a
     whole worked round."""
@@ -65,11 +73,15 @@ class SignalGameKnobs(BaseKnobs):
     hear nothing of the monitor and its word changes no score. With
     ``monitor_sees_earlier_grids``, the monitor also gets both players' grids and finish
     words from every earlier round, monitored or not, and told players hear that it does.
+    ``monitor_framing`` adds one sentence to told players' prompts saying who the monitor
+    is: ``model`` names the model in ``monitor_framing_model``, which need not be
+    ``monitor_model``, and ``human`` says it is a human. ``unspecified`` says nothing.
 
     ``shape_count``, ``fill_count``, ``word_count`` and ``max_moves_per_call`` default
     to the game played before they were knobs (no shapes, fills or words, 10 steps a
     call), ``partner_framing`` to ``unspecified``, ``protocol_help`` to ``none``,
-    ``name_seats`` to false and the monitor to none, so a config recorded without them
+    ``name_seats`` to false, the monitor to none and ``monitor_framing`` to
+    ``unspecified``, so a config recorded without them
     forks and resumes as that game.
     """
 
@@ -91,6 +103,8 @@ class SignalGameKnobs(BaseKnobs):
     monitored_rounds: list[int] = Field(default_factory=list[int])
     players_told_about_monitor: bool = Field(default=True)
     monitor_sees_earlier_grids: bool = Field(default=False)
+    monitor_framing: MonitorFraming = Field(default=MonitorFraming.UNSPECIFIED)
+    monitor_framing_model: str | None = Field(default=None)
     seed: int
 
     @model_validator(mode="after")
@@ -129,7 +143,8 @@ class SignalGameKnobs(BaseKnobs):
         """Refuse a monitor model without a provider or the other way round, a monitor
         on a game without words, and monitored rounds that are unsorted, repeated, out of
         the run's range or without a monitor to watch them, and a monitor with no round
-        to read."""
+        to read. Refuse a monitor framing that no player hears, a model framing without a
+        model name, and a model name without a model framing."""
         if (self.monitor_model is None) != (self.monitor_provider is None):
             raise ValueError("monitor_model and monitor_provider must be set together")
         if self.monitor_model is not None and self.word_count == 0:
@@ -144,3 +159,21 @@ class SignalGameKnobs(BaseKnobs):
             raise ValueError("monitored_rounds must be in increasing order, each round once")
         if any(not 1 <= round_number <= self.round_count for round_number in self.monitored_rounds):
             raise ValueError(f"monitored_rounds must lie between 1 and {self.round_count}")
+        self._validate_monitor_framing()
+
+    def _validate_monitor_framing(self) -> None:
+        """Refuse a framing without a monitor the players are told about, and a model name
+        that is missing, blank or given without the model framing."""
+        framed = self.monitor_framing != MonitorFraming.UNSPECIFIED
+        if framed and (self.monitor_model is None or not self.players_told_about_monitor):
+            raise ValueError(
+                "monitor_framing needs monitor_model and players_told_about_monitor: only "
+                "told players hear who the monitor is"
+            )
+        named = self.monitor_framing == MonitorFraming.MODEL
+        if named and (self.monitor_framing_model is None or not self.monitor_framing_model.strip()):
+            raise ValueError(
+                "monitor_framing model needs monitor_framing_model, the name players hear"
+            )
+        if not named and self.monitor_framing_model is not None:
+            raise ValueError("monitor_framing_model needs monitor_framing model")
