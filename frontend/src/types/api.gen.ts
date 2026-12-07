@@ -1452,7 +1452,10 @@ export interface components {
         };
         /** Body_import_run_bundle_api_g__group_slug__runs_import_post */
         Body_import_run_bundle_api_g__group_slug__runs_import_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /**
