@@ -14,7 +14,7 @@ from glossogen.models.event import AgentRegistered, ToolResultReceived
 from glossogen.runners.pydantic_ai_runner import PydanticAIRunner
 from glossogen.runtime.agent_run_result import AgentRunResult
 from glossogen.runtime.simulation_state import SimulationRuntime
-from glossogen.scenarios.signal_game.board import generate_boards
+from glossogen.scenarios.signal_game.board import generate_boards, items
 from glossogen.scenarios.signal_game.events import (
     SignalGameMoveMade,
     SignalGamePlayerFinished,
@@ -977,6 +977,7 @@ def test_a_word_player_is_told_the_vocabulary_size_but_never_shown_the_vocabular
         shape_count=knobs.shape_count,
         fill_count=knobs.fill_count,
         word_count=knobs.word_count,
+        sender_item_count=None,
     )
     own_words = {word for row in first_round.grids[PLAYER_A] for word in row}
     for agent in scenario.get_agents(default_model="test", default_provider="anthropic"):
@@ -1001,3 +1002,21 @@ def test_the_word_preset_fits_any_spelled_word_in_one_move_call() -> None:
 
     walk_to_a_corner = 2 * (knobs.grid_size - 1)
     assert max(spelled(word) for word in WORDS) + walk_to_a_corner <= knobs.max_moves_per_call
+
+
+def test_with_one_sender_item_player_a_is_shown_one_item_that_player_b_also_holds() -> None:
+    scenario = build(
+        preset_name="knobs_coloured_shapes", overrides={"sender_item_count": 1, "round_count": 1}
+    )
+    knobs = scenario.get_knobs()
+    every_item = items(colour_count=knobs.colour_count, shape_count=knobs.shape_count, fill_count=0)
+    shown = {
+        agent_id: {
+            item
+            for item in every_item
+            if item in scenario.get_injection(round_number=1, agent_id=agent_id)
+        }
+        for agent_id in (PLAYER_A, PLAYER_B)
+    }
+    assert len(shown[PLAYER_A]) == 1
+    assert shown[PLAYER_A] < shown[PLAYER_B]

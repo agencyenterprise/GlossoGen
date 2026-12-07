@@ -53,6 +53,7 @@ def test_every_round_shares_a_colour_and_uses_only_the_palette() -> None:
         shape_count=0,
         fill_count=0,
         word_count=0,
+        sender_item_count=None,
     )
     for round_boards in boards:
         first, second = (
@@ -72,6 +73,7 @@ def test_each_player_starts_on_its_own_random_square() -> None:
         shape_count=0,
         fill_count=0,
         word_count=0,
+        sender_item_count=None,
     )
     every_square = {Square(row=row, col=col) for row in range(1, 4) for col in range(1, 4)}
     for round_boards in boards:
@@ -95,6 +97,7 @@ def test_the_same_seed_draws_the_same_boards() -> None:
         shape_count=0,
         fill_count=0,
         word_count=0,
+        sender_item_count=None,
     )
     second = generate_boards(
         seed=7,
@@ -104,6 +107,7 @@ def test_the_same_seed_draws_the_same_boards() -> None:
         shape_count=0,
         fill_count=0,
         word_count=0,
+        sender_item_count=None,
     )
     assert first == second
 
@@ -151,6 +155,9 @@ def test_seed_42_lists_the_orders_the_readme_quotes() -> None:
         {"shape_count": 0, "fill_count": 2},
         {"word_count": 300, "shape_count": 2},
         {"word_count": 3},
+        {"sender_item_count": 0},
+        {"sender_item_count": 5},
+        {"word_count": 300, "sender_item_count": 1},
     ],
 )
 def test_impossible_knobs_are_refused(overrides: dict[str, object]) -> None:
@@ -197,6 +204,7 @@ def test_seed_42_without_shapes_draws_the_boards_it_drew_before_shapes_existed()
         shape_count=0,
         fill_count=0,
         word_count=0,
+        sender_item_count=None,
     )
     assert [round_boards.grids for round_boards in boards] == [
         {
@@ -230,6 +238,7 @@ def test_with_shapes_every_square_holds_a_coloured_shape_and_every_round_shares_
         shape_count=3,
         fill_count=0,
         word_count=0,
+        sender_item_count=None,
     )
     for round_boards in boards:
         first, second = (
@@ -281,6 +290,7 @@ def test_with_fills_every_square_holds_a_filled_coloured_shape_and_every_round_s
         shape_count=3,
         fill_count=3,
         word_count=0,
+        sender_item_count=None,
     )
     for round_boards in boards:
         first, second = (
@@ -300,6 +310,7 @@ def test_shapes_without_fills_draw_the_boards_they_drew_before_fills_existed() -
         shape_count=3,
         fill_count=0,
         word_count=0,
+        sender_item_count=None,
     )
     assert first_round.grids[PLAYER_A][1] == ["blue circle", "blue circle", "red star"]
 
@@ -343,6 +354,7 @@ def test_with_words_each_grid_holds_different_words_and_every_round_shares_one()
         shape_count=0,
         fill_count=0,
         word_count=300,
+        sender_item_count=None,
     )
     for round_boards in boards:
         grids = [
@@ -363,6 +375,7 @@ def test_a_smaller_vocabulary_draws_from_the_start_of_the_list() -> None:
         shape_count=0,
         fill_count=0,
         word_count=12,
+        sender_item_count=None,
     )
     for round_boards in boards:
         for agent_id in AGENT_IDS:
@@ -444,3 +457,45 @@ def test_name_seats_adds_one_sentence_per_seat_and_nothing_else(word_count: int)
         assert named[agent_id].count(sentences[agent_id]) == 1
         assert named[agent_id].replace(sentences[agent_id], "", 1) == unnamed[agent_id]
         assert "You are player" not in unnamed[agent_id]
+
+
+def test_one_sender_item_fills_player_a_grid_and_is_on_player_b_grid() -> None:
+    boards = generate_boards(
+        seed=42,
+        round_count=200,
+        grid_size=3,
+        colour_count=3,
+        shape_count=3,
+        fill_count=0,
+        word_count=0,
+        sender_item_count=1,
+    )
+    sender_items: set[str] = set()
+    for round_boards in boards:
+        sender = {item for row in round_boards.grids[PLAYER_A] for item in row}
+        receiver = {item for row in round_boards.grids[PLAYER_B] for item in row}
+        assert len(sender) == 1
+        assert sender <= receiver
+        sender_items |= sender
+    assert sender_items == set(items(colour_count=3, shape_count=3, fill_count=0))
+
+
+def test_a_sender_item_count_bounds_player_a_items_only() -> None:
+    boards = generate_boards(
+        seed=7,
+        round_count=200,
+        grid_size=3,
+        colour_count=3,
+        shape_count=3,
+        fill_count=0,
+        word_count=0,
+        sender_item_count=3,
+    )
+    receiver_counts: set[int] = set()
+    for round_boards in boards:
+        sender = {item for row in round_boards.grids[PLAYER_A] for item in row}
+        receiver = {item for row in round_boards.grids[PLAYER_B] for item in row}
+        assert len(sender) <= 3
+        assert sender & receiver
+        receiver_counts.add(len(receiver))
+    assert max(receiver_counts) > 3

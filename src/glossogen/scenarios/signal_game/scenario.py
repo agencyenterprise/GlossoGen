@@ -267,6 +267,7 @@ class SignalGameScenario(SimulationScenario):
             shape_count=knobs.shape_count,
             fill_count=knobs.fill_count,
             word_count=knobs.word_count,
+            sender_item_count=knobs.sender_item_count,
         )
         # A word grid shows no colours, so its players are listed none.
         colour_count = knobs.colour_count

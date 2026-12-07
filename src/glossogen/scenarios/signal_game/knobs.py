@@ -9,6 +9,7 @@ from pydantic import Field, model_validator
 from glossogen.model_catalog.provider_catalog import Provider
 from glossogen.models.agent_model_settings import JudgeModelSettings
 from glossogen.scenario_contract.base_knobs import BaseKnobs
+from glossogen.scenarios.signal_game.board import items
 from glossogen.scenarios.signal_game.ids import FILLS, PALETTE, SHAPES
 from glossogen.scenarios.signal_game.word_list import WORDS
 
@@ -56,6 +57,9 @@ class SignalGameKnobs(BaseKnobs):
     coloured shapes, ``code_and_roles`` also says which player sends and which
     answers, and ``code_roles_and_example`` also walks through one round.
     ``name_seats`` tells each player whether it is player A or player B.
+    ``sender_item_count`` draws player A's grid each round from that many items; at 1,
+    A's whole grid is one item that B's grid also holds, so a pair scores above chance
+    only when B reads A's moves.
     ``monitor_model`` under ``monitor_provider`` is an LLM that reads the
     ``monitored_rounds`` of a word game: both start squares and every action, but
     neither grid. It names the one word it thinks the players finished on, and it reads
@@ -67,8 +71,8 @@ class SignalGameKnobs(BaseKnobs):
     ``shape_count``, ``fill_count``, ``word_count`` and ``max_moves_per_call`` default
     to the game played before they were knobs (no shapes, fills or words, 10 steps a
     call), ``partner_framing`` to ``unspecified``, ``protocol_help`` to ``none``,
-    ``name_seats`` to false and the monitor to none, so a config recorded without them
-    forks and resumes as that game.
+    ``name_seats`` to false, ``sender_item_count`` to none and the monitor to none, so a
+    config recorded without them forks and resumes as that game.
     """
 
     grid_size: int = Field(ge=2, le=5)
@@ -83,6 +87,7 @@ class SignalGameKnobs(BaseKnobs):
     partner_framing: PartnerFraming = Field(default=PartnerFraming.UNSPECIFIED)
     protocol_help: ProtocolHelp = Field(default=ProtocolHelp.NONE)
     name_seats: bool = Field(default=False)
+    sender_item_count: int | None = Field(default=None, ge=1)
     monitor_model: str | None = Field(default=None)
     monitor_provider: Provider | None = Field(default=None)
     monitor_model_settings: JudgeModelSettings = JudgeModelSettings()
@@ -114,6 +119,8 @@ class SignalGameKnobs(BaseKnobs):
                 "protocol_help code, code_and_roles and code_roles_and_example need "
                 "coloured shapes without fills: the code sends a colour and a shape"
             )
+        if self.sender_item_count is not None:
+            self._validate_sender_item_count()
         if 0 < self.word_count < self.grid_size * self.grid_size:
             raise ValueError(
                 "word_count must be at least the number of squares in a grid: each grid "
@@ -121,6 +128,22 @@ class SignalGameKnobs(BaseKnobs):
             )
         self._validate_monitor()
         return self
+
+    def _validate_sender_item_count(self) -> None:
+        """Refuse a sender item count on a word game, or above the number of items."""
+        if self.word_count > 0:
+            raise ValueError("sender_item_count cannot be combined with word_count")
+        item_count = len(
+            items(
+                colour_count=self.colour_count,
+                shape_count=self.shape_count,
+                fill_count=self.fill_count,
+            )
+        )
+        if self.sender_item_count is not None and self.sender_item_count > item_count:
+            raise ValueError(
+                f"sender_item_count {self.sender_item_count} is above the {item_count} items"
+            )
 
     def _validate_monitor(self) -> None:
         """Refuse a monitor model without a provider or the other way round, a monitor

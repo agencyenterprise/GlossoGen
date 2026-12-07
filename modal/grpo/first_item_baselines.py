@@ -45,6 +45,7 @@ def seed_baselines(*, config: dict[str, Any], seed: int) -> Baselines:
         shape_count=config["shape_count"],
         fill_count=config["fill_count"],
         word_count=config["word_count"],
+        sender_item_count=None,
     )
     for board in boards:
         for player, grid in board.grids.items():

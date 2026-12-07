@@ -11,7 +11,14 @@ agents read them. ``up`` lowers the row and ``left`` lowers the column.
 import random
 from typing import NamedTuple
 
-from glossogen.scenarios.signal_game.ids import AGENT_IDS, FILLS, PALETTE, SHAPES, Direction
+from glossogen.scenarios.signal_game.ids import (
+    AGENT_IDS,
+    FILLS,
+    PALETTE,
+    PLAYER_A,
+    SHAPES,
+    Direction,
+)
 from glossogen.scenarios.signal_game.word_list import WORDS
 
 _STEPS: dict[Direction, tuple[int, int]] = {
@@ -148,6 +155,16 @@ def _draw_grid(
     return [[rng.choice(choices) for _ in range(grid_size)] for _ in range(grid_size)]
 
 
+def player_choices(
+    rng: random.Random, choices: list[str], agent_id: str, sender_item_count: int | None
+) -> list[str]:
+    """The items ``agent_id``'s grid is drawn from this round: ``sender_item_count`` of
+    ``choices`` for player A when it is set, else all of them."""
+    if sender_item_count is None or agent_id != PLAYER_A:
+        return choices
+    return rng.sample(choices, sender_item_count)
+
+
 def generate_boards(
     seed: int,
     round_count: int,
@@ -156,6 +173,7 @@ def generate_boards(
     shape_count: int,
     fill_count: int,
     word_count: int,
+    sender_item_count: int | None,
 ) -> list[RoundBoards]:
     """Every round's grids and start squares, drawn from ``seed``.
 
@@ -167,6 +185,10 @@ def generate_boards(
 
     With words, each grid holds different words, drawn from the first ``word_count``
     words of the vocabulary, again redrawn until the two grids share one.
+
+    With ``sender_item_count``, player A's grid is drawn each round from that many
+    items, picked at random from ``items``; at 1, every square of A's grid holds the
+    same item, and the redraw puts that item on B's grid.
 
     Each player's start square is drawn separately, uniformly over its grid, as
     in the paper. Starts come from their own generator, so a seed gives the
@@ -182,7 +204,15 @@ def generate_boards(
         while True:
             grids = {
                 agent_id: _draw_grid(
-                    rng=rng, choices=choices, vocabulary=vocabulary, grid_size=grid_size
+                    rng=rng,
+                    choices=player_choices(
+                        rng=rng,
+                        choices=choices,
+                        agent_id=agent_id,
+                        sender_item_count=sender_item_count,
+                    ),
+                    vocabulary=vocabulary,
+                    grid_size=grid_size,
                 )
                 for agent_id in AGENT_IDS
             }
