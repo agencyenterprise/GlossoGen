@@ -2906,8 +2906,8 @@ Leave out what the run's event log already holds: the scenario description, the 
 and the briefings. <a href="https://github.com/agencyenterprise/GlossoGen/blob/main/src/glossogen/scenarios/veyru/README.md#analyzing-runs">veyru</a> and
 <a href="https://github.com/agencyenterprise/GlossoGen/blob/main/src/glossogen/scenarios/signal_game/README.md#analyzing-runs">signal_game</a> are examples.</p>
 <h3 id="run-detail-extension">Run-detail extension<a class="headerlink" href="#run-detail-extension" title="Permanent link">&para;</a></h3>
-<p>For per-round ground truth, judge metadata keyed by tool <code>call_id</code>, or custom SSE
-events on the run-detail API. The scenario class returns the extension:</p>
+<p>For per-round ground truth, judge metadata keyed by each tool call's agent id and
+<code>call_id</code>, or custom SSE events on the run-detail API. The scenario class returns the extension:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nd">@classmethod</span>
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">run_detail_extension</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ScenarioRunDetailExtension</span><span class="p">:</span>
 <a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    <span class="k">return</span> <span class="n">VeyruRunDetailExtension</span><span class="p">()</span>
