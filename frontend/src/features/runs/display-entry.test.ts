@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { components } from "@/types/api.gen";
 import { DEFAULT_SCENARIO_PLUGIN } from "./default-plugin";
-import { mergeEntries, notificationDisplaysByCallId } from "./display-entry";
+import { mergeEntries, notificationDisplaysByCallKey } from "./display-entry";
 import type { ScenarioPlugin } from "./scenario-plugin";
+import { toolCallKey } from "./tool-call-key";
 
 type ToolUseEntry = components["schemas"]["ToolUseEntry"];
 
@@ -15,10 +16,10 @@ const WAKE_RESULT = JSON.stringify({
   lifecycle: [],
 });
 
-function readNotifications(callId: string, result: string): ToolUseEntry {
+function readNotifications(agentId: string, callId: string, result: string): ToolUseEntry {
   return {
-    message_id: `tool-${callId}`,
-    sender_agent_id: "crafter_1",
+    message_id: `tool-${agentId}-${callId}`,
+    sender_agent_id: agentId,
     timestamp: "2026-10-09T06:14:00.000Z",
     round_number: 1,
     tool_name: "read_notifications",
@@ -31,11 +32,11 @@ function readNotifications(callId: string, result: string): ToolUseEntry {
 }
 
 describe("a read_notifications result a scenario rendered itself", () => {
-  it("is split from its call and paired by call_id whatever its type", () => {
+  it("is split from its call and paired by its call key whatever its type", () => {
     const entries = mergeEntries(
       [],
       [],
-      [readNotifications("c1", WAKE_RESULT)],
+      [readNotifications("crafter_1", "c1", WAKE_RESULT)],
       [],
       [],
       {},
@@ -46,7 +47,7 @@ describe("a read_notifications result a scenario rendered itself", () => {
     const result = entries.find(e => e.is_notification_result);
     expect(call?.paired_message_id).toBe(result?.message_id);
     expect(result?.paired_message_id).toBe(call?.message_id);
-    expect(result?.call_id).toBe("c1");
+    expect(result?.call_key).toBe(toolCallKey("crafter_1", "c1"));
     expect(result?.notification_display).toBeNull();
   });
 
@@ -56,16 +57,55 @@ describe("a read_notifications result a scenario rendered itself", () => {
       renderNotification: ({ payload }) => (payload.type === "wake" ? "rendered wake" : null),
     };
     const toolUse = [
-      readNotifications("c1", WAKE_RESULT),
-      readNotifications("c2", JSON.stringify({ type: "no_activity", detail: "No new messages." })),
-      readNotifications("c3", "not json"),
+      readNotifications("crafter_1", "c1", WAKE_RESULT),
+      readNotifications(
+        "crafter_1",
+        "c2",
+        JSON.stringify({ type: "no_activity", detail: "No new messages." })
+      ),
+      readNotifications("crafter_1", "c3", "not json"),
     ];
-    const displays = notificationDisplaysByCallId(toolUse, plugin);
-    expect(displays).toEqual({ c1: "rendered wake" });
+    const displays = notificationDisplaysByCallKey(toolUse, plugin);
+    expect(displays).toEqual({ [toolCallKey("crafter_1", "c1")]: "rendered wake" });
     const entries = mergeEntries([], [], toolUse, [], [], {}, {}, displays);
-    const rendered = entries.find(e => e.is_notification_result && e.call_id === "c1");
+    const rendered = entries.find(
+      e => e.is_notification_result && e.call_key === toolCallKey("crafter_1", "c1")
+    );
     expect(rendered?.notification_display).toBe("rendered wake");
-    expect(entries.some(e => e.is_notification_result && e.call_id === "c3")).toBe(false);
+    expect(
+      entries.some(e => e.is_notification_result && e.call_key === toolCallKey("crafter_1", "c3"))
+    ).toBe(false);
+  });
+});
+
+describe("two agents that log the same call_id", () => {
+  it("keep their own call keys and their own judge verdicts", () => {
+    const toolUse = [
+      readNotifications("player_a", "read_notifications:28", WAKE_RESULT),
+      readNotifications("player_b", "read_notifications:28", WAKE_RESULT),
+    ];
+    const verdictA = { expected_actions: "a", judge_match: true, judge_explanation: "a" };
+    const verdictB = { expected_actions: "b", judge_match: false, judge_explanation: "b" };
+    const entries = mergeEntries(
+      [],
+      [],
+      toolUse,
+      [],
+      [],
+      {
+        [toolCallKey("player_a", "read_notifications:28")]: verdictA,
+        [toolCallKey("player_b", "read_notifications:28")]: verdictB,
+      },
+      {},
+      {}
+    );
+    const calls = entries.filter(e => e.is_tool_use);
+    expect(calls.map(e => [e.sender_agent_id, e.judge_metadata])).toEqual([
+      ["player_a", verdictA],
+      ["player_b", verdictB],
+    ]);
+    const keys = entries.filter(e => e.is_notification_result).map(e => e.call_key);
+    expect(new Set(keys).size).toBe(2);
   });
 });
 
@@ -74,7 +114,10 @@ describe("an unrecognized event", () => {
     const entries = mergeEntries(
       [],
       [],
-      [readNotifications("c1", WAKE_RESULT), readNotifications("c2", "not json")],
+      [
+        readNotifications("crafter_1", "c1", WAKE_RESULT),
+        readNotifications("crafter_1", "c2", "not json"),
+      ],
       [],
       [
         {
@@ -90,10 +133,10 @@ describe("an unrecognized event", () => {
       {}
     );
     expect(entries.map(e => (e.is_unrecognized ? e.event_type : e.message_id))).toEqual([
-      "tool-c1",
-      "tool-c2",
+      "tool-crafter_1-c1",
+      "tool-crafter_1-c2",
       "gone_board_dealt",
-      "tool-c1-result",
+      "tool-crafter_1-c1-result",
     ]);
     const unrecognized = entries.find(e => e.is_unrecognized)!;
     expect(unrecognized.sender_agent_id).toBe("");

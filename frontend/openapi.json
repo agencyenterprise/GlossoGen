@@ -4035,7 +4035,7 @@
           "expected_to_slot"
         ],
         "title": "ContainerYardMoveMetadata",
-        "description": "Verdict for a single ``move_container`` call attached by ``call_id``.\n\n``expected_from_slot`` / ``expected_to_slot`` are the batch container's\nground-truth intake slot and target bay for the step the move targeted,\nuseful for showing \"expected vs submitted\" inline."
+        "description": "Verdict for a single ``move_container`` call attached by its tool-call key.\n\n``expected_from_slot`` / ``expected_to_slot`` are the batch container's\nground-truth intake slot and target bay for the step the move targeted,\nuseful for showing \"expected vs submitted\" inline."
       },
       "ContainerYardMoveVerdict": {
         "properties": {
@@ -4081,18 +4081,18 @@
             "type": "array",
             "title": "Cases"
           },
-          "move_metadata_by_call_id": {
+          "move_metadata_by_call_key": {
             "additionalProperties": {
               "$ref": "#/components/schemas/ContainerYardMoveMetadata"
             },
             "type": "object",
-            "title": "Move Metadata By Call Id"
+            "title": "Move Metadata By Call Key"
           }
         },
         "type": "object",
         "required": [
           "cases",
-          "move_metadata_by_call_id"
+          "move_metadata_by_call_key"
         ],
         "title": "ContainerYardRunExtras",
         "description": "Scenario-specific run-detail payload surfaced for container-yard runs."
@@ -4844,18 +4844,18 @@
             "type": "array",
             "title": "Cases"
           },
-          "judge_ground_truth_by_call_id": {
+          "judge_ground_truth_by_call_key": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JudgeGroundTruthMetadata"
             },
             "type": "object",
-            "title": "Judge Ground Truth By Call Id"
+            "title": "Judge Ground Truth By Call Key"
           }
         },
         "type": "object",
         "required": [
           "cases",
-          "judge_ground_truth_by_call_id"
+          "judge_ground_truth_by_call_key"
         ],
         "title": "DriveModuleRepairRunExtras",
         "description": "Scenario-specific run-detail payload surfaced for drive_module_repair runs."
@@ -7153,18 +7153,18 @@
             "type": "array",
             "title": "Cases"
           },
-          "judge_ground_truth_by_call_id": {
+          "judge_ground_truth_by_call_key": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JudgeGroundTruthMetadata"
             },
             "type": "object",
-            "title": "Judge Ground Truth By Call Id"
+            "title": "Judge Ground Truth By Call Key"
           }
         },
         "type": "object",
         "required": [
           "cases",
-          "judge_ground_truth_by_call_id"
+          "judge_ground_truth_by_call_key"
         ],
         "title": "OrbitalAnomalyRunExtras",
         "description": "Scenario-specific run-detail payload surfaced for orbital_anomaly runs."
@@ -9588,7 +9588,7 @@
           "explanation"
         ],
         "title": "SpotSubmissionMetadata",
-        "description": "Verdict for a single ``submit_differences`` call attached by ``call_id``."
+        "description": "Verdict for a single ``submit_differences`` call attached by its tool-call key."
       },
       "SpotTheDifferenceCaseSummary": {
         "properties": {
@@ -9658,26 +9658,26 @@
             "type": "array",
             "title": "Cases"
           },
-          "submission_metadata_by_call_id": {
+          "submission_metadata_by_call_key": {
             "additionalProperties": {
               "$ref": "#/components/schemas/SpotSubmissionMetadata"
             },
             "type": "object",
-            "title": "Submission Metadata By Call Id"
+            "title": "Submission Metadata By Call Key"
           },
-          "judge_ground_truth_by_call_id": {
+          "judge_ground_truth_by_call_key": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JudgeGroundTruthMetadata"
             },
             "type": "object",
-            "title": "Judge Ground Truth By Call Id"
+            "title": "Judge Ground Truth By Call Key"
           }
         },
         "type": "object",
         "required": [
           "cases",
-          "submission_metadata_by_call_id",
-          "judge_ground_truth_by_call_id"
+          "submission_metadata_by_call_key",
+          "judge_ground_truth_by_call_key"
         ],
         "title": "SpotTheDifferenceRunExtras",
         "description": "Scenario-specific run-detail payload surfaced for spot_the_difference runs."
@@ -10306,12 +10306,12 @@
               }
             ]
           },
-          "judge_ground_truth_by_call_id": {
+          "judge_ground_truth_by_call_key": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JudgeGroundTruthMetadata"
             },
             "type": "object",
-            "title": "Judge Ground Truth By Call Id"
+            "title": "Judge Ground Truth By Call Key"
           }
         },
         "type": "object",
@@ -10320,7 +10320,7 @@
           "swap_point",
           "intern_join",
           "intern_takeover",
-          "judge_ground_truth_by_call_id"
+          "judge_ground_truth_by_call_key"
         ],
         "title": "VeyruRunExtras",
         "description": "Scenario-specific run-detail payload surfaced for Veyru runs."

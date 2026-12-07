@@ -3,7 +3,7 @@
  *
  * Shows the expected vs submitted slot move, the accept/soft-reject/reject
  * verdict, and the individual structural checks. Mounted via the scenario
- * plug-in's `renderToolMetadata` hook, keyed by tool `call_id`.
+ * plug-in's `renderToolMetadata` hook, keyed by `toolCallKey`.
  */
 
 import { cn } from "@/shared/lib/cn";

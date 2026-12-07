@@ -50,7 +50,7 @@ interface ChatEntryRowProps {
   forkPointMessageId: string | null;
   messageRefs: RefObject<Map<string, HTMLDivElement>>;
   onSelectAgent: (agentId: string) => void;
-  setHoveredCallId: (callId: string | null) => void;
+  setHoveredCallKey: (callKey: string | null) => void;
   jumpToMessage: (messageId: string) => void;
 }
 
@@ -66,7 +66,7 @@ export const ChatEntryRow = memo(function ChatEntryRow({
   forkPointMessageId,
   messageRefs,
   onSelectAgent,
-  setHoveredCallId,
+  setHoveredCallKey,
   jumpToMessage,
 }: ChatEntryRowProps) {
   const entry = row.entry;
@@ -154,8 +154,8 @@ export const ChatEntryRow = memo(function ChatEntryRow({
               messageRefs.current.delete(entry.message_id);
             }
           }}
-          onMouseEnter={hasLinkedPair ? () => setHoveredCallId(entry.call_id) : undefined}
-          onMouseLeave={hasLinkedPair ? () => setHoveredCallId(null) : undefined}
+          onMouseEnter={hasLinkedPair ? () => setHoveredCallKey(entry.call_key) : undefined}
+          onMouseLeave={hasLinkedPair ? () => setHoveredCallKey(null) : undefined}
           onClick={hasLinkedPair ? () => jumpToMessage(entry.paired_message_id) : undefined}
           className={cn(
             "group/entry relative",

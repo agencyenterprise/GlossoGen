@@ -16,6 +16,7 @@ import aiofiles
 import orjson
 
 from glossogen.models.glossogen_build import GlossogenBuild
+from glossogen.models.tool_call_key import tool_call_key
 from glossogen.run_storage.jsonl_lines import JsonObjectLines, rewrite_json_objects
 
 logger = logging.getLogger(__name__)
@@ -32,31 +33,39 @@ def drop_simulation_ended(event_dict: dict[str, Any]) -> bool:
     return event_dict.get("event_type") == "simulation_ended"
 
 
-def _call_ids_without_response(records: Iterable[dict[str, Any]]) -> set[str]:
-    """The ids of the invoked tool calls that no ``llm_response_received`` in ``records`` holds."""
+def _call_keys_without_response(records: Iterable[dict[str, Any]]) -> set[str]:
+    """The ``tool_call_key`` of each invoked tool call that no ``llm_response_received`` in
+    ``records`` holds."""
     invoked: set[str] = set()
     held: set[str] = set()
     for record in records:
         event_type = record.get("event_type")
         if event_type == "tool_call_invoked":
-            invoked.add(record["call_id"])
+            invoked.add(tool_call_key(agent_id=record["agent_id"], call_id=record["call_id"]))
         elif event_type == "llm_response_received":
-            held.update(call["call_id"] for call in record["tool_calls"])
+            held.update(
+                tool_call_key(agent_id=record["agent_id"], call_id=call["call_id"])
+                for call in record["tool_calls"]
+            )
     return invoked - held
 
 
 def _responses_holding(
-    records: Iterable[dict[str, Any]], call_ids: set[str]
+    records: Iterable[dict[str, Any]], call_keys: set[str]
 ) -> list[dict[str, Any]]:
-    """Each ``llm_response_received`` in ``records`` that holds one of ``call_ids``.
+    """Each ``llm_response_received`` in ``records`` that holds one of ``call_keys``.
 
-    Each response keeps only the calls in ``call_ids``.
+    Each response keeps only the calls in ``call_keys``.
     """
     responses: list[dict[str, Any]] = []
     for record in records:
         if record.get("event_type") != "llm_response_received":
             continue
-        kept_calls = [call for call in record["tool_calls"] if call["call_id"] in call_ids]
+        kept_calls = [
+            call
+            for call in record["tool_calls"]
+            if tool_call_key(agent_id=record["agent_id"], call_id=call["call_id"]) in call_keys
+        ]
         if not kept_calls:
             continue
         record["tool_calls"] = kept_calls
@@ -81,12 +90,12 @@ async def insert_responses_cut_at_boundary(
     async with aiofiles.open(source_log_path, mode="rb") as source:
         raw = await source.read()
     head = raw[:truncate_after_offset]
-    cut_call_ids = _call_ids_without_response(records=JsonObjectLines(lines=head.split(b"\n")))
-    if not cut_call_ids:
+    cut_call_keys = _call_keys_without_response(records=JsonObjectLines(lines=head.split(b"\n")))
+    if not cut_call_keys:
         return 0
     complete_tail_lines = raw[truncate_after_offset:].split(b"\n")[:-1]
     responses = _responses_holding(
-        records=JsonObjectLines(lines=complete_tail_lines), call_ids=cut_call_ids
+        records=JsonObjectLines(lines=complete_tail_lines), call_keys=cut_call_keys
     )
     if not responses:
         return 0

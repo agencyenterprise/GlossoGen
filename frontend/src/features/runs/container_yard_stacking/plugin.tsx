@@ -29,15 +29,15 @@ function classifyYardTrigger(trigger: string): RoundTriggerOutcome | null {
 export const containerYardStackingPlugin: ScenarioPlugin = {
   scenarioName: "container_yard_stacking",
   RoundDetailPanel: YardRoundDetailPanel,
-  renderToolMetadata: ({ callId, extras }) => {
+  renderToolMetadata: ({ callKey, extras }) => {
     if (!isScenarioExtras(extras, "container_yard_stacking")) return null;
-    const metadata = extras.move_metadata_by_call_id[callId];
+    const metadata = extras.move_metadata_by_call_key[callKey];
     if (metadata === undefined) return null;
     return <YardMoveMetadataBlock metadata={metadata} />;
   },
-  summarizeToolVerdict: ({ callId, toolArguments, extras }) => {
+  summarizeToolVerdict: ({ callKey, toolArguments, extras }) => {
     if (!isScenarioExtras(extras, "container_yard_stacking")) return null;
-    const metadata = extras.move_metadata_by_call_id[callId];
+    const metadata = extras.move_metadata_by_call_key[callKey];
     if (metadata === undefined) return null;
     return {
       accepted: moveVerdictAccepted(metadata),

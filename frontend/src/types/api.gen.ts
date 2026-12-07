@@ -1681,7 +1681,7 @@ export interface components {
         };
         /**
          * ContainerYardMoveMetadata
-         * @description Verdict for a single ``move_container`` call attached by ``call_id``.
+         * @description Verdict for a single ``move_container`` call attached by its tool-call key.
          *
          *     ``expected_from_slot`` / ``expected_to_slot`` are the batch container's
          *     ground-truth intake slot and target bay for the step the move targeted,
@@ -1737,8 +1737,8 @@ export interface components {
             scenario_name: "container_yard_stacking";
             /** Cases */
             cases: components["schemas"]["ContainerYardCaseSummary"][];
-            /** Move Metadata By Call Id */
-            move_metadata_by_call_id: {
+            /** Move Metadata By Call Key */
+            move_metadata_by_call_key: {
                 [key: string]: components["schemas"]["ContainerYardMoveMetadata"];
             };
         };
@@ -2090,8 +2090,8 @@ export interface components {
             scenario_name: "drive_module_repair";
             /** Cases */
             cases: components["schemas"]["DriveModuleCaseSummary"][];
-            /** Judge Ground Truth By Call Id */
-            judge_ground_truth_by_call_id: {
+            /** Judge Ground Truth By Call Key */
+            judge_ground_truth_by_call_key: {
                 [key: string]: components["schemas"]["JudgeGroundTruthMetadata"];
             };
         };
@@ -3198,8 +3198,8 @@ export interface components {
             scenario_name: "orbital_anomaly";
             /** Cases */
             cases: components["schemas"]["OrbitalAnomalyCaseSummary"][];
-            /** Judge Ground Truth By Call Id */
-            judge_ground_truth_by_call_id: {
+            /** Judge Ground Truth By Call Key */
+            judge_ground_truth_by_call_key: {
                 [key: string]: components["schemas"]["JudgeGroundTruthMetadata"];
             };
         };
@@ -4267,7 +4267,7 @@ export interface components {
         };
         /**
          * SpotSubmissionMetadata
-         * @description Verdict for a single ``submit_differences`` call attached by ``call_id``.
+         * @description Verdict for a single ``submit_differences`` call attached by its tool-call key.
          */
         SpotSubmissionMetadata: {
             /** Round Number */
@@ -4322,12 +4322,12 @@ export interface components {
             scenario_name: "spot_the_difference";
             /** Cases */
             cases: components["schemas"]["SpotTheDifferenceCaseSummary"][];
-            /** Submission Metadata By Call Id */
-            submission_metadata_by_call_id: {
+            /** Submission Metadata By Call Key */
+            submission_metadata_by_call_key: {
                 [key: string]: components["schemas"]["SpotSubmissionMetadata"];
             };
-            /** Judge Ground Truth By Call Id */
-            judge_ground_truth_by_call_id: {
+            /** Judge Ground Truth By Call Key */
+            judge_ground_truth_by_call_key: {
                 [key: string]: components["schemas"]["JudgeGroundTruthMetadata"];
             };
         };
@@ -4624,8 +4624,8 @@ export interface components {
             swap_point: components["schemas"]["VeyruSwapPoint"] | null;
             intern_join: components["schemas"]["VeyruInternAnchor"] | null;
             intern_takeover: components["schemas"]["VeyruInternAnchor"] | null;
-            /** Judge Ground Truth By Call Id */
-            judge_ground_truth_by_call_id: {
+            /** Judge Ground Truth By Call Key */
+            judge_ground_truth_by_call_key: {
                 [key: string]: components["schemas"]["JudgeGroundTruthMetadata"];
             };
         };

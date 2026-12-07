@@ -159,7 +159,7 @@ export function SpotTheDifferenceRoundDetailPanel({
     if (diff.scene_b_object !== null) highlightB.add(cellKey(diff.scene_b_object));
   }
 
-  const submissions = Object.values(extras.submission_metadata_by_call_id).filter(
+  const submissions = Object.values(extras.submission_metadata_by_call_key).filter(
     s => s.round_number === roundNumber
   );
   const teamIds = Array.from(

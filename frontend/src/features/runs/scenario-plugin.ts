@@ -84,7 +84,7 @@ export interface ToolVerdictSummary {
  *
  * `sseEventNames` are the `*_judged` SSE event names the run stream emits for
  * this scenario; `judgedToolNames` are the tool names whose results carry a
- * verdict, used to attach each queued verdict to its tool call by `call_id`.
+ * verdict, used to attach each queued verdict to its tool call by `toolCallKey`.
  * A scenario with no judged action leaves this `null`.
  */
 export interface LiveJudgeConfig {
@@ -121,8 +121,9 @@ export interface ScenarioPlugin {
    * their verdict through the uniform judge metadata instead and return null
    * here. ``extras`` is the run's ``scenario_extras`` payload typed as
    * ``unknown`` — each plug-in narrows it internally to its own variant.
+   * ``callKey`` is the call's ``toolCallKey``.
    */
-  renderToolMetadata: (args: { toolName: string; callId: string; extras: unknown }) => ReactNode;
+  renderToolMetadata: (args: { toolName: string; callKey: string; extras: unknown }) => ReactNode;
   /**
    * Compact tool-call verdict for the round-timeline summary row, or null when
    * the plug-in has no bespoke verdict for this tool. LLM-judged scenarios
@@ -131,7 +132,7 @@ export interface ScenarioPlugin {
    */
   summarizeToolVerdict: (args: {
     toolName: string;
-    callId: string;
+    callKey: string;
     toolArguments: Record<string, unknown>;
     extras: unknown;
   }) => ToolVerdictSummary | null;

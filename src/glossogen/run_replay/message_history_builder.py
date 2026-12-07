@@ -645,10 +645,10 @@ def build_message_history(
     agent_invoked: list[ToolCallInvoked] = []
 
     for event in events:
-        if isinstance(event, ToolCallInvoked):
+        # call_id is unique only within one agent's calls, so other agents' are left out.
+        if isinstance(event, ToolCallInvoked) and event.agent_id == agent_id:
             invoked_by_id[event.call_id] = event
-            if event.agent_id == agent_id:
-                agent_invoked.append(event)
+            agent_invoked.append(event)
         if isinstance(event, LLMResponseReceived) and event.agent_id == agent_id:
             llm_responses.append(event)
         elif isinstance(event, ToolResultReceived) and event.agent_id == agent_id:

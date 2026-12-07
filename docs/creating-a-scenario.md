@@ -658,8 +658,8 @@ and the briefings. [veyru](../src/glossogen/scenarios/veyru/README.md#analyzing-
 
 ### Run-detail extension
 
-For per-round ground truth, judge metadata keyed by tool `call_id`, or custom SSE
-events on the run-detail API. The scenario class returns the extension:
+For per-round ground truth, judge metadata keyed by each tool call's agent id and
+`call_id`, or custom SSE events on the run-detail API. The scenario class returns the extension:
 
 ```python
 @classmethod

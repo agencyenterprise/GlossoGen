@@ -20,7 +20,7 @@ A local run lives in `<runs dir>/<scenario>/<run id>/`. The files that an analys
 | `agent_registered` | each agent's `model`, `provider`, `system_prompt` and tools. A resumed or derived run logs it again |
 | `injection_delivered` | the briefing that an agent got at the start of a round or a discussion phase |
 | `message_sent` | a channel message, as the channel delivered it |
-| `tool_call_invoked` | an agent's tool call: `agent_id`, `tool_name` and its `arguments`, such as a move or a message's text. Its `call_id` matches the `tool_result_received` that answers it |
+| `tool_call_invoked` | an agent's tool call: `agent_id`, `tool_name` and its `arguments`, such as a move or a message's text. Its `call_id` matches the `tool_result_received` of the same agent that answers it. Two agents can log the same `call_id` |
 | `tool_result_received` | what an agent received from a tool call |
 | `llm_response_received` | an agent's reasoning (`thinking`), text, tool calls and token `usage` |
 | `round_result_recorded` | whether the round succeeded, and why |

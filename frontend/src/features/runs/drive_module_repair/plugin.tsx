@@ -5,7 +5,7 @@
  * expected component, tool, torque, and calibration) in the round-timeline
  * modal. Uses the standard knobs-preset picker; the replacement-judge verdict
  * per `service_component` call is carried in
- * `scenario_extras.judge_ground_truth_by_call_id` and rendered through the
+ * `scenario_extras.judge_ground_truth_by_call_key` and rendered through the
  * platform's generic judge-metadata display.
  */
 

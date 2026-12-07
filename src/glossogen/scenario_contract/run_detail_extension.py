@@ -6,7 +6,7 @@ server calls ``build_extras`` after the generic event walk and returns the
 result as ``RunDetailResponse.scenario_extras``, and publishes each extension's
 ``extras_model_cls`` and ``sse_event_classes`` in its API schema.
 :func:`pair_with_tool_calls` is the walk the scenarios that log a verdict per
-tool call share to key that verdict by the call's ``call_id``, and
+tool call share to key that verdict by its call's ``tool_call_key``, and
 :func:`mirror_events` the walk that copies each event of one class into the
 response model that mirrors it.
 
@@ -20,6 +20,7 @@ from typing import ClassVar, Protocol
 from pydantic import BaseModel
 
 from glossogen.models.event import SimulationEvent, ToolResultReceived
+from glossogen.models.tool_call_key import tool_call_key
 from glossogen.scenario_contract.run_detail_types import AgentDetail, ChannelMessage
 
 
@@ -93,7 +94,7 @@ def pair_with_tool_calls[Judged: AgentScopedEvent, Payload](
     tool_names: frozenset[str],
     build_payload: Callable[[Judged], Payload],
 ) -> dict[str, Payload]:
-    """Key a payload built from each ``judged_event_cls`` event by its tool call's ``call_id``.
+    """Key a payload built from each ``judged_event_cls`` event by its call's ``tool_call_key``.
 
     MCP does not hand a tool its ``call_id``, so the verdict event cannot carry it.
     Walking ``events`` in order, each verdict is queued for its agent, and each
@@ -101,12 +102,13 @@ def pair_with_tool_calls[Judged: AgentScopedEvent, Payload](
     with nothing queued is left unpaired.
     """
     pending_by_agent: dict[str, list[Payload]] = {}
-    payload_by_call_id: dict[str, Payload] = {}
+    payload_by_call_key: dict[str, Payload] = {}
     for event in events:
         if isinstance(event, judged_event_cls):
             pending_by_agent.setdefault(event.agent_id, []).append(build_payload(event))
         elif isinstance(event, ToolResultReceived) and event.tool_name in tool_names:
             queue = pending_by_agent.get(event.agent_id)
             if queue:
-                payload_by_call_id[event.call_id] = queue.pop(0)
-    return payload_by_call_id
+                call_key = tool_call_key(agent_id=event.agent_id, call_id=event.call_id)
+                payload_by_call_key[call_key] = queue.pop(0)
+    return payload_by_call_key

@@ -5,7 +5,7 @@
  * observation, telemetry readout, and expected corrective action per stage)
  * in the round-timeline modal. Uses the standard knobs-preset picker; the
  * actuation-judge verdict per `actuate_panel` call is carried in
- * `scenario_extras.judge_ground_truth_by_call_id` for the platform tool-call
+ * `scenario_extras.judge_ground_truth_by_call_key` for the platform tool-call
  * display.
  */
 
