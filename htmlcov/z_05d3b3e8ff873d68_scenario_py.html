@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for src/glossogen/scenarios/signal_game/scenario.py: 94%</title>
+    <title>Coverage for src/glossogen/scenarios/signal_game/scenario.py: 95%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>src<span class="sep">/</span>glossogen<span class="sep">/</span>scenarios<span class="sep">/</span>signal_game<span class="sep">/</span>scenario.py</b>:
-            <span class="pc_cov">94%</span>
+            <span class="pc_cov">95%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -56,18 +56,18 @@
         </aside>
         <h2>
             <span class="text">334 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">321<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">13<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">322<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">12<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
-            <button type="button" class="par run show_par button_toggle_par" value="par" data-shortcut="p" title="Toggle lines partially run">11<span class="text"> partial</span></button>
+            <button type="button" class="par run show_par button_toggle_par" value="par" data-shortcut="p" title="Toggle lines partially run">10<span class="text"> partial</span></button>
         </h2>
         <p class="text">
             <a id="prevFileLink" class="nav" href="z_05d3b3e8ff873d68_run_detail_extension_py.html">&#xab; prev</a> &nbsp; &nbsp;
             <a id="indexLink" class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
-            <a id="nextFileLink" class="nav" href="z_05d3b3e8ff873d68_wake_package_py.html">&#xbb; next</a>
+            <a id="nextFileLink" class="nav" href="z_c47b978322dcef54_reread_monitor_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-07 11:34 +0000
+            created at 2026-12-07 16:14 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -587,8 +587,8 @@
     <p class="run"><span class="n"><a id="t503" href="#t503">503</a></span><span class="t">        <span class="key">if</span> <span class="nam">self</span><span class="op">.</span><span class="nam">_world</span><span class="op">.</span><span class="nam">has_unseen</span><span class="op">(</span><span class="nam">agent_id</span><span class="op">=</span><span class="nam">agent_id</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t504" href="#t504">504</a></span><span class="t">            <span class="nam">self</span><span class="op">.</span><span class="nam">runtime</span><span class="op">.</span><span class="nam">release_wait</span><span class="op">(</span><span class="nam">agent_id</span><span class="op">=</span><span class="nam">agent_id</span><span class="op">,</span> <span class="nam">detail</span><span class="op">=</span><span class="nam">PARTNER_ACTED</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t505" href="#t505">505</a></span><span class="t">            <span class="key">return</span>&nbsp;</span><span class="r"></span></p>
-    <p class="par run show_par"><span class="n"><a id="t506" href="#t506">506</a></span><span class="t">        <span class="key">if</span> <span class="nam">self</span><span class="op">.</span><span class="nam">_world</span><span class="op">.</span><span class="nam">is_finished</span><span class="op">(</span><span class="nam">agent_id</span><span class="op">=</span><span class="nam">agent_id</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"><span class="annotate short">506&#x202F;&#x219B;&#x202F;507</span><span class="annotate long">line 506 didn't jump to line 507 because the condition on line 506 was never true</span></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t507" href="#t507">507</a></span><span class="t">            <span class="key">return</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t506" href="#t506">506</a></span><span class="t">        <span class="key">if</span> <span class="nam">self</span><span class="op">.</span><span class="nam">_world</span><span class="op">.</span><span class="nam">is_finished</span><span class="op">(</span><span class="nam">agent_id</span><span class="op">=</span><span class="nam">agent_id</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t507" href="#t507">507</a></span><span class="t">            <span class="key">return</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t508" href="#t508">508</a></span><span class="t">        <span class="nam">partner</span> <span class="op">=</span> <span class="nam">PARTNER_OF</span><span class="op">[</span><span class="nam">agent_id</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t509" href="#t509">509</a></span><span class="t">        <span class="nam">partner_finished</span> <span class="op">=</span> <span class="nam">self</span><span class="op">.</span><span class="nam">_world</span><span class="op">.</span><span class="nam">is_finished</span><span class="op">(</span><span class="nam">agent_id</span><span class="op">=</span><span class="nam">partner</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t510" href="#t510">510</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">partner_finished</span> <span class="key">and</span> <span class="nam">partner</span> <span class="key">not</span> <span class="key">in</span> <span class="nam">parked</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -1016,10 +1016,10 @@
         <p>
             <a class="nav" href="z_05d3b3e8ff873d68_run_detail_extension_py.html">&#xab; prev</a> &nbsp; &nbsp;
             <a class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
-            <a class="nav" href="z_05d3b3e8ff873d68_wake_package_py.html">&#xbb; next</a>
+            <a class="nav" href="z_c47b978322dcef54_reread_monitor_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-07 11:34 +0000
+            created at 2026-12-07 16:14 +0000
         </p>
     </div>
 </footer>
