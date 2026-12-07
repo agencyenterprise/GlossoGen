@@ -126,7 +126,7 @@ conversation holds every round that the source run's monitor read, even when the
 other `monitored_rounds`. A run that stopped while the monitor read a round refuses
 `--resume`, because the players would play that round a second time; `fork-at-round` at the
 round before replays it from its start. The round
-panel shows what the monitor received in each round and what it decided.
+panel shows what the monitor received in each round and what it answered.
 
 `monitored_rounds` lists the monitored rounds; the other rounds are free rounds. A run
 with a monitor needs at least one monitored round. With `players_told_about_monitor`, a
@@ -146,6 +146,27 @@ After a monitored round, the next briefing gives the word that the monitor named
 
 The monitor's calls count toward the run's cost. A launch refuses a run whose monitor
 provider has no credentials set, as it does for a judge.
+
+### Rereading a finished run with another monitor
+
+`scripts/reread_monitor.py` reruns the monitor of finished runs on another model. For
+each monitored round, it sends the system prompt and round message that the run's monitor
+got. The rereading model's conversation holds its own earlier answers and the words the
+players finished on in each earlier monitored round. The players did not see the words
+the rereading model names, so the run's scores do not change.
+
+```bash
+VIRTUAL_ENV= uv run --no-sync python -m glossogen.scenarios.signal_game.scripts.reread_monitor \
+  --monitor-model claude-opus-5-5 --monitor-provider anthropic \
+  runs/signal_game/<run_id> [...]
+```
+
+Each reread goes to `monitor_rereads/<provider>__<model>.json` in the run directory. It
+holds every round's report, the words the players finished on, the word the run's monitor
+named, and the cost of the calls. The script checks every run before it calls a model. It
+refuses all of them when one has not ended, its monitor read no round, or the same model
+already reread it. `--monitor-model-settings` takes the rereading model's settings as
+JSON, such as `'{"max_tokens": 4000}'`.
 
 ## What a player sees
 

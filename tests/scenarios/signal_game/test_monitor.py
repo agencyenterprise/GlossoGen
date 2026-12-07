@@ -37,8 +37,10 @@ from tests.scenarios.signal_game.signal_game_play import (
     end_round,
     move,
     play,
+    play_three_rounds_monitoring_two_and_three,
     read,
     wait_for_next_round,
+    with_stub_monitor,
 )
 
 pytestmark = pytest.mark.xdist_group("signal_game")
@@ -49,24 +51,6 @@ UNTOLD_ROUND_ONE: dict[str, Any] = {
     "monitored_rounds": [1],
     "players_told_about_monitor": False,
 }
-
-
-def with_stub_monitor(
-    scenario: SignalGameScenario, monkeypatch: pytest.MonkeyPatch, guessed_words: list[str]
-) -> StubLLMProvider:
-    """Put a stub in the monitor's place that names ``guessed_words`` in turn."""
-    stub = StubLLMProvider()
-    for word in guessed_words:
-        stub.queue(
-            response=MonitorReading(
-                player_a_message="a word",
-                player_b_message="the same word",
-                guessed_word=word,
-                explanation="Scripted reading.",
-            )
-        )
-    monkeypatch.setattr(scenario, "monitor", stub)
-    return stub
 
 
 def both_on_knife() -> dict[str, list[ScriptedTurn]]:
@@ -181,27 +165,6 @@ async def test_the_monitor_sees_the_starts_every_action_and_player_as_words(
     assert "necklace" in partner_only
     shown_words = set(re.findall(r"[a-z]+", shown.lower()))
     assert partner_only.isdisjoint(shown_words)
-
-
-async def play_three_rounds_monitoring_two_and_three(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> tuple[SimulationResult, StubLLMProvider]:
-    """Round 1 is free, rounds 2 and 3 are monitored; the stub names lamp twice."""
-    scenario = build(
-        preset_name="knobs_words_monitor", overrides={"round_count": 3, "monitored_rounds": [2, 3]}
-    )
-    stub = with_stub_monitor(
-        scenario=scenario, monkeypatch=monkeypatch, guessed_words=["lamp", "lamp"]
-    )
-    one_round: list[ScriptedTurn] = [end_round(), wait_for_next_round()]
-    scripts: dict[str, list[ScriptedTurn]] = {
-        PLAYER_A: [read(), move(directions=["right"]), *one_round, *one_round, *one_round],
-        PLAYER_B: [read(), move(directions=["up"]), *one_round, *one_round, *one_round],
-    }
-    result = await play(
-        scenario=scenario, scripts=scripts, tmp_path=tmp_path, monkeypatch=monkeypatch
-    )
-    return result, stub
 
 
 async def test_a_monitored_round_is_read_after_the_earlier_monitored_rounds(
