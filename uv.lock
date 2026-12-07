@@ -1365,7 +1365,7 @@ wheels = [
 
 [[package]]
 name = "glossogen"
-version = "0.32.9"
+version = "0.32.10"
 source = { editable = "." }
 dependencies = [
     { name = "aiofiles" },
