@@ -442,11 +442,11 @@
 | src/glossogen/scenarios/signal\_game/evaluation/monitor\_read\_metric.py                               |       22 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/events.py                                                         |       29 |        1 |        4 |        1 |     94% |        41 |
 | src/glossogen/scenarios/signal\_game/ids.py                                                            |       35 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/scenarios/signal\_game/knobs.py                                                          |       67 |        0 |       26 |        0 |    100% |           |
+| src/glossogen/scenarios/signal\_game/knobs.py                                                          |       83 |        0 |       32 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/monitor.py                                                        |       91 |        0 |       24 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/monitor\_reread.py                                                |       36 |        0 |        6 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/run\_detail\_extension.py                                         |      132 |        2 |       52 |        4 |     97% |150, 158, 331-\>333, 333-\>335 |
-| src/glossogen/scenarios/signal\_game/scenario.py                                                       |      337 |       12 |       90 |       10 |     95% |193, 415-416, 505, 578, 611, 613, 687, 882, 919, 924, 929 |
+| src/glossogen/scenarios/signal\_game/scenario.py                                                       |      337 |       13 |       90 |       11 |     94% |193, 417-418, 505, 507, 580, 613, 615, 689, 884, 921, 926, 931 |
 | src/glossogen/scenarios/signal\_game/scripts/\_\_init\_\_.py                                           |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/scripts/reread\_monitor.py                                        |       80 |       14 |       14 |        2 |     81% |95, 191-210, 214 |
 | src/glossogen/scenarios/signal\_game/wake\_package.py                                                  |        3 |        0 |        0 |        0 |    100% |           |
@@ -649,7 +649,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **32390** | **3925** | **9340** | **1212** | **86%** |           |
+| **TOTAL**                                                                                              | **32406** | **3926** | **9346** | **1213** | **86%** |           |
 
 
 ## Setup coverage badge
