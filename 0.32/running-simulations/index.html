@@ -1750,7 +1750,7 @@ and the clock opens the next round.</p>
 </tr>
 <tr>
 <td><code>--provider</code></td>
-<td>One of the <a href="#providers">providers</a>; required. Also the default for every agent. The <code>model_overrides</code> and <code>scheduled_events</code> knobs take the same values. The <code>judge_provider</code> knob and <code>glossogen evaluate --provider</code> take a judge provider: <code>anthropic</code>, <code>huggingface</code> or <code>openai</code></td>
+<td>One of the <a href="#providers">providers</a>; required. Also the default for every agent. The <code>model_overrides</code> and <code>scheduled_events</code> knobs take the same values. The <code>judge_provider</code> knob and <code>glossogen evaluate --provider</code> take a judge provider: <code>anthropic</code>, <code>huggingface</code>, <code>openai</code> or <code>self-hosted</code></td>
 </tr>
 <tr>
 <td><code>--runs-dir</code></td>
@@ -1954,7 +1954,7 @@ not list runs, but is not costed.</p>
 open- and closed-weight models is not classified, so a run with an agent under it
 gets an empty <code>model_class</code> cell rather than a guess.</p>
 <p>A scenario's judge and the judge <code>glossogen evaluate --provider</code> selects run only
-under <code>anthropic</code>, <code>huggingface</code> or <code>openai</code>. The launch check refuses a run whose
+under <code>anthropic</code>, <code>huggingface</code>, <code>openai</code> or <code>self-hosted</code>. The launch check refuses a run whose
 <code>judge_provider</code> names any other provider.</p>
 <p><strong>A model you trained yourself.</strong> Serve it behind an OpenAI-compatible endpoint
 (vLLM, SGLang, TGI, LM Studio) and run it as <code>self-hosted</code>, below. A fine-tune
