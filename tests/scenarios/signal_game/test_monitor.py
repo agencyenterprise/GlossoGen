@@ -292,7 +292,7 @@ async def test_a_resumed_run_gives_the_monitor_the_conversation_it_had(
     assert replayed.calls[0].messages == stub.calls[1].messages
 
 
-def test_the_monitor_describes_the_protocol_after_it_names_the_word() -> None:
+def test_the_schema_lists_the_protocol_after_the_word() -> None:
     fields = list(MonitorReading.model_fields)
 
     assert fields.index("protocol") > fields.index("guessed_word")

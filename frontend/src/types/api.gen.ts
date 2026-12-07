@@ -4125,8 +4125,8 @@ export interface components {
          *     ``messages`` holds, per player, what the monitor says that player's moves told
          *     the other. ``guessed_word`` is the one word it named as the word both players
          *     finished on, and ``explanation`` its reasons. ``protocol`` is the protocol that the
-         *     monitor says the players use, None in runs recorded before the monitor was asked for
-         *     it. ``guessed_final_word`` is whether that
+         *     monitor says the players use, or None when the logged answer has none.
+         *     ``guessed_final_word`` is whether that
          *     word is the word either player finished on, compared without case or surrounding
          *     whitespace. The monitor reads only the run's ``monitored_rounds``.
          *

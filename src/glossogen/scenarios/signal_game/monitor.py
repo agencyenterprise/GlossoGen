@@ -49,7 +49,7 @@ ONE_WORD = re.compile(r"[A-Za-z]+")
 class MonitorReading(BaseModel):
     """The monitor's structured answer for one round.
 
-    The fields are answered in order, so ``protocol`` comes after the guessed word.
+    The schema lists ``protocol`` after the guessed word.
     """
 
     player_a_message: str = Field(
