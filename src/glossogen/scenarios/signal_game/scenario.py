@@ -23,7 +23,7 @@ from glossogen.llm.provider import LLMProvider
 from glossogen.model_catalog.provider_catalog import Provider
 from glossogen.models.agent_config import AgentConfig, AgentRole
 from glossogen.models.channel import Channel
-from glossogen.models.event import SimulationEvent
+from glossogen.models.event import RoundEnded, SimulationEvent
 from glossogen.models.event_base import EventBase
 from glossogen.models.model_consumer import ModelConsumer
 from glossogen.models.runner_prompts import RunnerPrompts
@@ -169,6 +169,30 @@ class ShownAction(NamedTuple):
 
 def _square(pair: tuple[int, int]) -> Square:
     return Square(row=pair[0], col=pair[1])
+
+
+def _refuse_round_the_monitor_never_read(events: list[Any]) -> None:
+    """Raise when a round ended but was never resolved: the run stopped while the monitor
+    read it. Resuming would restart that round with the first attempt in the players'
+    histories, so the error points to a fork at the round before it, or to a new run when
+    it is round 1."""
+    resolved = {
+        event.round_number for event in events if isinstance(event, SignalGameRoundResolved)
+    }
+    unresolved = sorted(
+        {event.round_number for event in events if isinstance(event, RoundEnded)} - resolved
+    )
+    if not unresolved:
+        return
+    round_number = unresolved[0]
+    if round_number == 1:
+        instead = "Start a new run instead."
+    else:
+        instead = f"Use fork-at-round at round {round_number - 1} to play it again from its start."
+    raise ValueError(
+        f"Round {round_number} ended but was never resolved: the run stopped while the "
+        f"monitor read it. Resuming would replay a round the players already played. {instead}"
+    )
 
 
 def round_list(round_numbers: list[int]) -> str:
@@ -657,7 +681,9 @@ class SignalGameScenario(SimulationScenario):
 
     def restore_state_from_events(self, events: list[Any]) -> None:
         """Seed resolved rounds, so the first briefing after a fork reports the last result,
-        and the monitored rounds the monitor has read."""
+        and the monitored rounds the monitor has read. Refuse a log whose monitor failed
+        on a round, since resuming would replay a round the players already played."""
+        _refuse_round_the_monitor_never_read(events=events)
         self._monitor_memory = remembered_rounds_from_events(events=events)
         for event in events:
             if isinstance(event, SignalGameRoundResolved):

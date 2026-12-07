@@ -14,7 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from glossogen.model_catalog.provider_catalog import Provider
-from glossogen.models.event import ToolResultReceived
+from glossogen.models.event import RoundEnded, ToolResultReceived
 from glossogen.scenarios.signal_game.events import (
     SignalGameMonitorReport,
     SignalGameRoundResolved,
@@ -395,6 +395,15 @@ def test_a_resumed_run_briefs_the_intercepted_round_it_restored() -> None:
         "Round 6 result: no point. Both figures finished on lamp, and the monitor named lamp."
         in briefing
     )
+
+
+def test_a_run_that_stopped_while_the_monitor_read_a_round_is_not_resumed() -> None:
+    scenario = build(preset_name="knobs_words_monitor", overrides={})
+
+    with pytest.raises(ValueError, match="Round 6 ended but was never resolved"):
+        scenario.restore_state_from_events(
+            events=[RoundEnded(round_number=6, trigger="both_finished")]
+        )
 
 
 def test_the_launch_checks_the_monitor_model() -> None:

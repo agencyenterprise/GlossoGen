@@ -123,7 +123,9 @@ holds every earlier monitored round: its moves, the monitor's answer, and the wo
 players finished on. A resumed or forked run
 rebuilds the conversation from the round, move and finish events in its log. The rebuilt
 conversation holds every round that the source run's monitor read, even when the fork lists
-other `monitored_rounds`. The round
+other `monitored_rounds`. A run that stopped while the monitor read a round refuses
+`--resume`, because the players would play that round a second time; `fork-at-round` at the
+round before replays it from its start. The round
 panel shows what the monitor received in each round and what it decided.
 
 `monitored_rounds` lists the monitored rounds; the other rounds are free rounds. A run
