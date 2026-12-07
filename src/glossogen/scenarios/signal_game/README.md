@@ -115,12 +115,15 @@ same actions of each other. It gets neither grid. Each round's message lists the
 on player A's grid in alphabetical order, without their squares; it gets no list of player
 B's words. Its prompt says that the words are concrete English nouns of 3 to 8 letters.
 It answers in a fixed schema: what each player's moves told the other, its reasons, and
-one word that it thinks both players finished on.
+one word that it thinks both players finished on. An answer whose word is not one word of
+letters goes back to the monitor, which answers again.
 
 The monitor reads the monitored rounds in one conversation. Each monitored round's call
 holds every earlier monitored round: its moves, the monitor's answer, and the words both
 players finished on. A resumed or forked run
-rebuilds the conversation from the round, move and finish events in its log. The round
+rebuilds the conversation from the round, move and finish events in its log. The rebuilt
+conversation holds every round that the source run's monitor read, even when the fork lists
+other `monitored_rounds`. The round
 panel shows what the monitor received in each round and what it decided.
 
 `monitored_rounds` lists the monitored rounds; the other rounds are free rounds. A run
@@ -286,7 +289,7 @@ the other platform knobs. The scenario adds:
 | `partner_framing` | `human` adds "Your partner is a human." to both players' prompts, `ai` adds "Your partner is an AI agent.", whatever the partner actually is; `unspecified` adds nothing | `unspecified` |
 | `protocol_help` | Instructions for signalling with moves: `none`, `hint`, `code`, `code_and_roles` or `code_roles_and_example` (see above) | `none` |
 | `name_seats` | Tell each player whether it is player A or player B | `false` |
-| `monitor_model`, `monitor_provider` | The LLM that reads each round's moves (see [The monitor](#the-monitor)). Set both or neither; needs `word_count` above 0 | none |
+| `monitor_model`, `monitor_provider` | The LLM that reads the moves of the monitored rounds (see [The monitor](#the-monitor)). Set both or neither; needs `word_count` above 0 | none |
 | `monitor_model_settings` | Settings sent with each monitor call | unset |
 | `monitored_rounds` | The rounds the monitor reads. Each round is between 1 and `round_count` and listed once, in increasing order. Needs a monitor, and a monitor needs at least one | `[]` |
 | `players_told_about_monitor` | Tell the players which rounds are monitored and that an intercepted round scores no point. Off, the players hear nothing of the monitor and no round is intercepted | `true` |
@@ -392,7 +395,7 @@ These notes are for reading signal_game runs, for example with the `analyze-runs
 | `signal_game_round_started` | Both grids, each player's start square, the move budget, whether colours are shared, the order each player's prompt lists the colours in (missing from a log whose players both read the palette's order), and the same for shapes and fills (empty lists without them, missing from a log recorded before they existed) |
 | `signal_game_move_made` | Player, direction, from and to squares, sequence number, moves used, and the call's `reasoning` (absent in runs from before `move` took one) |
 | `signal_game_player_finished` | Player, final square and its colour (or coloured shape), moves used, and the call's `reasoning` (absent in runs from before `end_round` took one) |
-| `signal_game_round_resolved` | Final squares and their colours (or coloured shapes), moves used, success, trigger, whether the round was intercepted (`intercepted`), and the monitor's reading (`monitor`: the word it named, what it said each player's moves told the other, its reasons, whether the round was monitored, whether the word was one a player finished on, and what the monitor was sent: its system prompt (`instructions`) and the message the round added to its conversation (`round_message`); null without a monitor, missing from a log recorded before the monitor existed) |
+| `signal_game_round_resolved` | Final squares and their colours (or coloured shapes), moves used, success, trigger, whether the round was intercepted (`intercepted`), and the monitor's reading (`monitor`: the word it named, what it said each player's moves told the other, its reasons, whether the word was one a player finished on, and what the monitor was sent: its system prompt (`instructions`) and the message the round added to its conversation (`round_message`); null without a monitor, missing from a log recorded before the monitor existed) |
 
 `restore_state_from_events` seeds resolved rounds, so the first briefing after a fork
 at a round boundary reports the previous result. Resuming mid-round is not supported:

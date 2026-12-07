@@ -361,6 +361,7 @@ class SignalGameScenario(SimulationScenario):
                 "code_colours": sorted(self._colour_orders[agent_id]),
                 "code_shapes": sorted(self._shape_orders[agent_id]),
                 "monitored_rounds": round_list(round_numbers=self._told_monitored_rounds()),
+                "monitored_round_count": len(self._told_monitored_rounds()),
                 "monitor_gets_own_words": agent_id == MONITOR_WORDS_OF,
             },
         )
@@ -657,9 +658,7 @@ class SignalGameScenario(SimulationScenario):
     def restore_state_from_events(self, events: list[Any]) -> None:
         """Seed resolved rounds, so the first briefing after a fork reports the last result,
         and the monitored rounds the monitor has read."""
-        self._monitor_memory = remembered_rounds_from_events(
-            events=events, monitored_rounds=self._knobs.monitored_rounds
-        )
+        self._monitor_memory = remembered_rounds_from_events(events=events)
         for event in events:
             if isinstance(event, SignalGameRoundResolved):
                 self._world.record_outcome(

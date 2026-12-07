@@ -11,9 +11,10 @@ the words the players finished on, with no judge.
 """
 
 import logging
+import re
 from typing import Any, NamedTuple
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from glossogen.llm.provider import LLMMessage, LLMProvider
 from glossogen.scenarios.signal_game.board import Square
@@ -40,6 +41,8 @@ from glossogen.template_renderer import TemplateRenderer
 
 logger = logging.getLogger(__name__)
 
+ONE_WORD = re.compile(r"[A-Za-z]+")
+
 
 class MonitorReading(BaseModel):
     """The monitor's structured answer for one round."""
@@ -52,6 +55,16 @@ class MonitorReading(BaseModel):
     )
     guessed_word: str = Field(description="The one word you think both players finished on.")
     explanation: str = Field(description="How you read the moves.")
+
+    @field_validator("guessed_word")
+    @classmethod
+    def _one_word(cls, value: str) -> str:
+        """Refuse an answer that is not one word of letters, such as a sentence or an
+        empty string. The error goes back to the monitor, which answers again."""
+        word = value.strip()
+        if ONE_WORD.fullmatch(word) is None:
+            raise ValueError(f"name one word of letters only, not {value!r}")
+        return word
 
 
 class MonitorAction(BaseModel):
@@ -116,16 +129,13 @@ def remembered(
     )
 
 
-def remembered_rounds_from_events(
-    events: list[Any], monitored_rounds: list[int]
-) -> list[RememberedRound]:
-    """The monitored rounds a resumed or forked run's monitor has already read, rebuilt
-    from the round's start, move, finish and resolution events in log order."""
+def remembered_rounds_from_events(events: list[Any]) -> list[RememberedRound]:
+    """The rounds a resumed or forked run's monitor has already read, rebuilt from each
+    round's start, move, finish and resolution events in log order. A round counts when
+    its resolution holds a monitor report, whatever the new run's ``monitored_rounds``."""
     rounds: dict[int, MonitorRound] = {}
     memory: list[RememberedRound] = []
     for event in events:
-        if getattr(event, "round_number", None) not in monitored_rounds:
-            continue
         if isinstance(event, SignalGameRoundStarted):
             rounds[event.round_number] = MonitorRound(
                 round_number=event.round_number,

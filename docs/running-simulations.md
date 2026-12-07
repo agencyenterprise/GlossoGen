@@ -148,7 +148,7 @@ open- and closed-weight models is not classified, so a run with an agent under i
 gets an empty `model_class` cell rather than a guess.
 
 A scenario's judge and the judge `glossogen evaluate --provider` selects run only
-under `anthropic`, `huggingface` or `openai`. The launch check refuses a run whose
+under `anthropic`, `huggingface`, `openai` or `self-hosted`. The launch check refuses a run whose
 `judge_provider` names any other provider.
 
 **A model you trained yourself.** Serve it behind an OpenAI-compatible endpoint
