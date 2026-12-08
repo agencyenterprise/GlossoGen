@@ -271,6 +271,12 @@ function AnswerCard({
         ))}
         <dt className="text-muted-foreground">Its reasons</dt>
         <dd>{monitor.explanation}</dd>
+        {typeof monitor.protocol === "string" ? (
+          <>
+            <dt className="text-muted-foreground">The protocol it saw</dt>
+            <dd>{monitor.protocol}</dd>
+          </>
+        ) : null}
       </dl>
     </div>
   );
@@ -327,14 +333,19 @@ interface CallMessage {
   content: string;
 }
 
-/** The monitor's answer as its conversation held it: the reading as compact JSON. */
+/** The monitor's answer as its conversation held it: the reading as compact JSON. A
+ *  report without a protocol leaves the field out, as the monitor's answer did. */
 export function answerJson(monitor: SignalGameMonitorReport): string {
-  return JSON.stringify({
+  const answer: Record<string, string> = {
     player_a_message: monitor.messages["player_a"] ?? "",
     player_b_message: monitor.messages["player_b"] ?? "",
     guessed_word: monitor.guessed_word,
     explanation: monitor.explanation,
-  });
+  };
+  if (typeof monitor.protocol === "string") {
+    answer["protocol"] = monitor.protocol;
+  }
+  return JSON.stringify(answer);
 }
 
 /** The messages of the call that read ``current``: each earlier monitored round and the

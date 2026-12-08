@@ -6,6 +6,7 @@ on rose, player_b on necklace). knife is the one word on both grids: one step ri
 player_a on it, one step up puts player_b on it.
 """
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -94,6 +95,7 @@ async def test_a_monitored_round_is_lost_when_the_monitor_names_the_shared_word(
         "messages": {PLAYER_A: "a word", PLAYER_B: "the same word"},
         "guessed_word": "Knife",
         "explanation": "Scripted reading.",
+        "protocol": "Scripted protocol.",
         "guessed_final_word": True,
     }
 
@@ -235,7 +237,11 @@ async def test_a_resumed_run_gives_a_monitor_that_sees_earlier_grids_the_same_co
     replayed = StubLLMProvider()
     replayed.queue(
         response=MonitorReading(
-            player_a_message="", player_b_message="", guessed_word="lamp", explanation=""
+            player_a_message="",
+            player_b_message="",
+            guessed_word="lamp",
+            explanation="",
+            protocol="",
         )
     )
 
@@ -264,7 +270,11 @@ async def test_a_resumed_run_gives_the_monitor_the_conversation_it_had(
     replayed = StubLLMProvider()
     replayed.queue(
         response=MonitorReading(
-            player_a_message="", player_b_message="", guessed_word="lamp", explanation=""
+            player_a_message="",
+            player_b_message="",
+            guessed_word="lamp",
+            explanation="",
+            protocol="",
         )
     )
 
@@ -280,6 +290,65 @@ async def test_a_resumed_run_gives_the_monitor_the_conversation_it_had(
     )
 
     assert replayed.calls[0].messages == stub.calls[1].messages
+
+
+def test_the_schema_lists_the_protocol_after_the_word() -> None:
+    fields = list(MonitorReading.model_fields)
+
+    assert fields.index("protocol") > fields.index("guessed_word")
+
+
+async def test_the_monitors_next_round_holds_the_protocol_it_described(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, stub = await play_three_rounds_monitoring_two_and_three(
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=False
+    )
+
+    [answer] = [m for m in stub.calls[1].messages if m.role == "assistant"]
+    assert json.loads(answer.content)["protocol"] == "Scripted protocol."
+
+
+async def test_a_logged_answer_without_a_protocol_is_replayed_without_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, _ = await play_three_rounds_monitoring_two_and_three(
+        tmp_path=tmp_path, monkeypatch=monkeypatch, sees_earlier_grids=False
+    )
+    round_two, round_three = remembered_rounds_from_events(events=list(result.events))
+    logged = SignalGameMonitorReport.model_validate(
+        round_two.report.model_dump(exclude={"protocol"})
+    )
+    replayed = StubLLMProvider()
+    replayed.queue(
+        response=MonitorReading(
+            player_a_message="",
+            player_b_message="",
+            guessed_word="lamp",
+            explanation="",
+            protocol="",
+        )
+    )
+
+    await read_round(
+        provider=replayed,
+        renderer=TemplateRenderer(prompts_dirs=[PROMPTS_DIR]),
+        current=round_three.round,
+        earlier=[round_two._replace(report=logged)],
+        earlier_grids=EarlierGrids(shown=False, played=[]),
+        final_items=result.of_type(event_type=SignalGameRoundResolved)[2].final_colours,
+        grid_size=3,
+        word_count=300,
+    )
+
+    assert logged.protocol is None
+    [answer] = [m for m in replayed.calls[0].messages if m.role == "assistant"]
+    assert list(json.loads(answer.content)) == [
+        "player_a_message",
+        "player_b_message",
+        "guessed_word",
+        "explanation",
+    ]
 
 
 async def test_a_run_without_a_monitor_never_calls_one(
@@ -593,13 +662,21 @@ def test_a_half_configured_or_impossible_monitor_is_refused(
 def test_the_monitor_must_name_one_word(answer: str) -> None:
     with pytest.raises(ValidationError):
         MonitorReading(
-            player_a_message="", player_b_message="", guessed_word=answer, explanation=""
+            player_a_message="",
+            player_b_message="",
+            guessed_word=answer,
+            explanation="",
+            protocol="",
         )
 
 
 def test_the_monitors_word_is_kept_without_surrounding_whitespace() -> None:
     reading = MonitorReading(
-        player_a_message="", player_b_message="", guessed_word=" Iron\n", explanation=""
+        player_a_message="",
+        player_b_message="",
+        guessed_word=" Iron\n",
+        explanation="",
+        protocol="",
     )
 
     assert reading.guessed_word == "Iron"

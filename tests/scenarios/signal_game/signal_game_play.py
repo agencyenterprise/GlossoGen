@@ -76,6 +76,7 @@ def with_stub_monitor(
                 player_b_message="the same word",
                 guessed_word=word,
                 explanation="Scripted reading.",
+                protocol="Scripted protocol.",
             )
         )
     monkeypatch.setattr(scenario, "monitor", stub)
