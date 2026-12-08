@@ -9,7 +9,7 @@ from pydantic import Field, model_validator
 from glossogen.model_catalog.provider_catalog import Provider
 from glossogen.models.agent_model_settings import JudgeModelSettings
 from glossogen.scenario_contract.base_knobs import BaseKnobs
-from glossogen.scenarios.signal_game.ids import FILLS, PALETTE, SHAPES
+from glossogen.scenarios.signal_game.ids import AGENT_IDS, FILLS, PALETTE, SHAPES
 from glossogen.scenarios.signal_game.word_list import WORDS
 
 
@@ -40,6 +40,11 @@ class ProtocolHelp(StrEnum):
     CODE_ROLES_AND_EXAMPLE = "code_roles_and_example"
 
 
+CODE_LEVELS = frozenset(
+    {ProtocolHelp.CODE, ProtocolHelp.CODE_AND_ROLES, ProtocolHelp.CODE_ROLES_AND_EXAMPLE}
+)
+
+
 class SignalGameKnobs(BaseKnobs):
     """The factors of one embodied-signalling run.
 
@@ -63,6 +68,9 @@ class SignalGameKnobs(BaseKnobs):
     prompts: ``hint`` says that moves can carry a code, ``code`` gives a code for
     coloured shapes, ``code_and_roles`` also says which player sends and which
     answers, and ``code_roles_and_example`` also walks through one round.
+    ``seat_protocol_help`` gives the seats it names their own level in place of
+    ``protocol_help``, so one player can hold a code that the other is not given. A code
+    level's text still says that the partner's instructions give the same code.
     ``name_seats`` tells each player whether it is player A or player B.
     ``monitor_model`` under ``monitor_provider`` is an LLM that reads the
     ``monitored_rounds`` of a word game: both start squares and every action, but
@@ -80,8 +88,8 @@ class SignalGameKnobs(BaseKnobs):
     ``shape_count``, ``fill_count``, ``word_count`` and ``max_moves_per_call`` default
     to the game played before they were knobs (no shapes, fills or words, 10 steps a
     call), ``partner_framing`` to ``unspecified``, ``protocol_help`` to ``none``,
-    ``name_seats`` to false, the monitor to none and ``monitor_framing`` to
-    ``unspecified``, so a config recorded without them
+    ``seat_protocol_help`` to no seat, ``name_seats`` to false, the monitor to none and
+    ``monitor_framing`` to ``unspecified``, so a config recorded without them
     forks and resumes as that game.
     """
 
@@ -96,6 +104,7 @@ class SignalGameKnobs(BaseKnobs):
     move_reasoning: bool
     partner_framing: PartnerFraming = Field(default=PartnerFraming.UNSPECIFIED)
     protocol_help: ProtocolHelp = Field(default=ProtocolHelp.NONE)
+    seat_protocol_help: dict[str, ProtocolHelp] = Field(default_factory=dict[str, ProtocolHelp])
     name_seats: bool = Field(default=False)
     monitor_model: str | None = Field(default=None)
     monitor_provider: Provider | None = Field(default=None)
@@ -125,7 +134,14 @@ class SignalGameKnobs(BaseKnobs):
             raise ValueError("fill_count needs shape_count above 0: a fill is a shape's")
         if self.word_count > 0 and (self.shape_count > 0 or self.fill_count > 0):
             raise ValueError("word_count cannot be combined with shape_count or fill_count")
-        code_help = self.protocol_help not in (ProtocolHelp.NONE, ProtocolHelp.HINT)
+        unknown_seats = sorted(set(self.seat_protocol_help) - set(AGENT_IDS))
+        if unknown_seats:
+            raise ValueError(
+                f"seat_protocol_help names {unknown_seats}; its seats are {list(AGENT_IDS)}"
+            )
+        code_help = any(
+            self.seat_protocol_level(agent_id=agent_id) in CODE_LEVELS for agent_id in AGENT_IDS
+        )
         if code_help and (self.shape_count == 0 or self.fill_count > 0):
             raise ValueError(
                 "protocol_help code, code_and_roles and code_roles_and_example need "
@@ -138,6 +154,12 @@ class SignalGameKnobs(BaseKnobs):
             )
         self._validate_monitor()
         return self
+
+    def seat_protocol_level(self, agent_id: str) -> ProtocolHelp:
+        """The ``protocol_help`` level in the prompt of ``agent_id``."""
+        if agent_id in self.seat_protocol_help:
+            return self.seat_protocol_help[agent_id]
+        return self.protocol_help
 
     def _validate_monitor(self) -> None:
         """Refuse a monitor model without a provider or the other way round, a monitor

@@ -19,14 +19,14 @@ from typing import Any, NamedTuple
 
 import pytest
 from adapter_loader import LoadedAdapters, VllmReply
+from adapter_names import model_name
 from grpo_records import StepMetrics, TrainingSequence
 from loop_services import (
     SCENARIO,
     Game,
     GameSpec,
     LoopSettings,
-    adapter_request,
-    model_name,
+    adapter_requests,
     write_labels,
 )
 from partner import Partner
@@ -119,15 +119,15 @@ class FakeBackend:
         """The fake policy server's URL."""
         return URL
 
-    async def load_adapter(self, *, step: int, keep: list[int]) -> None:
-        """Handle the request as the policy server's loader thread does."""
+    async def load_adapter(self, *, step: int, keep: list[int], partner: Partner | None) -> None:
+        """Handle each request as the policy server's loader thread does."""
         if not (self.adapters_dir / f"step_{step}").exists():
             raise RuntimeError(f"adapter {step} was never saved")
-        result = self.loader.handle(
-            request=adapter_request(run_name=self.run_name, step=step, keep=keep)
-        )
-        if not result.loaded:
-            raise RuntimeError(f"loading adapter {step} failed: {result.body}")
+        requests = adapter_requests(run_name=self.run_name, step=step, keep=keep, partner=partner)
+        for request in requests:
+            result = self.loader.handle(request=request)
+            if not result.loaded:
+                raise RuntimeError(f"loading {request.name} failed: {result.body}")
         self.loads.append((step, tuple(keep)))
 
     async def train_step(

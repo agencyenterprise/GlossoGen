@@ -11,8 +11,15 @@ from pathlib import Path
 import pytest
 from game_sets import seed_config
 from grpo_records import BASE_MODEL
-from loop_services import Game, LoopSettings
-from partner import Partner, load_partner, partner_labels, self_hosted_urls, trained_seats
+from loop_services import Game, LoopSettings, adapter_requests
+from partner import (
+    Partner,
+    PartnerAdapter,
+    load_partner,
+    partner_labels,
+    self_hosted_urls,
+    trained_seats,
+)
 from pydantic import ValidationError
 from signal_game_rewards import Reward, game_outcome
 from step_batch import FinishedGame, batch, first_item_by_seat, step_advantages
@@ -48,6 +55,20 @@ def base_partner(*, seat: str) -> Partner:
             model=BASE_MODEL, provider=Provider.SELF_HOSTED, model_settings=None
         ),
         base_url=None,
+        adapter=None,
+    )
+
+
+def adapter_partner(*, seat: str) -> Partner:
+    """Adapter 10 of the run ``coded``, served by the policy server, in ``seat``."""
+    adapter = PartnerAdapter(run="coded", step=10)
+    return Partner(
+        seat=seat,
+        model_override=AgentModelOverride(
+            model=adapter.model_name(), provider=Provider.SELF_HOSTED, model_settings=None
+        ),
+        base_url=None,
+        adapter=adapter,
     )
 
 
@@ -72,8 +93,10 @@ def test_the_shipped_partner_file_is_the_base_model_in_player_b() -> None:
 def test_a_self_hosted_partner_other_than_the_base_model_needs_a_base_url() -> None:
     override = AgentModelOverride(model="other-model", provider=None, model_settings=None)
     with pytest.raises(ValidationError, match="needs a base_url"):
-        Partner(seat="player_b", model_override=override, base_url=None)
-    served = Partner(seat="player_b", model_override=override, base_url="http://other/v1")
+        Partner(seat="player_b", model_override=override, base_url=None, adapter=None)
+    served = Partner(
+        seat="player_b", model_override=override, base_url="http://other/v1", adapter=None
+    )
     assert self_hosted_urls(policy_model="run-step3", url="http://policy/v1", partner=served) == {
         "run-step3": "http://policy/v1",
         "other-model": "http://other/v1",
@@ -83,8 +106,8 @@ def test_a_self_hosted_partner_other_than_the_base_model_needs_a_base_url() -> N
 def test_the_base_model_and_a_hosted_partner_take_no_base_url() -> None:
     hosted = AgentModelOverride.model_validate({"model": "claude-x", "provider": "anthropic"})
     with pytest.raises(ValidationError, match="only for a self-hosted partner"):
-        Partner(seat="player_b", model_override=hosted, base_url="http://other/v1")
-    partner = Partner(seat="player_b", model_override=hosted, base_url=None)
+        Partner(seat="player_b", model_override=hosted, base_url="http://other/v1", adapter=None)
+    partner = Partner(seat="player_b", model_override=hosted, base_url=None, adapter=None)
     assert self_hosted_urls(policy_model="run-step3", url="http://policy/v1", partner=partner) == {
         "run-step3": "http://policy/v1"
     }
@@ -223,3 +246,35 @@ def test_only_the_trained_seat_builds_sequences_and_its_advantage_is_its_own() -
         [0.0, 0.0, -0.5, -0.5],
     ]
     assert first_item_by_seat(finished=finished) == {"player_a": 1, "player_b": 2}
+
+
+def test_an_adapter_partner_plays_on_the_policy_server_under_its_model_name() -> None:
+    partner = adapter_partner(seat="player_a")
+    assert self_hosted_urls(policy_model="run-step3", url="http://policy/v1", partner=partner) == {
+        "run-step3": "http://policy/v1",
+        "coded-step10": "http://policy/v1",
+    }
+
+
+def test_an_adapter_partner_is_named_after_its_adapter_and_self_hosted() -> None:
+    adapter = PartnerAdapter(run="coded", step=10)
+    wrong_name = AgentModelOverride(model="coded-step9", provider=None, model_settings=None)
+    with pytest.raises(ValidationError, match="has the model coded-step10"):
+        Partner(seat="player_a", model_override=wrong_name, base_url=None, adapter=adapter)
+    hosted = AgentModelOverride.model_validate({"model": "coded-step10", "provider": "anthropic"})
+    with pytest.raises(ValidationError, match="self-hosted provider"):
+        Partner(seat="player_a", model_override=hosted, base_url=None, adapter=adapter)
+
+
+def test_loading_a_step_first_loads_the_partner_adapter_and_keeps_it() -> None:
+    requests = adapter_requests(
+        run_name="run", step=3, keep=[2, 3], partner=adapter_partner(seat="player_a")
+    )
+    assert [request.name for request in requests] == ["coded-step10", "run-step3"]
+    assert requests[0].path == "/grpo/runs/coded/adapters/step_10"
+    for request in requests:
+        assert request.keep == ("run-step2", "run-step3", "coded-step10")
+    alone = adapter_requests(
+        run_name="run", step=3, keep=[3], partner=base_partner(seat="player_b")
+    )
+    assert [(request.name, request.keep) for request in alone] == [("run-step3", ("run-step3",))]

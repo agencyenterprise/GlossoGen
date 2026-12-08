@@ -23,7 +23,9 @@ MIN_FINISHED_SHARE of the games that started finished. With ``--overlap``, the n
 are playing at that point, and the loop stops them.
 
 ``init --partner`` gives a run its frozen partner, which the trainer saves in the run's settings
-on the volume. ``train`` reads it from there, and ``eval --partner`` tests an adapter against any
+on the volume. A partner can be an adapter of another run on the same app. ``init
+--start-from-run R --start-from-step K`` makes step 0 a copy of run R's adapter K, with its
+optimizer state. ``train`` reads it from there, and ``eval --partner`` tests an adapter against any
 partner.
 
 ``train`` starts with the step after the last one that ``steps.jsonl`` records. With
@@ -36,6 +38,7 @@ Run it from the repository root. docs/rl-training.md gives the commands.
 
 import argparse
 import asyncio
+import json
 import time
 from pathlib import Path
 from typing import NamedTuple
@@ -205,7 +208,7 @@ async def evaluate_if_due(*, loop: Loop, plan: StepPlan, adapter: int) -> None:
 async def train_in_turn(*, loop: Loop, plan: StepPlan, first_step: int, last_step: int) -> None:
     """Train steps ``first_step`` to ``last_step``, each playing its games, then training."""
     for step in range(first_step, last_step + 1):
-        await loop.backend.load_adapter(step=step, keep=[step])
+        await loop.backend.load_adapter(step=step, keep=[step], partner=plan.partner)
         played = await play_step(loop=loop, step=step, plan=plan)
         record = await train_on(loop=loop, step=step, plan=plan, played=played)
         if stops_training(record=record):
@@ -222,7 +225,7 @@ async def overlapped_step(
     adapter ``step`` for the games that are playing. When training stops, the playing games are
     stopped.
     """
-    await loop.backend.load_adapter(step=step, keep=[step])
+    await loop.backend.load_adapter(step=step, keep=[step], partner=plan.partner)
     playing: asyncio.Task[PlayedGames] | None = None
     async with asyncio.TaskGroup() as group:
         if step < last_step:
@@ -232,7 +235,9 @@ async def overlapped_step(
         if playing is not None and stopping:
             playing.cancel()
         if playing is not None and not stopping:
-            await loop.backend.load_adapter(step=step + 1, keep=[step, step + 1])
+            await loop.backend.load_adapter(
+                step=step + 1, keep=[step, step + 1], partner=plan.partner
+            )
     if playing is None or stopping:
         return Overlapped(stopping=stopping, next_played=None)
     return Overlapped(stopping=False, next_played=playing.result())
@@ -242,7 +247,7 @@ async def train_overlapped(*, loop: Loop, plan: StepPlan, first_step: int, last_
     """Train steps ``first_step`` to ``last_step``, each step's games playing while the trainer
     trains the step before."""
     adapter = adapter_for(step=first_step, overlap=True)
-    await loop.backend.load_adapter(step=adapter, keep=[adapter])
+    await loop.backend.load_adapter(step=adapter, keep=[adapter], partner=plan.partner)
     played = await play_step(loop=loop, step=first_step, plan=plan)
     for step in range(first_step, last_step + 1):
         overlapped = await overlapped_step(
@@ -297,7 +302,7 @@ async def evaluate(
     ):
         print(f"eval step {step}: eval.jsonl already holds this test", flush=True)
         return
-    await loop.backend.load_adapter(step=step, keep=[step])
+    await loop.backend.load_adapter(step=step, keep=[step], partner=partner)
     game_set = GameSet(
         label=EVAL_LABEL,
         step=step,
@@ -327,11 +332,23 @@ def partner_json(*, partner: Partner | None) -> str:
     return partner.model_dump_json()
 
 
-def initialize(*, app_name: str, run_name: str, partner: Partner | None) -> None:
-    """Create the training run on the trainer: adapter step 0, and the run's settings with
-    ``partner``."""
+def start_from_json(*, arguments: argparse.Namespace) -> str:
+    """The adapter that ``init`` starts from as JSON, ``null`` for the untrained adapter."""
+    flags = (arguments.start_from_run, arguments.start_from_step)
+    if all(flag is None for flag in flags):
+        return "null"
+    if any(flag is None for flag in flags):
+        raise SystemExit("--start-from-run and --start-from-step go together")
+    return json.dumps({"run": arguments.start_from_run, "step": arguments.start_from_step})
+
+
+def initialize(*, app_name: str, run_name: str, partner: Partner | None, start_from: str) -> None:
+    """Create the training run on the trainer: adapter step 0, a copy of ``start_from`` or the
+    untrained adapter, and the run's settings with ``partner``."""
     trainer = modal.Cls.from_name(app_name, "Trainer")(run_name=run_name)
-    adapter = trainer.initialize.remote(partner=partner_json(partner=partner))
+    adapter = trainer.initialize.remote(
+        partner=partner_json(partner=partner), start_from=start_from
+    )
     print(f"step 0 adapter: {adapter}", flush=True)
 
 
@@ -354,6 +371,11 @@ def parser() -> argparse.ArgumentParser:
         commands.choices[name].add_argument(
             "--partner", type=Path, help="a partner file: the frozen model of one seat"
         )
+    init_command = commands.choices["init"]
+    init_command.add_argument(
+        "--start-from-run", help="a run on the app whose adapter step 0 copies"
+    )
+    init_command.add_argument("--start-from-step", type=int, help="the step of that run's adapter")
     for name in ("train", "eval"):
         command = commands.choices[name]
         command.add_argument("--runs-dir", required=True, type=Path, help="GlossoGen runs dir")
@@ -435,6 +457,7 @@ def main() -> None:
             app_name=arguments.app,
             run_name=arguments.run,
             partner=optional_partner(path=arguments.partner),
+            start_from=start_from_json(arguments=arguments),
         )
         return
     load_configured_scenario_catalog_unless_loaded()

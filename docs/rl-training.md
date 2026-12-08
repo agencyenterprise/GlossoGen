@@ -64,6 +64,11 @@ Adapter k is the adapter after k training steps. Adapter 0 leaves the model's ou
 Add `--partner modal/grpo/base_model_partner.json` to `init` to train one seat while the base
 model plays the other. [A frozen partner](#a-frozen-partner) explains partners.
 
+Add `--start-from-run R --start-from-step K` to `init` to start from run R's adapter K instead
+of an untrained adapter. Adapter 0 of the new run is then a copy of that adapter and of its
+optimizer state. Run R has to be on the same app's volume. `settings.json` records it as
+`start_from`.
+
 ### 3. Train for ten steps
 
 ```bash
@@ -266,13 +271,14 @@ seat's answers. Each seat's advantage is computed as in a run without a partner.
 the partner from there, so every step of a run plays the same partner. `eval --partner FILE` tests
 an adapter against a partner. `eval` without `--partner` tests the adapter in both seats.
 
-A partner file is a JSON object with three keys:
+A partner file is a JSON object with four keys:
 
 | Key | What it holds |
 | --- | --- |
 | `seat` | the seat that the partner plays, `player_a` or `player_b` |
 | `model_override` | the seat's entry in the game config's `model_overrides`: `model`, `provider` and `model_settings` |
 | `base_url` | the `/v1` URL of a self-hosted partner on a server of its own; null for every other partner |
+| `adapter` | `{"run": R, "step": K}` for adapter K of run R on the same app's volume; null for every other partner |
 
 [base_model_partner.json](../modal/grpo/base_model_partner.json) puts the base model in
 `player_b`. The policy server serves the base model under its name, `Qwen/Qwen3.8-27B`, next to
@@ -281,6 +287,12 @@ own, and its `base_url`. A partner on another provider, such as `anthropic`, nee
 provider's key in your environment. It also needs `model_settings` in its `model_override`.
 Without `model_settings`, the partner sends the game config's `agent_model_settings`. Those
 include `extra_body` options for vLLM: `chat_template_kwargs`, `min_p` and `top_k`.
+
+A partner with an `adapter` plays on the policy server under the adapter's model name, `R-stepK`,
+which its `model_override` has to name, with the `self-hosted` provider and no `base_url`. The
+loop loads that adapter before each of the policy's adapters and keeps it loaded. Pair it with
+`seat_protocol_help` in the game config to give the partner's seat a prompt the policy's seat does
+not get, such as the move code that adapter K was trained with.
 
 The game config passed to the loop must leave `model_overrides` empty. The loop writes the
 partner's entry into each seed's config.
@@ -463,6 +475,7 @@ and training goes on past that step. Resume such a run only if you want it to tr
 
 `train` reads the run's partner from `runs/<run>/settings.json` on the volume. It refuses a run
 whose file has no `partner` key. To go on without a partner, add `"partner": null` to that file.
+A partner saved before partner files had an `adapter` key needs `"adapter": null` added to it.
 Every step after the stop then trains with the [importance weight](#the-loss) w. The loop writes a
 seed's game config when the run has no config for that seed yet. Each step plays its own seeds, so
 with `signal_game_shapes.json` the steps after the stop play with strict tools off. A step that

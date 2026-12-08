@@ -15,16 +15,9 @@ import time
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from adapter_names import model_name
 from game_ledger import GameKey, abandon, read_ledger, record_game
-from loop_services import (
-    SCENARIO,
-    Game,
-    GameSpec,
-    Loop,
-    LoopSettings,
-    model_name,
-    run_folder,
-)
+from loop_services import SCENARIO, Game, GameSpec, Loop, LoopSettings, run_folder
 from partner import Partner, partner_labels, self_hosted_urls
 
 from glossogen.scenario_contract.loader import get_scenario_class

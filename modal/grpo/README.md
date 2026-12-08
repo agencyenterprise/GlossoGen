@@ -20,6 +20,7 @@ the results of our runs.
 | `step_batch.py` | A step's finished games, their advantages, and the training batch |
 | `loop_records.py` | The lines of `steps.jsonl` and `eval.jsonl` |
 | `partner.py` | The frozen partner: the model of a seat that does not train |
+| `adapter_names.py` | The model name under which the policy server plays an adapter, and the adapter's path on the volume |
 | `base_model_partner.json` | A partner file that puts the base model in `player_b` |
 | `signal_game_rewards.py` | The signal_game rewards, `win` and `first_item` |
 | `first_item_baselines.py` | The random-square and start-square baselines of `first_item`, per step |

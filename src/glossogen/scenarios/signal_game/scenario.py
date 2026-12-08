@@ -383,7 +383,7 @@ class SignalGameScenario(SimulationScenario):
                 "max_moves_per_call": self._knobs.max_moves_per_call,
                 "round_seconds": f"{self._knobs.max_round_duration_seconds:g}",
                 "partner_framing": self._knobs.partner_framing.value,
-                "protocol_help": self._knobs.protocol_help.value,
+                "protocol_help": self._knobs.seat_protocol_level(agent_id=agent_id).value,
                 "sender": agent_id == PLAYER_A,
                 "name_seats": self._knobs.name_seats,
                 "seat_name": SEAT_NAMES[agent_id],

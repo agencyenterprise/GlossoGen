@@ -20,7 +20,7 @@ from grpo_records import BASE_MODEL
 from loop_fakes import SAMPLED_LOGPROB, FakeBackend, FakeVllm, ScriptedGameLauncher
 from loop_records import EvalRecord
 from loop_services import GameSpec, Loop, LoopSettings
-from partner import Partner
+from partner import Partner, PartnerAdapter
 from signal_game_rewards import Reward
 from token_sequences import recorded_responses
 
@@ -249,6 +249,7 @@ async def test_a_frozen_partner_trains_only_the_other_seat(
             model=BASE_MODEL, provider=Provider.SELF_HOSTED, model_settings=None
         ),
         base_url=None,
+        adapter=None,
     )
     tested = loop_on_fakes(
         tmp_path=tmp_path,
@@ -275,6 +276,36 @@ async def test_a_frozen_partner_trains_only_the_other_seat(
         assert f"partner={BASE_MODEL}" in read_run_labels(run_dir=run_dir)
     assert answers["player_b"] > 0
     assert line["answers"] == answers["player_a"]
+
+
+async def test_an_adapter_partner_stays_loaded_beside_the_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = PartnerAdapter(run="coded", step=10)
+    partner = Partner(
+        seat="player_a",
+        model_override=AgentModelOverride(
+            model=adapter.model_name(), provider=Provider.SELF_HOSTED, model_settings=None
+        ),
+        base_url=None,
+        adapter=adapter,
+    )
+    tested = loop_on_fakes(
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        partner=partner,
+        kl_at={},
+        fail_after_saving=set(),
+        interrupt=never_interrupt,
+    )
+
+    await train(loop=tested.loop, plan=plan(partner=partner, overlap=True), last_step=1)
+
+    assert [line["trained_seats"] for line in step_lines(tested=tested)] == [
+        ["player_b"],
+        ["player_b"],
+    ]
+    assert "coded-step10" in tested.backend.vllm.loaded
 
 
 async def test_a_run_stopped_while_a_game_played_resumes_and_trains_each_game_once(

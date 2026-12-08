@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 from adapter_loader import ADAPTER_REQUEST_KEY, ADAPTER_RESULT_KEY, AdapterRequest, AdapterResult
+from adapter_names import adapter_path, model_name
 from grpo_records import StepMetrics, TrainingSequence
 from partner import Partner
 
@@ -80,8 +81,9 @@ class Backend(Protocol):
         """The ``/v1`` URL of the policy server."""
         ...
 
-    async def load_adapter(self, *, step: int, keep: list[int]) -> None:
-        """Load adapter ``step`` on the policy server, and unload each adapter not in ``keep``."""
+    async def load_adapter(self, *, step: int, keep: list[int], partner: Partner | None) -> None:
+        """Load the partner's adapter, if it has one, and adapter ``step`` on the policy server;
+        unload each adapter that is neither in ``keep`` nor the partner's."""
         ...
 
     async def train_step(
@@ -117,24 +119,39 @@ def run_folder(*, settings: LoopSettings) -> Path:
     return settings.records_dir / settings.run_name
 
 
-def model_name(*, run_name: str, step: int) -> str:
-    """The model name under which the policy server plays adapter ``step``."""
-    return f"{run_name}-step{step}"
+def kept_names(*, run_name: str, keep: list[int], partner: Partner | None) -> tuple[str, ...]:
+    """The model names of the run's adapters ``keep`` and of the partner's adapter, if any."""
+    names = [model_name(run_name=run_name, step=kept) for kept in keep]
+    if partner is not None and partner.adapter is not None:
+        names.append(partner.adapter.model_name())
+    return tuple(names)
 
 
-def adapter_path(*, run_name: str, step: int) -> str:
-    """Where grpo_app.py saves adapter ``step`` on its volume, as the server sees it."""
-    return f"/grpo/runs/{run_name}/adapters/step_{step}"
-
-
-def adapter_request(*, run_name: str, step: int, keep: list[int]) -> AdapterRequest:
-    """The request that loads adapter ``step`` and keeps the adapters ``keep``."""
-    return AdapterRequest(
-        id=str(uuid.uuid4()),
-        name=model_name(run_name=run_name, step=step),
-        path=adapter_path(run_name=run_name, step=step),
-        keep=tuple(model_name(run_name=run_name, step=kept) for kept in keep),
+def adapter_requests(
+    *, run_name: str, step: int, keep: list[int], partner: Partner | None
+) -> list[AdapterRequest]:
+    """The requests that load the partner's adapter, if it has one, then adapter ``step``, each
+    keeping the adapters ``keep`` and the partner's."""
+    names = kept_names(run_name=run_name, keep=keep, partner=partner)
+    requests = []
+    if partner is not None and partner.adapter is not None:
+        requests.append(
+            AdapterRequest(
+                id=str(uuid.uuid4()),
+                name=partner.adapter.model_name(),
+                path=partner.adapter.path(),
+                keep=names,
+            )
+        )
+    requests.append(
+        AdapterRequest(
+            id=str(uuid.uuid4()),
+            name=model_name(run_name=run_name, step=step),
+            path=adapter_path(run_name=run_name, step=step),
+            keep=names,
+        )
     )
+    return requests
 
 
 class ModalBackend:
@@ -152,16 +169,20 @@ class ModalBackend:
             raise RuntimeError(f"{self._app_name}'s serve function has no web URL; is it deployed?")
         return f"{url}/v1"
 
-    async def load_adapter(self, *, step: int, keep: list[int]) -> None:
-        """Write the request into the control Dict, and wait until the loader reports it."""
+    async def load_adapter(self, *, step: int, keep: list[int], partner: Partner | None) -> None:
+        """Write each request into the control Dict in turn, and wait until the loader reports
+        it."""
         control = modal.Dict.from_name(f"{self._app_name}-adapters", create_if_missing=True)
-        request = adapter_request(run_name=self._run_name, step=step, keep=keep)
+        requests = adapter_requests(run_name=self._run_name, step=step, keep=keep, partner=partner)
         async with self._requests:
-            await control.put.aio(ADAPTER_REQUEST_KEY, request)
-            result = await self._wait_for_result(control=control, request=request)
-        if not result.loaded:
-            raise RuntimeError(f"loading {request.name} failed: {result.status} {result.body}")
-        print(f"loaded {request.name}", flush=True)
+            for request in requests:
+                await control.put.aio(ADAPTER_REQUEST_KEY, request)
+                result = await self._wait_for_result(control=control, request=request)
+                if not result.loaded:
+                    raise RuntimeError(
+                        f"loading {request.name} failed: {result.status} {result.body}"
+                    )
+                print(f"loaded {request.name}", flush=True)
 
     async def _wait_for_result(self, *, control: Any, request: AdapterRequest) -> AdapterResult:
         """The loader's result for ``request``, once the loader writes it."""
