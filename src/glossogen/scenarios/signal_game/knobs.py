@@ -37,11 +37,17 @@ class ProtocolHelp(StrEnum):
     HINT = "hint"
     CODE = "code"
     CODE_AND_ROLES = "code_and_roles"
+    CODE_AND_ONE_ITEM = "code_and_one_item"
     CODE_ROLES_AND_EXAMPLE = "code_roles_and_example"
 
 
 CODE_LEVELS = frozenset(
-    {ProtocolHelp.CODE, ProtocolHelp.CODE_AND_ROLES, ProtocolHelp.CODE_ROLES_AND_EXAMPLE}
+    {
+        ProtocolHelp.CODE,
+        ProtocolHelp.CODE_AND_ROLES,
+        ProtocolHelp.CODE_AND_ONE_ITEM,
+        ProtocolHelp.CODE_ROLES_AND_EXAMPLE,
+    }
 )
 
 
@@ -67,7 +73,8 @@ class SignalGameKnobs(BaseKnobs):
     ``protocol_help`` adds instructions for signalling with moves to both players'
     prompts: ``hint`` says that moves can carry a code, ``code`` gives a code for
     coloured shapes, ``code_and_roles`` also says which player sends and which
-    answers, and ``code_roles_and_example`` also walks through one round.
+    answers, ``code_and_one_item`` has player A send one item it holds and end on it
+    while player B reads it, and ``code_roles_and_example`` also walks through one round.
     ``seat_protocol_help`` gives the seats that it names their own level in place of
     ``protocol_help``, so one player can hold a code that the other is not given. A code
     level's text still says that the partner's instructions give the same code.
