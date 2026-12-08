@@ -1,4 +1,4 @@
-"""persuasion_game's per-player character allowance across a round boundary."""
+"""persuasion_game's world across a round boundary: character allowances and late verdicts."""
 
 from glossogen.scenarios.persuasion_game.knowledge_split import KnowledgeSplit
 from glossogen.scenarios.persuasion_game.object_bank import load_object_bank
@@ -48,3 +48,36 @@ def test_a_send_given_back_after_its_round_ended_leaves_the_new_round_alone() ->
 
     assert spent.round_number == 2
     assert world.characters_left(agent_id="player_2") == ALLOWANCE - 10
+
+
+def test_a_verdict_that_arrives_after_its_round_ended_is_refused() -> None:
+    """A late verdict neither ends nor scores the round that is open when it arrives."""
+    world, plan = world_in_round_one()
+    world.lock_submission(agent_id="player_1")
+
+    world.open_round(round_plan=plan.round(round_number=2))
+
+    assert not world.record_verdict(round_number=1, correct=True)
+    assert not world.verdict_recorded
+
+
+def test_a_verdict_between_its_round_end_and_the_next_round_is_refused() -> None:
+    """The outcome recorded at the round's end stays "no answer". The last round ends this way."""
+    world, _ = world_in_round_one()
+    world.lock_submission(agent_id="player_1")
+
+    world.mark_round_outcome(round_number=1)
+
+    assert not world.record_verdict(round_number=1, correct=True)
+    outcome = world.outcome_of(round_number=1)
+    assert outcome is not None
+    assert not outcome.submitted
+
+
+def test_a_verdict_in_its_own_round_is_recorded() -> None:
+    """The round's own verdict is kept and marks the round as judged."""
+    world, _ = world_in_round_one()
+    world.lock_submission(agent_id="player_1")
+
+    assert world.record_verdict(round_number=1, correct=True)
+    assert world.verdict_recorded

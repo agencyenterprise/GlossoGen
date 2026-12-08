@@ -121,16 +121,21 @@ class PersuasionWorld(RoundWorld):
         """Give the submission back after the judge failed, so the submitter can try again."""
         self._submitted = False
 
-    def record_verdict(self, round_number: int, correct: bool) -> None:
-        """Record the judge's ruling on ``round_number``'s submission.
+    def record_verdict(self, round_number: int, correct: bool) -> bool:
+        """Record the judge's ruling on ``round_number``'s submission, and say whether it was kept.
 
-        A ruling that arrives after its round ended, when the next round is open, is
-        dropped, so it cannot end or score the wrong round.
+        A ruling that arrives after its round's outcome was recorded is refused. That
+        covers a ruling that arrives once the next round is open, one that arrives
+        between the round's end and the next round, and one after the last round. A
+        refused ruling cannot end or score any round.
         """
         if self.current_round.round_number != round_number:
-            return
+            return False
+        if self.outcome_of(round_number=round_number) is not None:
+            return False
         self._correct = correct
         self._verdict_recorded = True
+        return True
 
     def restore_outcome(self, outcome: RoundOutcome) -> None:
         """Record a round's outcome read back from a source run's event log."""

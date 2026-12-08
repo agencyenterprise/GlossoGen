@@ -20,7 +20,6 @@ from glossogen.scenario_contract.catalog import current_scenario_catalog
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenarios.move_a_box.scenario import MoveABoxScenario
 from glossogen.scenarios.persuasion_game.answer_judge import AnswerVerdict
-from glossogen.scenarios.persuasion_game.events import AnswerMatch
 from glossogen.scenarios.persuasion_game.ids import PLAYER_IDS
 from glossogen.scenarios.signal_game.monitor import MonitorReading
 from glossogen.scenarios.signal_game.scenario import SignalGameScenario
@@ -166,7 +165,7 @@ async def play_persuasion_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     """
     stub_the_judge(
         monkeypatch=monkeypatch,
-        verdict=AnswerVerdict(match=AnswerMatch.TARGET, explanation="Scripted verdict."),
+        verdict=AnswerVerdict(correct=True, explanation="Scripted verdict."),
     )
     round_count = len(PLAYER_IDS)
     scenario = build_scenario(
@@ -316,7 +315,7 @@ def test_each_scenario_lists_only_its_own_metrics() -> None:
 
     assert owners == {
         "move_a_box": ["bay_match", "thermal_excess"],
-        "persuasion_game": ["majority_switched", "odd_seat_switched"],
+        "persuasion_game": ["adopted_target"],
         "signal_game": [
             "excess_moves",
             "longest_streak",

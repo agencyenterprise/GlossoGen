@@ -8,7 +8,6 @@ import pytest
 from glossogen.models.event import ToolResultReceived
 from glossogen.scenarios.persuasion_game.answer_judge import AnswerVerdict
 from glossogen.scenarios.persuasion_game.events import (
-    AnswerMatch,
     PersuasionAnswerJudged,
     PersuasionRoundOpened,
 )
@@ -91,21 +90,13 @@ async def test_it_plays_two_rounds_and_logs_each_rounds_ground_truth(
     assert round_verdicts(result=result) == [False, False], "a round with no answer was won"
 
 
-@pytest.mark.parametrize(
-    ("match", "won"),
-    [
-        (AnswerMatch.TARGET, True),
-        (AnswerMatch.OTHER, False),
-        (AnswerMatch.BOTH, False),
-        (AnswerMatch.NEITHER, False),
-    ],
-)
-async def test_only_an_answer_naming_the_target_wins(
-    match: AnswerMatch, won: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("won", [True, False])
+async def test_the_judges_verdict_decides_the_round(
+    won: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The judge's match decides the round; a hedge naming both objects loses."""
+    """The round is won exactly when the judge marks the answer correct."""
     stub = stub_the_judge(
-        monkeypatch=monkeypatch, verdict=AnswerVerdict(match=match, explanation="stubbed")
+        monkeypatch=monkeypatch, verdict=AnswerVerdict(correct=won, explanation="stubbed")
     )
 
     result = await play_one_round(
@@ -117,7 +108,7 @@ async def test_only_an_answer_naming_the_target_wins(
 
     assert stub.calls, "the answer was scored without consulting the judge"
     judged = result.of_type(event_type=PersuasionAnswerJudged)
-    assert [(event.match, event.correct) for event in judged] == [(match, won)]
+    assert [event.correct for event in judged] == [won]
     assert round_verdicts(result=result) == [won]
 
 
@@ -127,7 +118,7 @@ async def test_a_player_who_is_not_the_submitter_cannot_submit(
     """Only the rotating submitter answers; anyone else is refused and the judge is not asked."""
     stub = stub_the_judge(
         monkeypatch=monkeypatch,
-        verdict=AnswerVerdict(match=AnswerMatch.TARGET, explanation="stubbed"),
+        verdict=AnswerVerdict(correct=True, explanation="stubbed"),
     )
 
     result = await play_one_round(

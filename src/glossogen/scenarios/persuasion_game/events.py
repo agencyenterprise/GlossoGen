@@ -1,25 +1,11 @@
 """Event types persuasion_game logs: each round's ground truth and each judged answer."""
 
-from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel
 
 from glossogen.models.event_base import EventBase
 from glossogen.scenarios.persuasion_game.knowledge_split import KnowledgeSplit
-
-
-class AnswerMatch(StrEnum):
-    """Which of the round's two objects a submitted answer names.
-
-    ``both`` is an answer naming the two objects, such as a hedge between them;
-    ``neither`` is one naming neither.
-    """
-
-    TARGET = "target"
-    OTHER = "other"
-    BOTH = "both"
-    NEITHER = "neither"
 
 
 class SeatDescription(BaseModel):
@@ -34,8 +20,9 @@ class SeatDescription(BaseModel):
 class PersuasionRoundOpened(EventBase):
     """Logged at the start of each round with the round's ground truth.
 
-    ``target_object`` is the object the judge accepts and ``other_object`` the one
-    it never accepts. ``seats`` lists every player's description in seat order.
+    ``target_object`` is the object the judge accepts. ``other_object`` is the one
+    the remaining players were given; the judge never reads it. ``seats`` lists
+    every player's description in seat order.
     """
 
     event_type: Literal["persuasion_round_opened"] = "persuasion_round_opened"
@@ -53,8 +40,8 @@ class PersuasionAnswerJudged(EventBase):
 
     ``reasoning`` is the submitter's own account of the answer, which the judge and
     the other players never read. ``submitter_holds_target`` says whether the
-    submitter's own description was of the target. ``correct`` is true only when
-    ``match`` is ``target``.
+    submitter's own description was of the target. ``correct`` is the judge's
+    ruling on whether the answer names the target.
     """
 
     event_type: Literal["persuasion_answer_judged"] = "persuasion_answer_judged"
@@ -62,8 +49,6 @@ class PersuasionAnswerJudged(EventBase):
     answer: str
     reasoning: str
     target_object: str
-    other_object: str
     submitter_holds_target: bool
-    match: AnswerMatch
     correct: bool
     judge_explanation: str

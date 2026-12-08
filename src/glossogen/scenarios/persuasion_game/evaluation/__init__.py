@@ -1,1 +1,1 @@
-"""Metrics specific to persuasion_game: whose object each submitted answer named."""
+"""Metrics specific to persuasion_game: whether a submitter without the target named it."""

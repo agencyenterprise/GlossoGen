@@ -32,12 +32,8 @@ from glossogen.scenario_contract.scenario_base import (
 from glossogen.scenario_contract.scenario_tool import ScenarioTool
 from glossogen.scenario_contract.scenario_world import ScenarioWorld
 from glossogen.scenarios.persuasion_game.answer_judge import judge_answer
-from glossogen.scenarios.persuasion_game.evaluation.submitted_object_metric import (
-    MajoritySwitchedMetric,
-    OddSeatSwitchedMetric,
-)
+from glossogen.scenarios.persuasion_game.evaluation.adopted_target_metric import AdoptedTargetMetric
 from glossogen.scenarios.persuasion_game.events import (
-    AnswerMatch,
     PersuasionAnswerJudged,
     PersuasionRoundOpened,
     SeatDescription,
@@ -70,6 +66,9 @@ SUBMIT_ANSWER_DESCRIPTION = (
 ANSWER_RECORDED_RESULT = (
     "Your answer was recorded. Every player learns whether it was correct at the start of "
     "the next round."
+)
+ROUND_ENDED_BEFORE_VERDICT_RESULT = (
+    "The round ended before your answer was judged, so the round counts as having no answer."
 )
 TABLE_ONLY_REFUSAL = "Players talk only on the table channel."
 
@@ -108,8 +107,8 @@ class PersuasionGameScenario(SimulationScenario):
 
     @classmethod
     def scenario_metrics(cls) -> tuple[type[Metric], ...]:
-        """Return the metrics that read which object each submitted answer named."""
-        return (OddSeatSwitchedMetric, MajoritySwitchedMetric)
+        """Return the metric that reads whether a submitter without the target named it."""
+        return (AdoptedTargetMetric,)
 
     @classmethod
     def get_agent_roles(cls, knobs: dict[str, Any] | None) -> list[AgentRole]:
@@ -330,22 +329,28 @@ class PersuasionGameScenario(SimulationScenario):
         """Lock the round's submission, judge ``answer`` and record the verdict.
 
         ``reasoning`` is logged with the verdict. The judge and the other players never
-        read it.
+        read it. A verdict that arrives after the round ended is not logged, because
+        that round counts as having no answer.
         """
         self._world.lock_submission(agent_id=agent_id)
         round_plan = self._world.current_round
         try:
             verdict = await judge_answer(
-                provider=self.round_judge,
-                target=round_plan.target,
-                other=round_plan.other,
-                answer=answer,
+                provider=self.round_judge, target=round_plan.target, answer=answer
             )
         except Exception:
             logger.exception("persuasion_game judge failed on %r", answer)
             self._world.unlock_submission()
             raise
-        correct = verdict.match == AnswerMatch.TARGET
+        if not self._world.record_verdict(
+            round_number=round_plan.round_number, correct=verdict.correct
+        ):
+            logger.warning(
+                "persuasion_game round %d ended before %r was judged; verdict dropped",
+                round_plan.round_number,
+                answer,
+            )
+            return ROUND_ENDED_BEFORE_VERDICT_RESULT
         await self.runtime.event_logger.log(
             event=PersuasionAnswerJudged(
                 round_number=round_plan.round_number,
@@ -353,12 +358,9 @@ class PersuasionGameScenario(SimulationScenario):
                 answer=answer,
                 reasoning=reasoning,
                 target_object=round_plan.target.name,
-                other_object=round_plan.other.name,
                 submitter_holds_target=self._plan.holds_target(agent_id=agent_id),
-                match=verdict.match,
-                correct=correct,
+                correct=verdict.correct,
                 judge_explanation=verdict.explanation,
             )
         )
-        self._world.record_verdict(round_number=round_plan.round_number, correct=correct)
         return ANSWER_RECORDED_RESULT
