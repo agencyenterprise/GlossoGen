@@ -137,8 +137,9 @@ When `eval.jsonl` already holds a line for the same adapter, partner, seeds and 
 `eval` plays no games. It prints `eval.jsonl already holds this test` instead.
 
 When fewer than 75% of a test's planned games finish, `eval` writes no line and exits with an
-error. Each failed game's log under the records dir says why. Run the same command again to play
-the missing games; the games that finished are kept.
+error. Each failed game's log under the records dir says why. Running the same command again plays
+the games that failed before they got a run id. A game that got a run id and did not finish stays
+in the run's game ledger, and the next `eval` reuses it. The games that finished are kept.
 
 `train` can also run these tests itself. Add these three flags to the `train` command of section 3:
 
@@ -248,7 +249,8 @@ Once the trainer has saved adapter k+1, the policy server loads it while step k+
 still playing adapter k. Each load request lists the adapters to keep, and the server unloads each
 other adapter that it loaded. The request that loads adapter k+1 keeps adapter k. The loop's next
 load request keeps only adapter k+1, and the server then unloads adapter k. vLLM runs at most 2
-adapters in one batch (`--max-loras 2`). With `--overlap`, the server holds at most 2 adapters.
+adapters in one batch (`--max-loras 2`). With `--overlap`, the server holds at most 2 of the
+run's adapters. A partner with an adapter adds a third, which every load request keeps.
 
 With `--overlap`, a step takes about as long as the longer of its games and the training of the step
 before. We timed 64 steps of the 8 runs under [The cmp-loop runs](#the-cmp-loop-runs), from the
