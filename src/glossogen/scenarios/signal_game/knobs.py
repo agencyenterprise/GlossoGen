@@ -151,8 +151,8 @@ class SignalGameKnobs(BaseKnobs):
         )
         if code_help and (self.shape_count == 0 or self.fill_count > 0):
             raise ValueError(
-                "protocol_help code, code_and_roles and code_roles_and_example need "
-                "coloured shapes without fills: the code sends a colour and a shape"
+                f"protocol_help levels with the move code ({', '.join(sorted(CODE_LEVELS))}) "
+                "need coloured shapes without fills: the code sends a colour and a shape"
             )
         if 0 < self.word_count < self.grid_size * self.grid_size:
             raise ValueError(
