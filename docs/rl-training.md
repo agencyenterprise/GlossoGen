@@ -130,6 +130,10 @@ eval step 0: 72/72 games finished, won 84/720 rounds, first item 256/1440 player
 When `eval.jsonl` already holds a line for the same adapter, partner, seeds and games per seed,
 `eval` plays no games. It prints `eval.jsonl already holds this test` instead.
 
+When fewer than 75% of a test's planned games finish, `eval` writes no line and exits with an
+error. Each failed game's log under the records dir says why. Run the same command again to play
+the missing games; the games that finished are kept.
+
 `train` can also run these tests itself. Add these three flags to the `train` command of section 3:
 
 ```bash

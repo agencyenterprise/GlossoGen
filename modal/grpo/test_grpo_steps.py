@@ -19,7 +19,7 @@ from grpo_loop import EvalPlan, StepPlan, evaluate, train
 from grpo_records import BASE_MODEL
 from loop_fakes import SAMPLED_LOGPROB, FakeBackend, FakeVllm, ScriptedGameLauncher
 from loop_records import EvalRecord
-from loop_services import GameSpec, Loop, LoopSettings
+from loop_services import Game, GameSpec, Loop, LoopSettings
 from partner import Partner, PartnerAdapter
 from signal_game_rewards import Reward
 from token_sequences import recorded_responses
@@ -439,6 +439,33 @@ async def test_train_tests_every_second_adapter_as_the_eval_command_does(
 
     assert len(tested.launcher.played) == played
     assert len(eval_lines(tested=tested)) == 2
+
+
+class FailingLauncher:
+    """Fails every game before it gets a run id, as a game without its provider's key does."""
+
+    async def play(self, *, spec: GameSpec) -> Game:
+        """Raise as the launcher does for a game that exits before printing its run id."""
+        raise RuntimeError(f"{spec.log_path.name}: exited 1 before a run id")
+
+
+async def test_a_test_whose_games_fail_exits_and_records_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tested = loop_on_fakes(
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        partner=None,
+        kl_at={},
+        fail_after_saving=set(),
+        interrupt=never_interrupt,
+    )
+    failing = tested.loop._replace(launcher=FailingLauncher())
+
+    with pytest.raises(SystemExit, match="0 of 2 games finished"):
+        await evaluate(loop=failing, step=0, games_per_seed=1, seeds=[45, 46], partner=None)
+
+    assert not (tested.loop.settings.records_dir / RUN / "eval.jsonl").exists()
 
 
 async def test_a_test_that_a_stop_cut_off_runs_when_training_resumes(

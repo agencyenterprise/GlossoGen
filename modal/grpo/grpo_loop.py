@@ -290,7 +290,8 @@ async def evaluate(
     """Play adapter ``step`` on the given seeds without training, and record what it scored.
 
     A test that ``eval.jsonl`` already holds, with the same partner, seeds and games per seed,
-    plays nothing.
+    plays nothing. A test in which fewer than MIN_FINISHED_SHARE of the planned games finished
+    exits with an error and records nothing, so that running it again plays the missing games.
     """
     eval_path = run_folder(settings=loop.settings) / "eval.jsonl"
     if eval_recorded(
@@ -314,6 +315,12 @@ async def evaluate(
     )
     played = await play_game_set(loop=loop, game_set=game_set)
     finished = await finished_games(settings=loop.settings, games=played.games)
+    planned = len(seeds) * games_per_seed
+    if len(finished) < MIN_FINISHED_SHARE * planned:
+        raise SystemExit(
+            f"eval step {step}: {len(finished)} of {planned} games finished; nothing recorded. "
+            "The game logs under the records dir say why the others failed."
+        )
     record = eval_record(
         step=step,
         partner=partner,
