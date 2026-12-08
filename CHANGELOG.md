@@ -12,6 +12,18 @@ the commit log.
 ## Unreleased
 
 ### Added
+- **`persuasion_game` scenario.** Four players each privately read a description
+  of an object every round. They talk on one channel, and each player may send a
+  fixed number of characters per round. The players take turns to submit an
+  answer naming the object, one player per round. An LLM judge marks the answer
+  correct or wrong. The players learn only that verdict. One player, the odd seat
+  (knob `odd_seat`), reads a description of a different object from the other
+  three players in every round. With `knowledge_split: one_misinformed`, the
+  other three players read a description of the object that the judge accepts.
+  With `one_informed` (preset `knobs_one_informed`), only the odd seat reads it.
+  `odd_seat_switched` is the share of the odd seat's answered rounds in which its
+  answer named the object that it was not given. `majority_switched` is the same
+  share over the other three players' answered rounds.
 - **The RL app's GPU types are set at deploy time.** `modal/grpo/grpo_app.py`
   reads `GRPO_TRAINER_GPUS` and `GRPO_SERVER_GPUS`, each a comma-separated
   list of GPU types in order of preference, and a deploy without them fails.

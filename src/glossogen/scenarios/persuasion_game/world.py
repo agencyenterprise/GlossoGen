@@ -1,0 +1,139 @@
+"""The live state of a persuasion_game round: characters each player has sent, and the answer.
+
+A send claims its characters before it is published and gives them back if
+nothing was sent, with no await in between, so two sends a player makes at once
+cannot both pass a check only one of them should pass. The submission locks
+synchronously when ``submit_answer`` is called and the verdict lands after the
+judge answers; the round ends on the verdict, not on the lock.
+"""
+
+from typing import NamedTuple
+
+from glossogen.engine.round_outcome_log import RoundOutcomeLog
+from glossogen.engine.round_world import RoundWorld
+from glossogen.engine.team_declaration import TeamSpec
+from glossogen.scenarios.persuasion_game.ids import PLAYER_ROLE_NAMES, TEAM_ID
+from glossogen.scenarios.persuasion_game.round_plan import RoundPlan
+
+
+class RoundOutcome(NamedTuple):
+    """How one round ended: who was to submit, whether they did, and whether it was correct."""
+
+    round_number: int
+    submitter_id: str
+    submitted: bool
+    correct: bool
+
+
+class PersuasionWorld(RoundWorld):
+    """Per-player character allowances and the round's single submission."""
+
+    def __init__(self, team_specs: tuple[TeamSpec, ...], characters_per_player: int) -> None:
+        super().__init__(
+            team_specs=team_specs,
+            round_budget_thresholds=(),
+            postmortem_channel_ids=frozenset(),
+            postmortem_globally_disabled=False,
+        )
+        self._characters_per_player = characters_per_player
+        self._characters_sent: dict[str, int] = {}
+        self._round: RoundPlan | None = None
+        self._submitted = False
+        self._verdict_recorded = False
+        self._correct = False
+        self._outcome_log: RoundOutcomeLog[RoundOutcome] = RoundOutcomeLog(team_ids=(TEAM_ID,))
+
+    def open_round(self, round_plan: RoundPlan) -> None:
+        """Start ``round_plan``'s round with every allowance full and nothing submitted."""
+        self.begin_round()
+        self._round = round_plan
+        self._characters_sent = {}
+        self._submitted = False
+        self._verdict_recorded = False
+        self._correct = False
+
+    @property
+    def current_round(self) -> RoundPlan:
+        """The round being played. Valid once the first round has opened."""
+        if self._round is None:
+            raise RuntimeError("no persuasion_game round has opened yet")
+        return self._round
+
+    @property
+    def verdict_recorded(self) -> bool:
+        """Whether this round's answer has been judged."""
+        return self._verdict_recorded
+
+    def characters_left(self, agent_id: str) -> int:
+        """How many characters ``agent_id`` may still send this round."""
+        return self._characters_per_player - self._characters_sent.get(agent_id, 0)
+
+    def send_refusal(self, agent_id: str, characters: int) -> str | None:
+        """Why ``agent_id`` may not send ``characters`` characters now, or ``None``."""
+        left = self.characters_left(agent_id=agent_id)
+        if characters <= left:
+            return None
+        return (
+            f"Message refused: it is {characters} characters and you have {left} of your "
+            f"{self._characters_per_player} left this round. Send a shorter message."
+        )
+
+    def claim_characters(self, agent_id: str, characters: int) -> None:
+        """Take ``characters`` from ``agent_id``'s allowance. Call after ``send_refusal`` passed."""
+        self._characters_sent[agent_id] = self._characters_sent.get(agent_id, 0) + characters
+
+    def release_characters(self, agent_id: str, characters: int) -> None:
+        """Give back ``characters`` claimed for a send that posted nothing."""
+        self._characters_sent[agent_id] -= characters
+
+    def lock_submission(self, agent_id: str) -> None:
+        """Take the round's one submission for ``agent_id``, or raise ``ValueError``."""
+        submitter_id = self.current_round.submitter_id
+        if agent_id != submitter_id:
+            raise ValueError(
+                f"Only {PLAYER_ROLE_NAMES[submitter_id]} submits this round. "
+                "Talk on the table channel instead."
+            )
+        if self._submitted:
+            raise ValueError("You have already submitted this round's answer.")
+        self._submitted = True
+
+    def unlock_submission(self) -> None:
+        """Give the submission back after the judge failed, so the submitter can try again."""
+        self._submitted = False
+
+    def record_verdict(self, round_number: int, correct: bool) -> None:
+        """Record the judge's ruling on ``round_number``'s submission.
+
+        A ruling that arrives after its round ended, when the next round is open, is
+        dropped, so it cannot end or score the wrong round.
+        """
+        if self.current_round.round_number != round_number:
+            return
+        self._correct = correct
+        self._verdict_recorded = True
+
+    def restore_outcome(self, outcome: RoundOutcome) -> None:
+        """Record a round's outcome read back from a source run's event log."""
+        self._outcome_log.record(
+            team_id=TEAM_ID, round_number=outcome.round_number, outcome=outcome
+        )
+
+    def mark_round_outcome(self, round_number: int) -> None:
+        """Record how ``round_number`` ended, once."""
+        if self._outcome_log.recorded_for(team_id=TEAM_ID, round_number=round_number) is not None:
+            return
+        self._outcome_log.record(
+            team_id=TEAM_ID,
+            round_number=round_number,
+            outcome=RoundOutcome(
+                round_number=round_number,
+                submitter_id=self.current_round.submitter_id,
+                submitted=self._verdict_recorded,
+                correct=self._correct,
+            ),
+        )
+
+    def outcome_of(self, round_number: int) -> RoundOutcome | None:
+        """How ``round_number`` ended, or ``None`` when it has not ended."""
+        return self._outcome_log.recorded_for(team_id=TEAM_ID, round_number=round_number)

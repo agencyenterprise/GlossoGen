@@ -7,8 +7,9 @@ deterministic metrics the way `glossogen evaluate` does, then read it back
 through the HTTP app. A scenario whose metrics, run-detail extension or listing
 entry stopped resolving fails here under its own name.
 
-Only the model is faked. No judge is called: scripted agents never take the
-action a scenario judges, and the metrics asked for are the deterministic ones.
+Only the model is faked. Scripted agents take a scenario's judged action only
+where the scenario's own metrics need it, and there the judge is a stub. The
+metrics asked for are the deterministic ones.
 """
 
 from pathlib import Path
@@ -18,6 +19,9 @@ import pytest
 from glossogen.scenario_contract.catalog import current_scenario_catalog
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenarios.move_a_box.scenario import MoveABoxScenario
+from glossogen.scenarios.persuasion_game.answer_judge import AnswerVerdict
+from glossogen.scenarios.persuasion_game.events import AnswerMatch
+from glossogen.scenarios.persuasion_game.ids import PLAYER_IDS
 from glossogen.scenarios.signal_game.monitor import MonitorReading
 from glossogen.scenarios.signal_game.scenario import SignalGameScenario
 from glossogen.testing.metric_harness import MetricRun, score_metrics
@@ -35,6 +39,7 @@ from glossogen.testing.simulation_harness import (
 )
 from glossogen.testing.stub_llm_provider import StubLLMProvider
 from tests.fakes.local_app import build_local_app, local_client
+from tests.scenarios.custom_tool_harness import stub_the_judge
 
 BUILT_IN_SCENARIOS = dict(current_scenario_catalog().classes())
 
@@ -153,15 +158,49 @@ async def play_move_a_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Si
     )
 
 
+async def play_persuasion_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimulationResult:
+    """Four rounds, one per seat, in which each round's submitter answers once.
+
+    The odd seat of the default preset submits in round 4, so both switch metrics
+    read an answered round. The answer judge is stubbed to name the target.
+    """
+    stub_the_judge(
+        monkeypatch=monkeypatch,
+        verdict=AnswerVerdict(match=AnswerMatch.TARGET, explanation="Scripted verdict."),
+    )
+    round_count = len(PLAYER_IDS)
+    scenario = build_scenario(
+        scenario_name="persuasion_game",
+        preset_name=PRESET,
+        overrides={"round_count": round_count},
+    )
+    read = ToolTurn(tool_name="read_notifications", args={})
+    wait = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+    submit = ToolTurn(tool_name="submit_answer", args={"answer": "Scripted answer."})
+    scripts: dict[str, list[ScriptedTurn]] = {
+        agent_id: [read, *[wait] * seat, submit, *[wait] * (round_count - seat)]
+        for seat, agent_id in enumerate(PLAYER_IDS)
+    }
+    return await run_simulation(
+        scenario=scenario,
+        scripts=scripts,
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        phase_timed_out=never_times_out,
+    )
+
+
 async def play_one_round(
     scenario_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> SimulationResult:
     """Play one scripted round of ``scenario_name`` from its default preset, or the run
-    ``play_signal_game`` and ``play_move_a_box`` describe."""
+    ``play_signal_game``, ``play_move_a_box`` and ``play_persuasion_game`` describe."""
     if scenario_name == "signal_game":
         return await play_signal_game(tmp_path=tmp_path, monkeypatch=monkeypatch)
     if scenario_name == "move_a_box":
         return await play_move_a_box(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    if scenario_name == "persuasion_game":
+        return await play_persuasion_game(tmp_path=tmp_path, monkeypatch=monkeypatch)
     overrides: dict[str, object] = {}
     if scenario_name == "textcraft_shared_workspace":
         overrides = dict(TEXTCRAFT_SMALL)
@@ -274,6 +313,7 @@ def test_each_scenario_lists_only_its_own_metrics() -> None:
 
     assert owners == {
         "move_a_box": ["bay_match", "thermal_excess"],
+        "persuasion_game": ["majority_switched", "odd_seat_switched"],
         "signal_game": [
             "excess_moves",
             "longest_streak",
