@@ -1,7 +1,7 @@
 """The names under which the policy server plays adapters, and where the volume keeps them.
 
-This module imports nothing: the partner file, the loop and the loop's fakes all name adapters
-with it.
+This module imports nothing. partner.py, game_sets.py, loop_services.py and loop_fakes.py take
+their adapter names from it.
 """
 
 

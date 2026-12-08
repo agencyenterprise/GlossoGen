@@ -66,8 +66,8 @@ model plays the other. [A frozen partner](#a-frozen-partner) explains partners.
 
 Add `--start-from-run R --start-from-step K` to `init` to start from run R's adapter K instead
 of an untrained adapter. Adapter 0 of the new run is then a copy of that adapter and of its
-optimizer state. Run R has to be on the same app's volume. `settings.json` records it as
-`start_from`.
+optimizer state. Run R has to be on the same app's volume. The new run's `settings.json` records
+run R and step K under `start_from`.
 
 ### 3. Train for ten steps
 
@@ -271,7 +271,7 @@ seat's answers. Each seat's advantage is computed as in a run without a partner.
 the partner from there, so every step of a run plays the same partner. `eval --partner FILE` tests
 an adapter against a partner. `eval` without `--partner` tests the adapter in both seats.
 
-A partner file is a JSON object with four keys:
+A partner file is a JSON object with these keys:
 
 | Key | What it holds |
 | --- | --- |
@@ -288,11 +288,11 @@ provider's key in your environment. It also needs `model_settings` in its `model
 Without `model_settings`, the partner sends the game config's `agent_model_settings`. Those
 include `extra_body` options for vLLM: `chat_template_kwargs`, `min_p` and `top_k`.
 
-A partner with an `adapter` plays on the policy server under the adapter's model name, `R-stepK`,
-which its `model_override` has to name, with the `self-hosted` provider and no `base_url`. The
-loop loads that adapter before each of the policy's adapters and keeps it loaded. Pair it with
-`seat_protocol_help` in the game config to give the partner's seat a prompt the policy's seat does
-not get, such as the move code that adapter K was trained with.
+A partner with an `adapter` plays on the policy server under the adapter's model name, `R-stepK`.
+Its `model_override` has to name that model with the `self-hosted` provider, and its `base_url`
+has to be null. The loop loads that adapter before each of the policy's adapters and keeps it
+loaded. To give the partner's seat a `protocol_help` level that the policy's seat does not get,
+set `seat_protocol_help` in the game config. The signal_game README describes the levels.
 
 The game config passed to the loop must leave `model_overrides` empty. The loop writes the
 partner's entry into each seed's config.
@@ -475,7 +475,7 @@ and training goes on past that step. Resume such a run only if you want it to tr
 
 `train` reads the run's partner from `runs/<run>/settings.json` on the volume. It refuses a run
 whose file has no `partner` key. To go on without a partner, add `"partner": null` to that file.
-A partner saved before partner files had an `adapter` key needs `"adapter": null` added to it.
+A `partner` in `settings.json` without an `adapter` key needs `"adapter": null` added to it.
 Every step after the stop then trains with the [importance weight](#the-loss) w. The loop writes a
 seed's game config when the run has no config for that seed yet. Each step plays its own seeds, so
 with `signal_game_shapes.json` the steps after the stop play with strict tools off. A step that

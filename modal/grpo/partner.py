@@ -1,6 +1,6 @@
 """The frozen partner: a model that plays one seat of every game and does not train.
 
-A partner file is a JSON object with four keys:
+A partner file is a JSON object with these keys:
 
 - ``seat``: the agent id of the seat that the partner plays, such as ``player_b``;
 - ``model_override``: that seat's entry in GlossoGen's ``model_overrides`` knob, with

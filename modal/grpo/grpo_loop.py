@@ -23,10 +23,10 @@ MIN_FINISHED_SHARE of the games that started finished. With ``--overlap``, the n
 are playing at that point, and the loop stops them.
 
 ``init --partner`` gives a run its frozen partner, which the trainer saves in the run's settings
-on the volume. A partner can be an adapter of another run on the same app. ``init
+on the volume. ``train`` reads the partner from there, and ``eval --partner`` tests an adapter
+against any partner. A partner can be an adapter of another run on the same app. ``init
 --start-from-run R --start-from-step K`` makes step 0 a copy of run R's adapter K, with its
-optimizer state. ``train`` reads it from there, and ``eval --partner`` tests an adapter against any
-partner.
+optimizer state.
 
 ``train`` starts with the step after the last one that ``steps.jsonl`` records. With
 ``--eval-every N``, it tests each adapter whose step is a multiple of N once the trainer has saved
@@ -343,8 +343,8 @@ def start_from_json(*, arguments: argparse.Namespace) -> str:
 
 
 def initialize(*, app_name: str, run_name: str, partner: Partner | None, start_from: str) -> None:
-    """Create the training run on the trainer: adapter step 0, a copy of ``start_from`` or the
-    untrained adapter, and the run's settings with ``partner``."""
+    """Create the training run on the trainer. Adapter step 0 is a copy of ``start_from``, or the
+    untrained adapter when ``start_from`` is ``null``. The run's settings hold ``partner``."""
     trainer = modal.Cls.from_name(app_name, "Trainer")(run_name=run_name)
     adapter = trainer.initialize.remote(
         partner=partner_json(partner=partner), start_from=start_from

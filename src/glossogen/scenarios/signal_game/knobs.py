@@ -68,7 +68,7 @@ class SignalGameKnobs(BaseKnobs):
     prompts: ``hint`` says that moves can carry a code, ``code`` gives a code for
     coloured shapes, ``code_and_roles`` also says which player sends and which
     answers, and ``code_roles_and_example`` also walks through one round.
-    ``seat_protocol_help`` gives the seats it names their own level in place of
+    ``seat_protocol_help`` gives the seats that it names their own level in place of
     ``protocol_help``, so one player can hold a code that the other is not given. A code
     level's text still says that the partner's instructions give the same code.
     ``name_seats`` tells each player whether it is player A or player B.

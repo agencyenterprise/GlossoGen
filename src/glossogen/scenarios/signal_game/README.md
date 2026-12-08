@@ -266,9 +266,9 @@ communicates:
 The code levels need coloured shapes without fills; the validator refuses them for
 colours, fills and words. `hint` works with every kind of item.
 
-`seat_protocol_help` sets the level for the seats it names, and `protocol_help` sets it
-for the others. `{"player_a": "code_and_roles"}` with `protocol_help` `none` gives
-player_a the code and its sender's part, and player_b no instructions. The code levels'
+`seat_protocol_help` sets the level for the seats that it names, and `protocol_help` sets
+it for the others. `{"player_a": "code_and_roles"}` with `protocol_help` `none` gives
+player_a the code and the sender's instructions, and gives player_b no instructions. The code levels'
 text still tells the player that its partner's instructions give the same code.
 
 ## Tools
