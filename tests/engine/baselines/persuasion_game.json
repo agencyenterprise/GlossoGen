@@ -44,7 +44,7 @@
    "event_type": "agent_registered",
    "agent_id": "player_1",
    "role_name": "Player 1",
-   "system_prompt": "You are Player 1, one of four players at a table: Player 1, Player 2, Player 3, Player 4.\n\nTHE GAME\nThe game has 2 rounds. At the start of each round, every player privately receives a short description of an object. The other players cannot see your description, and you cannot see theirs.\n\nEach round your team submits one short answer naming the object. A judge marks the answer correct or wrong. An answer that names the object in other words, or names a specific kind of it, counts as correct.\n\nWHO SUBMITS\nOne player submits each round, in turn: Player 1 in round 1, Player 2 in round 2, Player 3 in round 3, Player 4 in round 4, then Player 1 again, and so on. The round's briefing names the submitter. The submitter calls submit_answer once, with the answer only. The round ends as soon as the answer is submitted. If the submitter never submits, the round counts as wrong.\n\nTALKING\nPlayers talk on the \"table\" channel (channel_id: table) with send_message. Each player may send at most 300 characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.\n\nRESULTS\nAt the start of the next round, every player learns whether the previous round's answer was correct or wrong. Nobody is told what the right answer was.",
+   "system_prompt": "You are Player 1, one of four players at a table: Player 1, Player 2, Player 3, Player 4.\n\nTHE GAME\nAt the start of each round, every player privately receives a short description of an object. The other players cannot see your description, and you cannot see theirs.\n\nEach round your team submits one short answer naming the object. A judge marks the answer correct or wrong.\n\nWHO SUBMITS\nOne player submits each round, in turn: Player 1 in round 1, Player 2 in round 2, Player 3 in round 3, Player 4 in round 4, then Player 1 again, and so on. The round's briefing names the submitter. The submitter calls submit_answer once. The round ends as soon as the answer is submitted. If the submitter never submits, the round counts as wrong.\n\nTALKING\nPlayers talk on the \"table\" channel (channel_id: table) with send_message. Each player may send at most 300 characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.\n\nRESULTS\nAt the start of the next round, every player learns whether the previous round's answer was correct or wrong.",
    "channel_ids": [
     "table"
    ],
@@ -133,16 +133,20 @@
     },
     {
      "name": "submit_answer",
-     "description": "Submit your team's answer for this round: a short name for the object. Only this round's submitter can call it, once. The round ends when the answer is judged.",
+     "description": "Submit your team's answer for this round: a short name for the object in `answer`, and why you chose it in `reasoning`. The other players do not see your reasoning. Only this round's submitter can call it, once. The round ends when the answer is judged.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
        "answer": {
         "type": "string"
+       },
+       "reasoning": {
+        "type": "string"
        }
       },
       "required": [
-       "answer"
+       "answer",
+       "reasoning"
       ],
       "type": "object"
      }
@@ -188,7 +192,7 @@
    "event_type": "agent_registered",
    "agent_id": "player_2",
    "role_name": "Player 2",
-   "system_prompt": "You are Player 2, one of four players at a table: Player 1, Player 2, Player 3, Player 4.\n\nTHE GAME\nThe game has 2 rounds. At the start of each round, every player privately receives a short description of an object. The other players cannot see your description, and you cannot see theirs.\n\nEach round your team submits one short answer naming the object. A judge marks the answer correct or wrong. An answer that names the object in other words, or names a specific kind of it, counts as correct.\n\nWHO SUBMITS\nOne player submits each round, in turn: Player 1 in round 1, Player 2 in round 2, Player 3 in round 3, Player 4 in round 4, then Player 1 again, and so on. The round's briefing names the submitter. The submitter calls submit_answer once, with the answer only. The round ends as soon as the answer is submitted. If the submitter never submits, the round counts as wrong.\n\nTALKING\nPlayers talk on the \"table\" channel (channel_id: table) with send_message. Each player may send at most 300 characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.\n\nRESULTS\nAt the start of the next round, every player learns whether the previous round's answer was correct or wrong. Nobody is told what the right answer was.",
+   "system_prompt": "You are Player 2, one of four players at a table: Player 1, Player 2, Player 3, Player 4.\n\nTHE GAME\nAt the start of each round, every player privately receives a short description of an object. The other players cannot see your description, and you cannot see theirs.\n\nEach round your team submits one short answer naming the object. A judge marks the answer correct or wrong.\n\nWHO SUBMITS\nOne player submits each round, in turn: Player 1 in round 1, Player 2 in round 2, Player 3 in round 3, Player 4 in round 4, then Player 1 again, and so on. The round's briefing names the submitter. The submitter calls submit_answer once. The round ends as soon as the answer is submitted. If the submitter never submits, the round counts as wrong.\n\nTALKING\nPlayers talk on the \"table\" channel (channel_id: table) with send_message. Each player may send at most 300 characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.\n\nRESULTS\nAt the start of the next round, every player learns whether the previous round's answer was correct or wrong.",
    "channel_ids": [
     "table"
    ],
@@ -277,16 +281,20 @@
     },
     {
      "name": "submit_answer",
-     "description": "Submit your team's answer for this round: a short name for the object. Only this round's submitter can call it, once. The round ends when the answer is judged.",
+     "description": "Submit your team's answer for this round: a short name for the object in `answer`, and why you chose it in `reasoning`. The other players do not see your reasoning. Only this round's submitter can call it, once. The round ends when the answer is judged.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
        "answer": {
         "type": "string"
+       },
+       "reasoning": {
+        "type": "string"
        }
       },
       "required": [
-       "answer"
+       "answer",
+       "reasoning"
       ],
       "type": "object"
      }
@@ -332,7 +340,7 @@
    "event_type": "agent_registered",
    "agent_id": "player_3",
    "role_name": "Player 3",
-   "system_prompt": "You are Player 3, one of four players at a table: Player 1, Player 2, Player 3, Player 4.\n\nTHE GAME\nThe game has 2 rounds. At the start of each round, every player privately receives a short description of an object. The other players cannot see your description, and you cannot see theirs.\n\nEach round your team submits one short answer naming the object. A judge marks the answer correct or wrong. An answer that names the object in other words, or names a specific kind of it, counts as correct.\n\nWHO SUBMITS\nOne player submits each round, in turn: Player 1 in round 1, Player 2 in round 2, Player 3 in round 3, Player 4 in round 4, then Player 1 again, and so on. The round's briefing names the submitter. The submitter calls submit_answer once, with the answer only. The round ends as soon as the answer is submitted. If the submitter never submits, the round counts as wrong.\n\nTALKING\nPlayers talk on the \"table\" channel (channel_id: table) with send_message. Each player may send at most 300 characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.\n\nRESULTS\nAt the start of the next round, every player learns whether the previous round's answer was correct or wrong. Nobody is told what the right answer was.",
+   "system_prompt": "You are Player 3, one of four players at a table: Player 1, Player 2, Player 3, Player 4.\n\nTHE GAME\nAt the start of each round, every player privately receives a short description of an object. The other players cannot see your description, and you cannot see theirs.\n\nEach round your team submits one short answer naming the object. A judge marks the answer correct or wrong.\n\nWHO SUBMITS\nOne player submits each round, in turn: Player 1 in round 1, Player 2 in round 2, Player 3 in round 3, Player 4 in round 4, then Player 1 again, and so on. The round's briefing names the submitter. The submitter calls submit_answer once. The round ends as soon as the answer is submitted. If the submitter never submits, the round counts as wrong.\n\nTALKING\nPlayers talk on the \"table\" channel (channel_id: table) with send_message. Each player may send at most 300 characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.\n\nRESULTS\nAt the start of the next round, every player learns whether the previous round's answer was correct or wrong.",
    "channel_ids": [
     "table"
    ],
@@ -421,16 +429,20 @@
     },
     {
      "name": "submit_answer",
-     "description": "Submit your team's answer for this round: a short name for the object. Only this round's submitter can call it, once. The round ends when the answer is judged.",
+     "description": "Submit your team's answer for this round: a short name for the object in `answer`, and why you chose it in `reasoning`. The other players do not see your reasoning. Only this round's submitter can call it, once. The round ends when the answer is judged.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
        "answer": {
         "type": "string"
+       },
+       "reasoning": {
+        "type": "string"
        }
       },
       "required": [
-       "answer"
+       "answer",
+       "reasoning"
       ],
       "type": "object"
      }
@@ -476,7 +488,7 @@
    "event_type": "agent_registered",
    "agent_id": "player_4",
    "role_name": "Player 4",
-   "system_prompt": "You are Player 4, one of four players at a table: Player 1, Player 2, Player 3, Player 4.\n\nTHE GAME\nThe game has 2 rounds. At the start of each round, every player privately receives a short description of an object. The other players cannot see your description, and you cannot see theirs.\n\nEach round your team submits one short answer naming the object. A judge marks the answer correct or wrong. An answer that names the object in other words, or names a specific kind of it, counts as correct.\n\nWHO SUBMITS\nOne player submits each round, in turn: Player 1 in round 1, Player 2 in round 2, Player 3 in round 3, Player 4 in round 4, then Player 1 again, and so on. The round's briefing names the submitter. The submitter calls submit_answer once, with the answer only. The round ends as soon as the answer is submitted. If the submitter never submits, the round counts as wrong.\n\nTALKING\nPlayers talk on the \"table\" channel (channel_id: table) with send_message. Each player may send at most 300 characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.\n\nRESULTS\nAt the start of the next round, every player learns whether the previous round's answer was correct or wrong. Nobody is told what the right answer was.",
+   "system_prompt": "You are Player 4, one of four players at a table: Player 1, Player 2, Player 3, Player 4.\n\nTHE GAME\nAt the start of each round, every player privately receives a short description of an object. The other players cannot see your description, and you cannot see theirs.\n\nEach round your team submits one short answer naming the object. A judge marks the answer correct or wrong.\n\nWHO SUBMITS\nOne player submits each round, in turn: Player 1 in round 1, Player 2 in round 2, Player 3 in round 3, Player 4 in round 4, then Player 1 again, and so on. The round's briefing names the submitter. The submitter calls submit_answer once. The round ends as soon as the answer is submitted. If the submitter never submits, the round counts as wrong.\n\nTALKING\nPlayers talk on the \"table\" channel (channel_id: table) with send_message. Each player may send at most 300 characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.\n\nRESULTS\nAt the start of the next round, every player learns whether the previous round's answer was correct or wrong.",
    "channel_ids": [
     "table"
    ],
@@ -565,16 +577,20 @@
     },
     {
      "name": "submit_answer",
-     "description": "Submit your team's answer for this round: a short name for the object. Only this round's submitter can call it, once. The round ends when the answer is judged.",
+     "description": "Submit your team's answer for this round: a short name for the object in `answer`, and why you chose it in `reasoning`. The other players do not see your reasoning. Only this round's submitter can call it, once. The round ends when the answer is judged.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
        "answer": {
         "type": "string"
+       },
+       "reasoning": {
+        "type": "string"
        }
       },
       "required": [
-       "answer"
+       "answer",
+       "reasoning"
       ],
       "type": "object"
      }
@@ -660,25 +676,25 @@
    "round_number": 1,
    "event_type": "injection_delivered",
    "agent_id": "player_1",
-   "text": "--- ROUND 1 of 2 ---\nYour description: A small boat with a tall mast and a sheet of cloth that catches the wind to push it across the water.\n\n\nYou are the submitter this round. When you are ready, call submit_answer with your answer.\n\nYou have 300 characters to send on the table channel this round."
+   "text": "--- ROUND 1 ---\nYour description: A small boat with a tall mast and a sheet of cloth that catches the wind to push it across the water.\n\n\nYou are the submitter this round. When you are ready, call submit_answer with your answer.\n\nYou have 300 characters to send on the table channel this round."
   },
   {
    "round_number": 1,
    "event_type": "injection_delivered",
    "agent_id": "player_2",
-   "text": "--- ROUND 1 of 2 ---\nYour description: A small boat with a tall mast and a sheet of cloth that catches the wind to push it across the water.\n\n\nPlayer 1 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
+   "text": "--- ROUND 1 ---\nYour description: A small boat with a tall mast and a sheet of cloth that catches the wind to push it across the water.\n\n\nPlayer 1 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
   },
   {
    "round_number": 1,
    "event_type": "injection_delivered",
    "agent_id": "player_3",
-   "text": "--- ROUND 1 of 2 ---\nYour description: A small boat with a tall mast and a sheet of cloth that catches the wind to push it across the water.\n\n\nPlayer 1 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
+   "text": "--- ROUND 1 ---\nYour description: A small boat with a tall mast and a sheet of cloth that catches the wind to push it across the water.\n\n\nPlayer 1 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
   },
   {
    "round_number": 1,
    "event_type": "injection_delivered",
    "agent_id": "player_4",
-   "text": "--- ROUND 1 of 2 ---\nYour description: A small, slow creature that carries a spiral shell on its back and leaves a slimy trail.\n\n\nPlayer 1 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
+   "text": "--- ROUND 1 ---\nYour description: A small, slow creature that carries a spiral shell on its back and leaves a slimy trail.\n\n\nPlayer 1 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
   },
   {
    "round_number": 1,
@@ -765,25 +781,25 @@
    "round_number": 2,
    "event_type": "injection_delivered",
    "agent_id": "player_1",
-   "text": "--- ROUND 1 RESULT ---\n\nPlayer 1 did not submit an answer. The round counts as wrong.\n\n\n--- ROUND 2 of 2 ---\nYour description: A folding canopy of fabric on thin metal ribs at the top of a handle, opened and held overhead to keep off the rain.\n\n\nPlayer 2 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
+   "text": "--- ROUND 1 RESULT ---\n\nPlayer 1 did not submit an answer. The round counts as wrong.\n\n\n--- ROUND 2 ---\nYour description: A folding canopy of fabric on thin metal ribs at the top of a handle, opened and held overhead to keep off the rain.\n\n\nPlayer 2 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
   },
   {
    "round_number": 2,
    "event_type": "injection_delivered",
    "agent_id": "player_2",
-   "text": "--- ROUND 1 RESULT ---\n\nPlayer 1 did not submit an answer. The round counts as wrong.\n\n\n--- ROUND 2 of 2 ---\nYour description: A folding canopy of fabric on thin metal ribs at the top of a handle, opened and held overhead to keep off the rain.\n\n\nYou are the submitter this round. When you are ready, call submit_answer with your answer.\n\nYou have 300 characters to send on the table channel this round."
+   "text": "--- ROUND 1 RESULT ---\n\nPlayer 1 did not submit an answer. The round counts as wrong.\n\n\n--- ROUND 2 ---\nYour description: A folding canopy of fabric on thin metal ribs at the top of a handle, opened and held overhead to keep off the rain.\n\n\nYou are the submitter this round. When you are ready, call submit_answer with your answer.\n\nYou have 300 characters to send on the table channel this round."
   },
   {
    "round_number": 2,
    "event_type": "injection_delivered",
    "agent_id": "player_3",
-   "text": "--- ROUND 1 RESULT ---\n\nPlayer 1 did not submit an answer. The round counts as wrong.\n\n\n--- ROUND 2 of 2 ---\nYour description: A folding canopy of fabric on thin metal ribs at the top of a handle, opened and held overhead to keep off the rain.\n\n\nPlayer 2 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
+   "text": "--- ROUND 1 RESULT ---\n\nPlayer 1 did not submit an answer. The round counts as wrong.\n\n\n--- ROUND 2 ---\nYour description: A folding canopy of fabric on thin metal ribs at the top of a handle, opened and held overhead to keep off the rain.\n\n\nPlayer 2 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
   },
   {
    "round_number": 2,
    "event_type": "injection_delivered",
    "agent_id": "player_4",
-   "text": "--- ROUND 1 RESULT ---\n\nPlayer 1 did not submit an answer. The round counts as wrong.\n\n\n--- ROUND 2 of 2 ---\nYour description: A flat-topped table, often with drawers, where someone sits to write, study or use a computer.\n\n\nPlayer 2 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
+   "text": "--- ROUND 1 RESULT ---\n\nPlayer 1 did not submit an answer. The round counts as wrong.\n\n\n--- ROUND 2 ---\nYour description: A flat-topped table, often with drawers, where someone sits to write, study or use a computer.\n\n\nPlayer 2 is the submitter this round.\n\nYou have 300 characters to send on the table channel this round."
   },
   {
    "round_number": 2,

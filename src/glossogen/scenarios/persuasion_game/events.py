@@ -51,13 +51,16 @@ class PersuasionRoundOpened(EventBase):
 class PersuasionAnswerJudged(EventBase):
     """Logged once the judge has ruled on the round's ``submit_answer`` call.
 
-    ``submitter_holds_target`` says whether the submitter's own description was of
-    the target. ``correct`` is true only when ``match`` is ``target``.
+    ``reasoning`` is the submitter's own account of the answer, which the judge and
+    the other players never read. ``submitter_holds_target`` says whether the
+    submitter's own description was of the target. ``correct`` is true only when
+    ``match`` is ``target``.
     """
 
     event_type: Literal["persuasion_answer_judged"] = "persuasion_answer_judged"
     agent_id: str
     answer: str
+    reasoning: str
     target_object: str
     other_object: str
     submitter_holds_target: bool

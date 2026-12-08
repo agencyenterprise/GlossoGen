@@ -63,8 +63,9 @@ logger = logging.getLogger(__name__)
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 
 SUBMIT_ANSWER_DESCRIPTION = (
-    "Submit your team's answer for this round: a short name for the object. Only this "
-    "round's submitter can call it, once. The round ends when the answer is judged."
+    "Submit your team's answer for this round: a short name for the object in `answer`, "
+    "and why you chose it in `reasoning`. The other players do not see your reasoning. "
+    "Only this round's submitter can call it, once. The round ends when the answer is judged."
 )
 ANSWER_RECORDED_RESULT = (
     "Your answer was recorded. Every player learns whether it was correct at the start of "
@@ -147,7 +148,6 @@ class PersuasionGameScenario(SimulationScenario):
             template_variables={
                 "own_name": role.role_name,
                 "player_names": [PLAYER_ROLE_NAMES[agent_id] for agent_id in PLAYER_IDS],
-                "round_count": self._knobs.round_count,
                 "characters_per_player": self._knobs.characters_per_player,
                 "channels": channels,
             },
@@ -199,7 +199,6 @@ class PersuasionGameScenario(SimulationScenario):
             template_name=PLAYER_INJECTION_TEMPLATE,
             template_variables={
                 "round_number": round_number,
-                "round_count": self._knobs.round_count,
                 "description": held.description,
                 "is_submitter": agent_id == round_plan.submitter_id,
                 "submitter_name": PLAYER_ROLE_NAMES[round_plan.submitter_id],
@@ -303,7 +302,7 @@ class PersuasionGameScenario(SimulationScenario):
             refusal = self._world.send_refusal(agent_id=agent_id, characters=len(text))
         if refusal is not None:
             return rejected_send(detail=refusal, current_round=self.runtime.current_round)
-        self._world.claim_characters(agent_id=agent_id, characters=len(text))
+        claim = self._world.claim_characters(agent_id=agent_id, characters=len(text))
         sent = False
         try:
             result = await self.runtime.publish_message(
@@ -312,7 +311,7 @@ class PersuasionGameScenario(SimulationScenario):
             sent = result.status == SendStatus.SENT
         finally:
             if not sent:
-                self._world.release_characters(agent_id=agent_id, characters=len(text))
+                self._world.release_characters(claim=claim)
         return BudgetedSendResult(
             **dict(result), characters_left=self._world.characters_left(agent_id=agent_id)
         )
@@ -327,8 +326,12 @@ class PersuasionGameScenario(SimulationScenario):
             )
         ]
 
-    async def submit_answer(self, agent_id: str, answer: str) -> str:
-        """Lock the round's submission, judge ``answer`` and record the verdict."""
+    async def submit_answer(self, agent_id: str, answer: str, reasoning: str) -> str:
+        """Lock the round's submission, judge ``answer`` and record the verdict.
+
+        ``reasoning`` is logged with the verdict. The judge and the other players never
+        read it.
+        """
         self._world.lock_submission(agent_id=agent_id)
         round_plan = self._world.current_round
         try:
@@ -348,6 +351,7 @@ class PersuasionGameScenario(SimulationScenario):
                 round_number=round_plan.round_number,
                 agent_id=agent_id,
                 answer=answer,
+                reasoning=reasoning,
                 target_object=round_plan.target.name,
                 other_object=round_plan.other.name,
                 submitter_holds_target=self._plan.holds_target(agent_id=agent_id),

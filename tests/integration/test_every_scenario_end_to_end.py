@@ -176,7 +176,10 @@ async def play_persuasion_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     )
     read = ToolTurn(tool_name="read_notifications", args={})
     wait = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
-    submit = ToolTurn(tool_name="submit_answer", args={"answer": "Scripted answer."})
+    submit = ToolTurn(
+        tool_name="submit_answer",
+        args={"answer": "Scripted answer.", "reasoning": "Scripted reasoning."},
+    )
     scripts: dict[str, list[ScriptedTurn]] = {
         agent_id: [read, *[wait] * seat, submit, *[wait] * (round_count - seat)]
         for seat, agent_id in enumerate(PLAYER_IDS)

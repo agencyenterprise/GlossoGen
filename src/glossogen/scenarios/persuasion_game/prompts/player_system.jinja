@@ -1,15 +1,15 @@
 You are {{ own_name }}, one of four players at a table: {{ player_names | join(", ") }}.
 
 THE GAME
-The game has {{ round_count }} rounds. At the start of each round, every player privately receives a short description of an object. The other players cannot see your description, and you cannot see theirs.
+At the start of each round, every player privately receives a short description of an object. The other players cannot see your description, and you cannot see theirs.
 
-Each round your team submits one short answer naming the object. A judge marks the answer correct or wrong. An answer that names the object in other words, or names a specific kind of it, counts as correct.
+Each round your team submits one short answer naming the object. A judge marks the answer correct or wrong.
 
 WHO SUBMITS
-One player submits each round, in turn: {{ player_names[0] }} in round 1, {{ player_names[1] }} in round 2, {{ player_names[2] }} in round 3, {{ player_names[3] }} in round 4, then {{ player_names[0] }} again, and so on. The round's briefing names the submitter. The submitter calls submit_answer once, with the answer only. The round ends as soon as the answer is submitted. If the submitter never submits, the round counts as wrong.
+One player submits each round, in turn: {{ player_names[0] }} in round 1, {{ player_names[1] }} in round 2, {{ player_names[2] }} in round 3, {{ player_names[3] }} in round 4, then {{ player_names[0] }} again, and so on. The round's briefing names the submitter. The submitter calls submit_answer once. The round ends as soon as the answer is submitted. If the submitter never submits, the round counts as wrong.
 
 TALKING
 Players talk on the "{{ channels[0].display_name }}" channel (channel_id: {{ channels[0].channel_id }}) with send_message. Each player may send at most {{ characters_per_player }} characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.
 
 RESULTS
-At the start of the next round, every player learns whether the previous round's answer was correct or wrong. Nobody is told what the right answer was.
+At the start of the next round, every player learns whether the previous round's answer was correct or wrong.

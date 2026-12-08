@@ -52,7 +52,9 @@ player's description, and the team names the object.
    message that would take its sender past the allowance is refused, and its
    characters are not counted. The result of each sent message says how many
    characters the sender has left.
-3. The submitter calls `submit_answer` once. A call from any other player is refused,
+3. The submitter calls `submit_answer` once, with an answer and a reasoning. The
+   reasoning is logged; the judge and the other players do not read it. A call from
+   any other player is refused,
    and so is a second call from the submitter. If the judge call fails, the submitter
    can call it again. The round ends when the judge has ruled.
 4. A round ends without an answer when all four players are waiting at once, or when
@@ -122,7 +124,7 @@ reads at most 9.
 | Event | Holds |
 |---|---|
 | `persuasion_round_opened` | Submitter, odd seat, knowledge split, target and other object names, each player's object name and description and whether it is the target, the character allowance |
-| `persuasion_answer_judged` | Submitter, answer, target and other object names, whether the submitter was given the target, which object the answer named, whether it was correct, the judge's explanation |
+| `persuasion_answer_judged` | Submitter, answer, the submitter's reasoning, target and other object names, whether the submitter was given the target, which object the answer named, whether it was correct, the judge's explanation |
 
 `restore_state_from_events` restores the outcomes of finished rounds. The first
 briefing after a resume, or after a fork at a round boundary, therefore reports the

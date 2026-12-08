@@ -25,6 +25,14 @@ class RoundOutcome(NamedTuple):
     correct: bool
 
 
+class CharacterClaim(NamedTuple):
+    """What one send took from its sender's allowance, and in which round."""
+
+    agent_id: str
+    characters: int
+    round_number: int
+
+
 class PersuasionWorld(RoundWorld):
     """Per-player character allowances and the round's single submission."""
 
@@ -78,13 +86,24 @@ class PersuasionWorld(RoundWorld):
             f"{self._characters_per_player} left this round. Send a shorter message."
         )
 
-    def claim_characters(self, agent_id: str, characters: int) -> None:
+    def claim_characters(self, agent_id: str, characters: int) -> CharacterClaim:
         """Take ``characters`` from ``agent_id``'s allowance. Call after ``send_refusal`` passed."""
         self._characters_sent[agent_id] = self._characters_sent.get(agent_id, 0) + characters
+        return CharacterClaim(
+            agent_id=agent_id,
+            characters=characters,
+            round_number=self.current_round.round_number,
+        )
 
-    def release_characters(self, agent_id: str, characters: int) -> None:
-        """Give back ``characters`` claimed for a send that posted nothing."""
-        self._characters_sent[agent_id] -= characters
+    def release_characters(self, claim: CharacterClaim) -> None:
+        """Give back what ``claim`` took, for a send that posted nothing.
+
+        A claim from a round that has since ended is dropped: opening the next round
+        already gave every player a full allowance.
+        """
+        if claim.round_number != self.current_round.round_number:
+            return
+        self._characters_sent[claim.agent_id] -= claim.characters
 
     def lock_submission(self, agent_id: str) -> None:
         """Take the round's one submission for ``agent_id``, or raise ``ValueError``."""

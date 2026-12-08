@@ -44,7 +44,9 @@ def send(text: str) -> ToolTurn:
 
 def submit(answer: str) -> ToolTurn:
     """A scripted ``submit_answer`` call."""
-    return ToolTurn(tool_name="submit_answer", args={"answer": answer})
+    return ToolTurn(
+        tool_name="submit_answer", args={"answer": answer, "reasoning": "Scripted reasoning."}
+    )
 
 
 async def play_one_round(

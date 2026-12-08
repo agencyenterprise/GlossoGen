@@ -47,6 +47,7 @@ def judged(round_number: int, holds_target: bool, match: AnswerMatch) -> Persuas
         round_number=round_number,
         agent_id=submitter_of(round_number=round_number),
         answer="an answer",
+        reasoning="stubbed",
         target_object="ball",
         other_object="chair",
         submitter_holds_target=holds_target,
