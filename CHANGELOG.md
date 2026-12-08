@@ -16,15 +16,19 @@ the commit log.
   of an object every round. They talk on one channel, and each player may send a
   fixed number of characters per round. The players take turns to submit an
   answer naming an object, one player per round. An LLM judge marks the answer
-  correct or wrong. The players learn only that verdict. One player, the odd seat
-  (knob `odd_seat`), reads a description of a different object from the other
-  three players in every round. With `knowledge_split: one_misinformed` (preset
+  correct or wrong. The players learn only that verdict. In each round, one
+  player, the odd seat, reads a description of a different object from the other
+  three players. With `knowledge_split: one_misinformed` (preset
   `knobs_default`), the other three players read a description of the target,
   the object that the judge accepts. With `one_informed` (preset
-  `knobs_one_informed`), only the odd seat does. The judge reads only the
-  target's name and description, and the answer. The metric `adopted_target` is
-  the share of correct answers among the answered rounds whose submitter was not
-  given the target.
+  `knobs_one_informed`), only the odd seat does. The knobs `odd_seat` and
+  `knowledge_split` also take `random`, which draws that knob's value for each
+  round in balanced proportions. Preset `knobs_random_split` sets both to
+  `random`. The judge
+  reads only the target's name and description, and the answer.
+  `odd_seat_adopted_target` and `majority_adopted_target` give the share of
+  correct answers among the answered rounds whose submitter was not given the
+  target, with the submitter as the odd seat or in the majority.
 - **The RL app's GPU types are set at deploy time.** `modal/grpo/grpo_app.py`
   reads `GRPO_TRAINER_GPUS` and `GRPO_SERVER_GPUS`, each a comma-separated
   list of GPU types in order of preference, and a deploy without them fails.

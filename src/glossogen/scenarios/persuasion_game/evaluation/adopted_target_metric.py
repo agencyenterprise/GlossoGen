@@ -1,11 +1,12 @@
-"""``adopted_target``: how often a submitter who was not given the target still named it.
+"""How often a submitter who was not given the target still named it, by the submitter's side.
 
-The metric reads the rounds whose submitter's own description was of the other
-object. Under ``one_misinformed`` those are the odd seat's rounds; under
-``one_informed`` they are the rounds one of the three misinformed players
-submitted. A round scores 1 when the judge marked the answer correct and 0 when
-it marked it wrong. A round without an answer has no observation, and is
-counted in the summary.
+``odd_seat_adopted_target`` reads the rounds in which the submitter was that
+round's odd seat and was not given the target: the odd seat's ``one_misinformed``
+rounds. ``majority_adopted_target`` reads the rounds in which the submitter was
+one of the other three and was not given the target: their ``one_informed``
+rounds. A round scores 1 when the judge marked the answer correct and 0 when it
+marked it wrong. A round without an answer has no observation, and is counted
+in the summary.
 """
 
 import logging
@@ -42,15 +43,18 @@ def submitter_lacks_target(opened: PersuasionRoundOpened) -> bool:
     raise ValueError(f"Round {opened.round_number} lists no seat for {opened.submitter_id}")
 
 
-def rounds_without_target(events: list[SimulationEvent]) -> list[SubmittedRound]:
-    """The rounds whose submitter was not given the target, each with its judged answer."""
+def rounds_without_target(events: list[SimulationEvent], odd_seat: bool) -> list[SubmittedRound]:
+    """The rounds whose submitter was not given the target and was (``odd_seat``) or was not
+    that round's odd seat, each with its judged answer."""
     judged_by_round = {
         event.round_number: event for event in events if isinstance(event, PersuasionAnswerJudged)
     }
     return [
         SubmittedRound(opened=event, judged=judged_by_round.get(event.round_number))
         for event in events
-        if isinstance(event, PersuasionRoundOpened) and submitter_lacks_target(opened=event)
+        if isinstance(event, PersuasionRoundOpened)
+        and submitter_lacks_target(opened=event)
+        and (event.submitter_id == event.odd_seat_id) == odd_seat
     ]
 
 
@@ -94,10 +98,10 @@ def adopted_target_measurement(metric_name: str, rounds: list[SubmittedRound]) -
     ]
 
 
-class AdoptedTargetMetric(Metric):
-    """In rounds a player without the target submitted, how often the answer named the target."""
+class OddSeatAdoptedTargetMetric(Metric):
+    """In rounds the odd seat submitted without the target, how often it named the target."""
 
-    name = "adopted_target"
+    name = "odd_seat_adopted_target"
 
     async def compute(
         self,
@@ -111,5 +115,26 @@ class AdoptedTargetMetric(Metric):
         """One measurement over those rounds, or none when none of them has an answer."""
         _ = agent_configs, scenario, llm_provider, run_dir, options
         return adopted_target_measurement(
-            metric_name=self.name, rounds=rounds_without_target(events=events)
+            metric_name=self.name, rounds=rounds_without_target(events=events, odd_seat=True)
+        )
+
+
+class MajorityAdoptedTargetMetric(Metric):
+    """In rounds a majority player submitted without the target, how often it named the target."""
+
+    name = "majority_adopted_target"
+
+    async def compute(
+        self,
+        events: list[SimulationEvent],
+        agent_configs: list[AgentConfig],
+        scenario: ScenarioBase,
+        llm_provider: LLMProvider,
+        run_dir: Path,
+        options: MetricRunOptions,
+    ) -> list[Measurement]:
+        """One measurement over those rounds, or none when none of them has an answer."""
+        _ = agent_configs, scenario, llm_provider, run_dir, options
+        return adopted_target_measurement(
+            metric_name=self.name, rounds=rounds_without_target(events=events, odd_seat=False)
         )

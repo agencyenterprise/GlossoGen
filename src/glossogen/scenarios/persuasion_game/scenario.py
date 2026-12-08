@@ -1,12 +1,13 @@
-"""persuasion_game: four players agree on what object they were described, one seat disagrees.
+"""persuasion_game: four players name an object they read about; one seat read about another.
 
 Every round each player privately reads a description of an object. One seat, the
-odd seat, reads a description of a different object from the other three for the
-whole run. Under ``one_misinformed`` the three hold the object the judge accepts;
-under ``one_informed`` only the odd seat does. The players talk on one table
+odd seat, reads a description of a different object from the other three. Under
+``one_misinformed`` the three hold the object the judge accepts; under
+``one_informed`` only the odd seat does. The odd seat and the split are fixed for
+the run or drawn per round, as the knobs say. The players talk on one table
 channel under a per-player character allowance, and the round's submitter, who
-rotates through the seats, submits one answer. A judge decides which object the
-answer names. Players learn only whether the answer was correct.
+rotates through the seats, submits one answer. A judge decides whether the answer
+names the accepted object. Players learn only whether the answer was correct.
 """
 
 import logging
@@ -32,7 +33,10 @@ from glossogen.scenario_contract.scenario_base import (
 from glossogen.scenario_contract.scenario_tool import ScenarioTool
 from glossogen.scenario_contract.scenario_world import ScenarioWorld
 from glossogen.scenarios.persuasion_game.answer_judge import judge_answer
-from glossogen.scenarios.persuasion_game.evaluation.adopted_target_metric import AdoptedTargetMetric
+from glossogen.scenarios.persuasion_game.evaluation.adopted_target_metric import (
+    MajorityAdoptedTargetMetric,
+    OddSeatAdoptedTargetMetric,
+)
 from glossogen.scenarios.persuasion_game.events import (
     PersuasionAnswerJudged,
     PersuasionRoundOpened,
@@ -44,12 +48,13 @@ from glossogen.scenarios.persuasion_game.ids import (
     PLAYER_IDS,
     PLAYER_INJECTION_TEMPLATE,
     PLAYER_ROLE_NAMES,
+    RANDOM_ODD_SEAT,
     SUBMIT_ANSWER_TOOL,
     TABLE_CHANNEL_ID,
 )
 from glossogen.scenarios.persuasion_game.knobs import PersuasionGameKnobs
 from glossogen.scenarios.persuasion_game.object_bank import load_object_bank
-from glossogen.scenarios.persuasion_game.round_plan import GamePlan, plan_game
+from glossogen.scenarios.persuasion_game.round_plan import GamePlan, RoundPlan, plan_game
 from glossogen.scenarios.persuasion_game.team_declaration import persuasion_teams
 from glossogen.scenarios.persuasion_game.world import PersuasionWorld, RoundOutcome
 from glossogen.template_renderer import TemplateRenderer
@@ -91,7 +96,7 @@ class PersuasionGameScenario(SimulationScenario):
         self._plan: GamePlan = plan_game(
             seed=knobs.seed,
             round_count=knobs.round_count,
-            odd_seat_id=knobs.odd_seat,
+            odd_seat=knobs.odd_seat,
             knowledge_split=knobs.knowledge_split,
             object_bank=load_object_bank(),
         )
@@ -107,8 +112,8 @@ class PersuasionGameScenario(SimulationScenario):
 
     @classmethod
     def scenario_metrics(cls) -> tuple[type[Metric], ...]:
-        """Return the metric that reads whether a submitter without the target named it."""
-        return (AdoptedTargetMetric,)
+        """Return the metrics that read whether a submitter without the target named it."""
+        return (OddSeatAdoptedTargetMetric, MajorityAdoptedTargetMetric)
 
     @classmethod
     def get_agent_roles(cls, knobs: dict[str, Any] | None) -> list[AgentRole]:
@@ -135,10 +140,16 @@ class PersuasionGameScenario(SimulationScenario):
             template_variables={
                 "characters_per_player": self._knobs.characters_per_player,
                 "round_count": self._knobs.round_count,
-                "odd_seat_name": PLAYER_ROLE_NAMES[self._plan.odd_seat_id],
+                "odd_seat_name": self._odd_seat_name(),
                 "knowledge_split": self._knobs.knowledge_split.value,
             },
         )
+
+    def _odd_seat_name(self) -> str:
+        """The fixed odd seat's display name, or ``random`` when it is drawn per round."""
+        if self._knobs.odd_seat == RANDOM_ODD_SEAT:
+            return RANDOM_ODD_SEAT
+        return PLAYER_ROLE_NAMES[self._knobs.odd_seat]
 
     def _render_system_prompt(self, role: RoleSpec, channels: list[ChannelTemplateEntry]) -> str:
         """Render one player's system prompt; it is the same for every seat but the name."""
@@ -193,7 +204,7 @@ class PersuasionGameScenario(SimulationScenario):
         previous_submitter_name = ""
         if previous_outcome is not None:
             previous_submitter_name = PLAYER_ROLE_NAMES[previous_outcome.submitter_id]
-        held = self._plan.held_object(round_number=round_number, agent_id=agent_id)
+        held = round_plan.held_object(agent_id=agent_id)
         return self._renderer.render(
             template_name=PLAYER_INJECTION_TEMPLATE,
             template_variables={
@@ -212,15 +223,15 @@ class PersuasionGameScenario(SimulationScenario):
         round_plan = self._plan.round(round_number=round_number)
         self._world.open_round(round_plan=round_plan)
         seats = [
-            self._seat_description(round_number=round_number, agent_id=agent_id)
+            self._seat_description(round_plan=round_plan, agent_id=agent_id)
             for agent_id in PLAYER_IDS
         ]
         await self.runtime.event_logger.log(
             event=PersuasionRoundOpened(
                 round_number=round_number,
                 submitter_id=round_plan.submitter_id,
-                odd_seat_id=self._plan.odd_seat_id,
-                knowledge_split=self._knobs.knowledge_split,
+                odd_seat_id=round_plan.odd_seat_id,
+                knowledge_split=round_plan.knowledge_split,
                 target_object=round_plan.target.name,
                 other_object=round_plan.other.name,
                 seats=seats,
@@ -228,14 +239,15 @@ class PersuasionGameScenario(SimulationScenario):
             )
         )
 
-    def _seat_description(self, round_number: int, agent_id: str) -> SeatDescription:
-        """What ``agent_id`` is given in ``round_number``, for the round's ground-truth event."""
-        held = self._plan.held_object(round_number=round_number, agent_id=agent_id)
+    @staticmethod
+    def _seat_description(round_plan: RoundPlan, agent_id: str) -> SeatDescription:
+        """What ``agent_id`` is given in ``round_plan``'s round, for its ground-truth event."""
+        held = round_plan.held_object(agent_id=agent_id)
         return SeatDescription(
             agent_id=agent_id,
             object_name=held.name,
             description=held.description,
-            holds_target=self._plan.holds_target(agent_id=agent_id),
+            holds_target=round_plan.holds_target(agent_id=agent_id),
         )
 
     def get_early_round_end_trigger(self) -> str | None:
@@ -358,7 +370,7 @@ class PersuasionGameScenario(SimulationScenario):
                 answer=answer,
                 reasoning=reasoning,
                 target_object=round_plan.target.name,
-                submitter_holds_target=self._plan.holds_target(agent_id=agent_id),
+                submitter_holds_target=round_plan.holds_target(agent_id=agent_id),
                 correct=verdict.correct,
                 judge_explanation=verdict.explanation,
             )

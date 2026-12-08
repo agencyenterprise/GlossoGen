@@ -1,6 +1,6 @@
 """persuasion_game's world across a round boundary: character allowances and late verdicts."""
 
-from glossogen.scenarios.persuasion_game.knowledge_split import KnowledgeSplit
+from glossogen.scenarios.persuasion_game.knowledge_split import KnowledgeSplitSetting
 from glossogen.scenarios.persuasion_game.object_bank import load_object_bank
 from glossogen.scenarios.persuasion_game.round_plan import GamePlan, plan_game
 from glossogen.scenarios.persuasion_game.team_declaration import persuasion_teams
@@ -14,8 +14,8 @@ def world_in_round_one() -> tuple[PersuasionWorld, GamePlan]:
     plan = plan_game(
         seed=42,
         round_count=2,
-        odd_seat_id="player_4",
-        knowledge_split=KnowledgeSplit.ONE_MISINFORMED,
+        odd_seat="player_4",
+        knowledge_split=KnowledgeSplitSetting.ONE_MISINFORMED,
         object_bank=load_object_bank(),
     )
     world = PersuasionWorld(team_specs=persuasion_teams(), characters_per_player=ALLOWANCE)

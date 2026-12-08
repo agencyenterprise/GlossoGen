@@ -158,20 +158,21 @@ async def play_move_a_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Si
 
 
 async def play_persuasion_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimulationResult:
-    """Four rounds, one per seat, in which each round's submitter answers once.
+    """Eight rounds with a random odd seat and split, in which each round's submitter answers once.
 
-    The odd seat of the default preset submits in round 4, so both switch metrics
-    read an answered round. The answer judge is stubbed to name the target.
+    With the canonical seed, round 1's submitter is in the majority without the target and
+    round 5's is the odd seat without it, so both adopted-target metrics read an answered
+    round. The answer judge is stubbed to mark every answer correct.
     """
     stub_the_judge(
         monkeypatch=monkeypatch,
         verdict=AnswerVerdict(correct=True, explanation="Scripted verdict."),
     )
-    round_count = len(PLAYER_IDS)
+    round_count = 2 * len(PLAYER_IDS)
     scenario = build_scenario(
         scenario_name="persuasion_game",
         preset_name=PRESET,
-        overrides={"round_count": round_count},
+        overrides={"round_count": round_count, "odd_seat": "random", "knowledge_split": "random"},
     )
     read = ToolTurn(tool_name="read_notifications", args={})
     wait = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
@@ -179,10 +180,14 @@ async def play_persuasion_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         tool_name="submit_answer",
         args={"answer": "Scripted answer.", "reasoning": "Scripted reasoning."},
     )
-    scripts: dict[str, list[ScriptedTurn]] = {
-        agent_id: [read, *[wait] * seat, submit, *[wait] * (round_count - seat)]
-        for seat, agent_id in enumerate(PLAYER_IDS)
-    }
+    scripts: dict[str, list[ScriptedTurn]] = {}
+    for seat, agent_id in enumerate(PLAYER_IDS):
+        turns: list[ScriptedTurn] = [read]
+        for round_index in range(round_count):
+            if round_index % len(PLAYER_IDS) == seat:
+                turns.append(submit)
+            turns.append(wait)
+        scripts[agent_id] = turns
     return await run_simulation(
         scenario=scenario,
         scripts=scripts,
@@ -315,7 +320,7 @@ def test_each_scenario_lists_only_its_own_metrics() -> None:
 
     assert owners == {
         "move_a_box": ["bay_match", "thermal_excess"],
-        "persuasion_game": ["adopted_target"],
+        "persuasion_game": ["majority_adopted_target", "odd_seat_adopted_target"],
         "signal_game": [
             "excess_moves",
             "longest_streak",

@@ -20,8 +20,11 @@ class SeatDescription(BaseModel):
 class PersuasionRoundOpened(EventBase):
     """Logged at the start of each round with the round's ground truth.
 
-    ``target_object`` is the object the judge accepts. ``other_object`` is the one
-    the remaining players were given; the judge never reads it. ``seats`` lists
+    ``odd_seat_id`` and ``knowledge_split`` are this round's, drawn for the round
+    when their knob is ``random``.
+
+    ``target_object`` is the object the judge accepts. ``other_object`` is the
+    object the players without the target were given; the judge never reads it. ``seats`` lists
     every player's description in seat order.
     """
 
