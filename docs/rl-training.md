@@ -64,10 +64,16 @@ Adapter k is the adapter after k training steps. Adapter 0 leaves the model's ou
 Add `--partner modal/grpo/base_model_partner.json` to `init` to train one seat while the base
 model plays the other. [A frozen partner](#a-frozen-partner) explains partners.
 
-Add `--start-from-run R --start-from-step K` to `init` to start from run R's adapter K instead
-of an untrained adapter. Adapter 0 of the new run is then a copy of that adapter and of its
-optimizer state. Run R has to be on the same app's volume. The new run's `settings.json` records
-run R and step K under `start_from`.
+Add `--start-from-run R --start-from-step K --start-from-optimizer copy` to `init` to start from
+run R's adapter K instead of an untrained adapter. Adapter 0 of the new run is then a copy of that
+adapter. With `copy` it also gets that adapter's optimizer state. With `fresh` the optimizer
+starts empty, as in a run from an untrained adapter.
+
+AdamW keeps a running average of each weight's past gradients and divides each update by it. A
+copied optimizer state therefore carries the scale of run R's gradients into the new run. When run
+R's gradients were much larger, as in supervised training, the first GRPO updates come out
+smaller. Run R has to be on the same app's volume. The new run's `settings.json` records run R,
+step K and the optimizer choice under `start_from`.
 
 ### 3. Train for ten steps
 

@@ -153,12 +153,13 @@ class Trainer:
         """Save step 0 and the run's settings; refuse a run that exists.
 
         ``partner`` is the JSON of the run's frozen partner, or ``null`` when every seat trains.
-        ``start_from`` is the JSON ``{"run": ..., "step": ...}`` of an adapter on the volume whose
-        weights and optimizer state step 0 copies, or ``null`` for the untrained adapter.
+        ``start_from`` is the JSON ``{"run": ..., "step": ..., "optimizer": "copy" | "fresh"}`` of
+        an adapter on the volume whose weights step 0 copies, or ``null`` for the untrained adapter.
+        With ``"fresh"`` step 0 gets an empty optimizer instead of that adapter's optimizer state.
         """
         import json
 
-        from grpo_training import load_state, save_state
+        from grpo_training import load_state, new_optimizer, save_state
 
         run_dir = VOLUME_ROOT / "runs" / self.run_name
         if run_dir.exists():
@@ -171,6 +172,8 @@ class Trainer:
                 optimizer=self.optimizer,
                 directory=adapter_dir(run_name=origin["run"], step=origin["step"]),
             )
+            if origin["optimizer"] == "fresh":
+                self.optimizer = new_optimizer(model=self.model, settings=SETTINGS)
         target = adapter_dir(run_name=self.run_name, step=0)
         save_state(model=self.model, optimizer=self.optimizer, directory=target, metrics=None)
         run_settings = {

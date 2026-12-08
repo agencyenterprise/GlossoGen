@@ -25,8 +25,9 @@ are playing at that point, and the loop stops them.
 ``init --partner`` gives a run its frozen partner, which the trainer saves in the run's settings
 on the volume. ``train`` reads the partner from there, and ``eval --partner`` tests an adapter
 against any partner. A partner can be an adapter of another run on the same app. ``init
---start-from-run R --start-from-step K`` makes step 0 a copy of run R's adapter K, with its
-optimizer state.
+--start-from-run R --start-from-step K --start-from-optimizer copy|fresh`` makes step 0 a copy of
+run R's adapter K. With ``copy`` the optimizer state is copied too; with ``fresh`` the optimizer
+starts empty.
 
 ``train`` starts with the step after the last one that ``steps.jsonl`` records. With
 ``--eval-every N``, it tests each adapter whose step is a multiple of N once the trainer has saved
@@ -341,12 +342,20 @@ def partner_json(*, partner: Partner | None) -> str:
 
 def start_from_json(*, arguments: argparse.Namespace) -> str:
     """The adapter that ``init`` starts from as JSON, ``null`` for the untrained adapter."""
-    flags = (arguments.start_from_run, arguments.start_from_step)
+    flags = (arguments.start_from_run, arguments.start_from_step, arguments.start_from_optimizer)
     if all(flag is None for flag in flags):
         return "null"
     if any(flag is None for flag in flags):
-        raise SystemExit("--start-from-run and --start-from-step go together")
-    return json.dumps({"run": arguments.start_from_run, "step": arguments.start_from_step})
+        raise SystemExit(
+            "--start-from-run, --start-from-step and --start-from-optimizer go together"
+        )
+    return json.dumps(
+        {
+            "run": arguments.start_from_run,
+            "step": arguments.start_from_step,
+            "optimizer": arguments.start_from_optimizer,
+        }
+    )
 
 
 def initialize(*, app_name: str, run_name: str, partner: Partner | None, start_from: str) -> None:
@@ -383,6 +392,11 @@ def parser() -> argparse.ArgumentParser:
         "--start-from-run", help="a run on the app whose adapter step 0 copies"
     )
     init_command.add_argument("--start-from-step", type=int, help="the step of that run's adapter")
+    init_command.add_argument(
+        "--start-from-optimizer",
+        choices=["copy", "fresh"],
+        help="copy that adapter's optimizer state, or start with an empty optimizer",
+    )
     for name in ("train", "eval"):
         command = commands.choices[name]
         command.add_argument("--runs-dir", required=True, type=Path, help="GlossoGen runs dir")

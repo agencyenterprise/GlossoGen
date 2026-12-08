@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 import pytest
 from adapter_loader import AdapterRequest, LoadedAdapters
 from game_ledger import ABANDONED_LABEL
-from grpo_loop import EvalPlan, StepPlan, evaluate, train
+from grpo_loop import EvalPlan, StepPlan, evaluate, parser, start_from_json, train
 from grpo_records import BASE_MODEL
 from loop_fakes import SAMPLED_LOGPROB, FakeBackend, FakeVllm, ScriptedGameLauncher
 from loop_records import EvalRecord
@@ -503,3 +503,49 @@ async def test_a_test_that_a_stop_cut_off_runs_when_training_resumes(
         game.seed for game in again.launcher.played if game.adapter == 2 and game.seed < 1000
     ]
     assert retested == [46]
+
+
+def test_init_records_the_run_step_and_optimizer_choice_it_starts_from() -> None:
+    arguments = parser().parse_args(
+        args=[
+            "init",
+            "--app",
+            "app",
+            "--run",
+            "new-run",
+            "--start-from-run",
+            "old-run",
+            "--start-from-step",
+            "72",
+            "--start-from-optimizer",
+            "fresh",
+        ]
+    )
+    assert json.loads(start_from_json(arguments=arguments)) == {
+        "run": "old-run",
+        "step": 72,
+        "optimizer": "fresh",
+    }
+
+
+def test_init_refuses_a_start_without_the_optimizer_choice() -> None:
+    arguments = parser().parse_args(
+        args=[
+            "init",
+            "--app",
+            "app",
+            "--run",
+            "new-run",
+            "--start-from-run",
+            "old-run",
+            "--start-from-step",
+            "72",
+        ]
+    )
+    with pytest.raises(SystemExit, match="go together"):
+        start_from_json(arguments=arguments)
+
+
+def test_init_without_a_start_starts_from_the_untrained_adapter() -> None:
+    arguments = parser().parse_args(args=["init", "--app", "app", "--run", "new-run"])
+    assert start_from_json(arguments=arguments) == "null"
