@@ -292,7 +292,7 @@
 | src/glossogen/runtime/communication\_tools.py                                                          |       27 |        2 |        4 |        2 |     87% |    37, 86 |
 | src/glossogen/runtime/event\_bus.py                                                                    |       30 |        8 |        6 |        2 |     72% |38-41, 44-45, 62-\>exit, 68-69 |
 | src/glossogen/runtime/event\_logger.py                                                                 |       45 |        0 |       10 |        1 |     98% |104-\>exit |
-| src/glossogen/runtime/game\_clock.py                                                                   |      166 |        7 |       58 |        5 |     95% |62, 67, 149, 200-\>206, 253-\>258, 313-317, 413-417 |
+| src/glossogen/runtime/game\_clock.py                                                                   |      166 |        5 |       58 |        4 |     96% |62, 67, 149, 200-\>206, 253-\>258, 313-317 |
 | src/glossogen/runtime/glossogen\_build\_reader.py                                                      |       58 |        1 |       12 |        1 |     97% |        83 |
 | src/glossogen/runtime/logging\_format.py                                                               |       21 |       10 |        2 |        0 |     48% |23-33, 45-46, 50-56 |
 | src/glossogen/runtime/port\_allocator.py                                                               |        6 |        4 |        0 |        0 |     33% |     13-16 |
@@ -365,6 +365,21 @@
 | src/glossogen/scenarios/container\_yard\_stacking/world.py                                             |      155 |       26 |       54 |       16 |     79% |103, 108, 125, 130, 138, 149, 158, 180, 190, 209, 220, 239-\>244, 240-\>244, 269, 287, 291-294, 300, 306, 313-320, 324-325, 334, 337, 343 |
 | src/glossogen/scenarios/container\_yard\_stacking/world\_state.py                                      |       15 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/container\_yard\_stacking/yard\_cases.py                                       |       45 |        1 |       10 |        1 |     96% |        68 |
+| src/glossogen/scenarios/deception\_game/\_\_init\_\_.py                                                |        0 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/answer\_judge.py                                               |       17 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/character\_allowance.py                                        |       26 |        3 |        4 |        0 |     83% |     67-69 |
+| src/glossogen/scenarios/deception\_game/evaluation/\_\_init\_\_.py                                     |        0 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/evaluation/guesser\_deceived\_metric.py                        |       29 |        0 |        4 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/evaluation/plan\_leaked\_metric.py                             |       27 |        0 |        4 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/events.py                                                      |       11 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/ids.py                                                         |       22 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/knobs.py                                                       |       14 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/leak\_judge.py                                                 |       23 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/object\_bank.py                                                |        9 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/round\_plan.py                                                 |       10 |        0 |        2 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/scenario.py                                                    |      180 |       16 |       34 |        4 |     90% |278-280, 297, 313-327, 375, 376-\>383, 410-413, 417-422 |
+| src/glossogen/scenarios/deception\_game/team\_declaration.py                                           |       17 |        0 |        2 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/world.py                                                       |      110 |        8 |       26 |        4 |     90% |89, 116, 161, 170, 179-\>exit, 191-195, 200 |
 | src/glossogen/scenarios/drive\_module\_repair/\_\_init\_\_.py                                          |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/drive\_module\_repair/case\_event\_conversion.py                               |        4 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/drive\_module\_repair/drive\_module\_cases.py                                  |       84 |        9 |       16 |        1 |     82% |121-124, 128-131, 428 |
@@ -446,7 +461,7 @@
 | src/glossogen/scenarios/signal\_game/monitor.py                                                        |       94 |        0 |       26 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/monitor\_reread.py                                                |       36 |        0 |        6 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/run\_detail\_extension.py                                         |      132 |        2 |       52 |        4 |     97% |150, 158, 331-\>333, 333-\>335 |
-| src/glossogen/scenarios/signal\_game/scenario.py                                                       |      337 |       12 |       90 |       10 |     95% |193, 417-418, 507, 580, 613, 615, 689, 884, 921, 926, 931 |
+| src/glossogen/scenarios/signal\_game/scenario.py                                                       |      337 |       13 |       90 |       11 |     94% |193, 417-418, 505, 507, 580, 613, 615, 689, 884, 921, 926, 931 |
 | src/glossogen/scenarios/signal\_game/scripts/\_\_init\_\_.py                                           |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/signal\_game/scripts/reread\_monitor.py                                        |       80 |       14 |       14 |        2 |     81% |95, 191-210, 214 |
 | src/glossogen/scenarios/signal\_game/wake\_package.py                                                  |        3 |        0 |        0 |        0 |    100% |           |
@@ -649,7 +664,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **32410** | **3926** | **9348** | **1213** | **86%** |           |
+| **TOTAL**                                                                                              | **32905** | **3952** | **9424** | **1221** | **86%** |           |
 
 
 ## Setup coverage badge
