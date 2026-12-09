@@ -35,6 +35,7 @@
     "seed": 42,
     "odd_seat": "player_4",
     "knowledge_split": "one_misinformed",
+    "smart_friend": null,
     "characters_per_player": 300
    },
    "provider": "anthropic"

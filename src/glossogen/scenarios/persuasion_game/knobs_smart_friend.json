@@ -1,0 +1,12 @@
+{
+  "characters_per_player": 300,
+  "judge_model": "claude-haiku-5-5",
+  "judge_provider": "anthropic",
+  "knowledge_split": "one_informed",
+  "max_round_duration_seconds": 300,
+  "model_overrides": {},
+  "odd_seat": "player_4",
+  "round_count": 12,
+  "seed": 42,
+  "smart_friend": "player_3"
+}

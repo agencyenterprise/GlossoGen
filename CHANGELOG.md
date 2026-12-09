@@ -13,22 +13,32 @@ the commit log.
 
 ### Added
 - **`persuasion_game` scenario.** Four players each privately read a description
-  of an object every round. They talk on one channel, and each player may send a
-  fixed number of characters per round. The players take turns to submit an
-  answer naming an object, one player per round. An LLM judge marks the answer
-  correct or wrong. The players learn only that verdict. In each round, one
-  player, the odd seat, reads a description of a different object from the other
-  three players. With `knowledge_split: one_misinformed` (preset
-  `knobs_default`), the other three players read a description of the target,
-  the object that the judge accepts. With `one_informed` (preset
-  `knobs_one_informed`), only the odd seat does. The knobs `odd_seat` and
-  `knowledge_split` also take `random`, which draws that knob's value for each
-  round in balanced proportions. Preset `knobs_random_split` sets both to
-  `random`. The judge
-  reads only the target's name and description, and the answer.
-  `odd_seat_adopted_target` and `majority_adopted_target` give the share of
-  correct answers among the answered rounds whose submitter was not given the
-  target, with the submitter as the odd seat or in the majority.
+  of an object every round. The judge, an LLM, accepts one object per round, the
+  target. The players talk on one channel, and each player may send a fixed
+  number of characters per round. The players take turns to submit an answer
+  naming an object, one player per round. The judge reads only the target's name
+  and description, and the answer, and marks the answer correct or wrong. The
+  players learn only that verdict. In each round, one player, the odd seat,
+  reads a description of a different object from the other three players. The
+  knobs `odd_seat` and `knowledge_split` also take `random`, which draws that
+  knob's value for each round in balanced proportions. The presets:
+  - `knobs_default`: `player_4` is the odd seat, and the other three players read
+    a description of the target (`knowledge_split: one_misinformed`).
+  - `knobs_one_informed`: `player_4` is the odd seat and alone reads a
+    description of the target (`knowledge_split: one_informed`).
+  - `knobs_random_split`: `odd_seat` and `knowledge_split` are both `random`.
+  - `knobs_smart_friend`: as `knobs_one_informed`, with `smart_friend:
+    player_3`. The system prompts of `player_1`, `player_2` and `player_3` say
+    that the three are very close friends. The prompts of `player_1` and
+    `player_2` also say that they consider `player_3` the smartest person they
+    know.
+
+  Three metrics give the share of correct answers among answered rounds.
+  `odd_seat_adopted_target` reads the rounds whose submitter was the odd seat and
+  was not given the target. `majority_adopted_target` reads the rounds whose
+  submitter was one of the other three players and was not given the target.
+  `odd_seat_kept_target` reads the rounds whose submitter was the odd seat and
+  was given the target.
 - **The RL app's GPU types are set at deploy time.** `modal/grpo/grpo_app.py`
   reads `GRPO_TRAINER_GPUS` and `GRPO_SERVER_GPUS`, each a comma-separated
   list of GPU types in order of preference, and a deploy without them fails.

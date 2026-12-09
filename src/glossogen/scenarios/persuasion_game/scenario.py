@@ -33,15 +33,17 @@ from glossogen.scenario_contract.scenario_base import (
 from glossogen.scenario_contract.scenario_tool import ScenarioTool
 from glossogen.scenario_contract.scenario_world import ScenarioWorld
 from glossogen.scenarios.persuasion_game.answer_judge import judge_answer
-from glossogen.scenarios.persuasion_game.evaluation.adopted_target_metric import (
+from glossogen.scenarios.persuasion_game.evaluation.submitted_target_metrics import (
     MajorityAdoptedTargetMetric,
     OddSeatAdoptedTargetMetric,
+    OddSeatKeptTargetMetric,
 )
 from glossogen.scenarios.persuasion_game.events import (
     PersuasionAnswerJudged,
     PersuasionRoundOpened,
     SeatDescription,
 )
+from glossogen.scenarios.persuasion_game.friendship import friendship_for
 from glossogen.scenarios.persuasion_game.ids import (
     ANSWER_JUDGED_TRIGGER,
     DESCRIPTION_TEMPLATE,
@@ -112,8 +114,8 @@ class PersuasionGameScenario(SimulationScenario):
 
     @classmethod
     def scenario_metrics(cls) -> tuple[type[Metric], ...]:
-        """Return the metrics that read whether a submitter without the target named it."""
-        return (OddSeatAdoptedTargetMetric, MajorityAdoptedTargetMetric)
+        """Return the metrics that read how often each kind of submitter named the target."""
+        return (OddSeatAdoptedTargetMetric, MajorityAdoptedTargetMetric, OddSeatKeptTargetMetric)
 
     @classmethod
     def get_agent_roles(cls, knobs: dict[str, Any] | None) -> list[AgentRole]:
@@ -142,6 +144,7 @@ class PersuasionGameScenario(SimulationScenario):
                 "round_count": self._knobs.round_count,
                 "odd_seat_name": self._odd_seat_name(),
                 "knowledge_split": self._knobs.knowledge_split.value,
+                "smart_friend_name": self._smart_friend_name(),
             },
         )
 
@@ -151,8 +154,19 @@ class PersuasionGameScenario(SimulationScenario):
             return RANDOM_ODD_SEAT
         return PLAYER_ROLE_NAMES[self._knobs.odd_seat]
 
+    def _smart_friend_name(self) -> str:
+        """The smart friend's display name, or ``""`` when the run has no friendship."""
+        if self._knobs.smart_friend is None:
+            return ""
+        return PLAYER_ROLE_NAMES[self._knobs.smart_friend]
+
     def _render_system_prompt(self, role: RoleSpec, channels: list[ChannelTemplateEntry]) -> str:
-        """Render one player's system prompt; it is the same for every seat but the name."""
+        """Render one player's system prompt: the same for every seat but the name and friends."""
+        friendship = friendship_for(
+            agent_id=role.agent_id,
+            odd_seat=self._knobs.odd_seat,
+            smart_friend=self._knobs.smart_friend,
+        )
         return self._renderer.render(
             template_name=role.system_template,
             template_variables={
@@ -160,6 +174,8 @@ class PersuasionGameScenario(SimulationScenario):
                 "player_names": [PLAYER_ROLE_NAMES[agent_id] for agent_id in PLAYER_IDS],
                 "characters_per_player": self._knobs.characters_per_player,
                 "channels": channels,
+                "close_friend_names": list(friendship.close_friend_names),
+                "smartest_friend_name": friendship.smartest_friend_name,
             },
         )
 

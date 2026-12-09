@@ -160,9 +160,10 @@ async def play_move_a_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Si
 async def play_persuasion_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimulationResult:
     """Eight rounds with a random odd seat and split, in which each round's submitter answers once.
 
-    With the canonical seed, round 1's submitter is in the majority without the target and
-    round 5's is the odd seat without it, so both adopted-target metrics read an answered
-    round. The answer judge is stubbed to mark every answer correct.
+    With the canonical seed, round 1's submitter is the odd seat with the target, round 2's
+    is the odd seat without it, and round 3's is in the majority without it, so each of the
+    scenario's metrics reads an answered round. The answer judge is stubbed to mark every
+    answer correct.
     """
     stub_the_judge(
         monkeypatch=monkeypatch,
@@ -320,7 +321,11 @@ def test_each_scenario_lists_only_its_own_metrics() -> None:
 
     assert owners == {
         "move_a_box": ["bay_match", "thermal_excess"],
-        "persuasion_game": ["majority_adopted_target", "odd_seat_adopted_target"],
+        "persuasion_game": [
+            "majority_adopted_target",
+            "odd_seat_adopted_target",
+            "odd_seat_kept_target",
+        ],
         "signal_game": [
             "excess_moves",
             "longest_streak",

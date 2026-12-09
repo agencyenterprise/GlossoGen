@@ -22,6 +22,10 @@ class PersuasionGameKnobs(BaseKnobs):
     whether the odd seat is the only one holding a different description
     (``one_misinformed``) or the only one holding the target's description
     (``one_informed``), or, with ``random``, draws one of the two for each round.
+    ``smart_friend`` names one of the three players other than the odd seat. The
+    prompts of those three then say that the three are very close friends. The other
+    two are told that ``smart_friend`` is the smartest person they know, and the odd
+    seat is told nothing about it. ``None`` leaves friendship out of every prompt.
     ``characters_per_player`` is how many characters each player may send on the
     table channel per round. ``seed`` fixes every round's objects and every
     random draw. ``judge_model`` and ``judge_provider`` name the LLM that decides
@@ -34,6 +38,7 @@ class PersuasionGameKnobs(BaseKnobs):
     seed: int
     odd_seat: str
     knowledge_split: KnowledgeSplitSetting
+    smart_friend: str | None
     characters_per_player: int = Field(gt=0)
 
     @model_validator(mode="after")
@@ -42,6 +47,21 @@ class PersuasionGameKnobs(BaseKnobs):
         allowed = (*PLAYER_IDS, RANDOM_ODD_SEAT)
         if self.odd_seat not in allowed:
             raise ValueError(f"odd_seat must be one of {', '.join(allowed)} (got {self.odd_seat})")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_smart_friend(self) -> Self:
+        """Refuse a smart friend who is not a player, is the odd seat, or has no fixed odd seat."""
+        if self.smart_friend is None:
+            return self
+        if self.smart_friend not in PLAYER_IDS:
+            raise ValueError(
+                f"smart_friend must be one of {', '.join(PLAYER_IDS)} (got {self.smart_friend})"
+            )
+        if self.odd_seat == RANDOM_ODD_SEAT:
+            raise ValueError("smart_friend needs a fixed odd_seat: the friends are the other three")
+        if self.smart_friend == self.odd_seat:
+            raise ValueError("smart_friend must not be the odd_seat: the odd seat is the outsider")
         return self
 
     @model_validator(mode="after")

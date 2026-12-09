@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from glossogen.models.event import SimulationEvent
-from glossogen.scenarios.persuasion_game.evaluation.adopted_target_metric import (
+from glossogen.scenarios.persuasion_game.evaluation.submitted_target_metrics import (
     OddSeatAdoptedTargetMetric,
 )
 from glossogen.scenarios.persuasion_game.knowledge_split import KnowledgeSplit

@@ -7,5 +7,6 @@
   "model_overrides": {},
   "odd_seat": "random",
   "round_count": 12,
-  "seed": 42
+  "seed": 42,
+  "smart_friend": null
 }
