@@ -9,7 +9,8 @@ import os
 from collections.abc import Sequence
 from urllib.parse import quote
 
-from pydantic_ai.models import ModelRequestParameters, infer_model
+import httpx2
+from pydantic_ai.models import ModelRequestParameters, create_async_httpx2_client, infer_model
 from pydantic_ai.models.anthropic import AnthropicModelSettings
 from pydantic_ai.models.openai import OpenAIChatModelSettings, OpenAIResponsesModelSettings
 from pydantic_ai.profiles.openai import openai_model_profile
@@ -52,6 +53,18 @@ def resolve_self_hosted_base_url(model: str) -> str:
     return mapping[model]
 
 
+def _redirect_following_http_client() -> httpx2.AsyncClient:
+    """Return pydantic-ai's default HTTP client, set to follow redirects.
+
+    A Modal web endpoint answers a request still running after 150 seconds with a
+    303 redirect to a URL that waits for the result. Without following it, the
+    request fails and the retry sends a second copy while the first keeps running.
+    """
+    client = create_async_httpx2_client()
+    client.follow_redirects = True
+    return client
+
+
 def build_pydantic_ai_model(
     model: str, provider: Provider, self_hosted_strict_tools: bool
 ) -> str | SelfHostedChatModel:
@@ -73,6 +86,7 @@ def build_pydantic_ai_model(
         oai_provider = PydanticAIOpenAIProvider(
             base_url=base_url,
             api_key=os.environ[SELF_HOSTED_API_KEY_VAR],
+            http_client=_redirect_following_http_client(),
         )
         return SelfHostedChatModel(
             model_name=model, provider=oai_provider, strict_tools=self_hosted_strict_tools
