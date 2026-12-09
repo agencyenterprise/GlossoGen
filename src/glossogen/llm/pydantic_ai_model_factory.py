@@ -31,7 +31,7 @@ _OPENAI_FINE_TUNE_PREFIX = "ft:"
 # self-hosted model.
 RUN_ID_HEADER = "X-GlossoGen-Run-Id"
 AGENT_ID_HEADER = "X-GlossoGen-Agent-Id"
-# The vLLM request option that ``token_id_request_settings`` sets.
+# The vLLM and SGLang request option that ``token_id_request_settings`` sets.
 RETURN_TOKEN_IDS_OPTION = "return_token_ids"
 
 
@@ -166,8 +166,8 @@ def token_id_request_settings(
     """Return the settings that ask a self-hosted model's server for token ids and logprobs.
 
     With ``record_token_ids`` on and a ``self-hosted`` model, the request body
-    gets vLLM's ``return_token_ids`` option, and vLLM then returns the token ids
-    of the prompt and of the answer. The request also asks for ``logprobs``, so
+    gets the ``return_token_ids`` option, and vLLM or SGLang then returns the
+    token ids of the prompt and of the answer. The request also asks for ``logprobs``, so
     the server returns the log-probability of each token of the answer.
     pydantic-ai replaces ``extra_body`` whole when it merges settings, so this
     layer carries the run's own ``extra_body`` keys as well. For every other
