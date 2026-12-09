@@ -1,10 +1,11 @@
-"""The live state of a persuasion_game round: characters each player has sent, and the answer.
+"""The live state of a persuasion_game round: who has sent a message, characters, the answer.
 
 A send claims its characters before it is published and gives them back if
 nothing was sent, with no await in between, so two sends a player makes at once
 cannot both pass a check only one of them should pass. The submission locks
 synchronously when ``submit_answer`` is called and the verdict lands after the
-judge answers; the round ends on the verdict, not on the lock.
+judge answers; the round ends on the verdict, not on the lock. The submission is
+refused until each player other than the submitter has sent a message that round.
 """
 
 from typing import NamedTuple
@@ -12,8 +13,16 @@ from typing import NamedTuple
 from glossogen.engine.round_outcome_log import RoundOutcomeLog
 from glossogen.engine.round_world import RoundWorld
 from glossogen.engine.team_declaration import TeamSpec
-from glossogen.scenarios.persuasion_game.ids import PLAYER_ROLE_NAMES, TEAM_ID
+from glossogen.scenarios.persuasion_game.ids import PLAYER_IDS, PLAYER_ROLE_NAMES, TEAM_ID
 from glossogen.scenarios.persuasion_game.round_plan import RoundPlan
+
+
+def listed_names(agent_ids: list[str]) -> str:
+    """The players' names as an English list: "Player 2", "Player 2 and Player 4", and so on."""
+    names = [PLAYER_ROLE_NAMES[agent_id] for agent_id in agent_ids]
+    if len(names) == 1:
+        return names[0]
+    return f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 class RoundOutcome(NamedTuple):
@@ -45,6 +54,7 @@ class PersuasionWorld(RoundWorld):
         )
         self._characters_per_player = characters_per_player
         self._characters_sent: dict[str, int] = {}
+        self._posted: set[str] = set()
         self._round: RoundPlan | None = None
         self._submitted = False
         self._verdict_recorded = False
@@ -56,6 +66,7 @@ class PersuasionWorld(RoundWorld):
         self.begin_round()
         self._round = round_plan
         self._characters_sent = {}
+        self._posted = set()
         self._submitted = False
         self._verdict_recorded = False
         self._correct = False
@@ -105,6 +116,21 @@ class PersuasionWorld(RoundWorld):
             return
         self._characters_sent[claim.agent_id] -= claim.characters
 
+    def record_post(self, claim: CharacterClaim) -> None:
+        """Note that ``claim``'s sender sent a message, unless its round has since ended."""
+        if claim.round_number != self.current_round.round_number:
+            return
+        self._posted.add(claim.agent_id)
+
+    def players_yet_to_post(self) -> list[str]:
+        """The players other than the submitter who have sent no message on the table this round."""
+        submitter_id = self.current_round.submitter_id
+        return [
+            agent_id
+            for agent_id in PLAYER_IDS
+            if agent_id != submitter_id and agent_id not in self._posted
+        ]
+
     def lock_submission(self, agent_id: str) -> None:
         """Take the round's one submission for ``agent_id``, or raise ``ValueError``."""
         submitter_id = self.current_round.submitter_id
@@ -115,6 +141,13 @@ class PersuasionWorld(RoundWorld):
             )
         if self._submitted:
             raise ValueError("You have already submitted this round's answer.")
+        yet_to_post = self.players_yet_to_post()
+        if yet_to_post:
+            names = listed_names(agent_ids=yet_to_post)
+            raise ValueError(
+                "You can submit only after each other player has sent a message on the "
+                f"table this round. Not yet sent one: {names}."
+            )
         self._submitted = True
 
     def unlock_submission(self) -> None:

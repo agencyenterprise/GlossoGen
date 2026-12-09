@@ -239,7 +239,7 @@ _._validate_smart_friend  # unused method (src/glossogen/scenarios/persuasion_ga
 _._validate_rounds_fit_the_object_bank  # unused method (src/glossogen/scenarios/persuasion_game/knobs.py:67)
 ONE_MISINFORMED  # unused variable (src/glossogen/scenarios/persuasion_game/knowledge_split.py:14)
 ONE_MISINFORMED  # unused variable (src/glossogen/scenarios/persuasion_game/knowledge_split.py:25)
-PersuasionGameScenario  # unused class (src/glossogen/scenarios/persuasion_game/scenario.py:89)
+PersuasionGameScenario  # unused class (src/glossogen/scenarios/persuasion_game/scenario.py:90)
 _._validate_payoff_matrix  # unused method (src/glossogen/scenarios/prisoners_dilemma/knobs.py:35)
 PrisonersDilemmaScenario  # unused class (src/glossogen/scenarios/prisoners_dilemma/scenario.py:49)
 own_decision  # unused variable (src/glossogen/scenarios/prisoners_dilemma/scenario.py:248)

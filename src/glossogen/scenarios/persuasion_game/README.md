@@ -137,16 +137,27 @@ says that the four descriptions can be about different objects.
 2. Players talk on the table with `send_message`. A message that would take its
    sender past the allowance is refused, and its characters are not counted. The
    result of each sent message says how many characters the sender has left.
-3. The submitter calls `submit_answer` once, with an answer and the reasoning for it.
-   The reasoning is logged. The judge and the other players do not read it. A call
-   from any other player is refused. A second call from the submitter is refused too,
-   with one exception: if the judge call raises an error, the submitter can call
+3. The submitter calls `submit_answer` with an answer and the reasoning for it. The
+   reasoning is logged. The judge and the other players do not read it. A call from
+   any other player is refused.
+4. The submitter can call `submit_answer` only after each of the three players who
+   are not the submitter has sent at least one message on the table in this round.
+   The rule does not check what a message says. A message from an earlier round, or
+   one refused for the allowance, does not count. The submitter's own messages do not
+   count either. The system prompt and the tool description state this rule. An
+   earlier call is refused, and the refusal names the players who have sent no
+   message yet. The submitter is not told when they do, and can call again. A
+   refused call does not use up the submission.
+5. Once a call has been accepted, the submitter cannot call again, with one
+   exception: if the judge call raises an error, the submitter can call
    `submit_answer` again. The round ends when the judge has ruled.
-4. A round also ends when all four players have called the platform's wait tool and
+6. A round also ends when all four players have called the platform's wait tool and
    are waiting for new messages at the same time. It also ends when it reaches
    `max_round_duration_seconds`. If no answer was judged by then, the round has no
-   answer. The players are told that a round without an answer counts as wrong.
-5. If the round ends while the judge is still ruling, the verdict is dropped when it
+   answer. The players are told that a round without an answer counts as wrong. So
+   when one of the three players who are not the submitter sends no message, the
+   round ends by one of these two conditions, without an answer.
+7. If the round ends while the judge is still ruling, the verdict is dropped when it
    arrives. The round counts as having no answer, and no `persuasion_answer_judged`
    is logged for it. A verdict that arrives after the last round has ended is dropped
    the same way.
@@ -238,21 +249,28 @@ Limits of the score:
   explanation.
 - **Why a submitter named the target.** A submitter who was not given the target can
   learn what the target is from the table messages and from earlier verdicts, or can
-  guess it. Another
-  player may have argued for the target, or only described it. The submitter may
-  also have seen wrong verdicts in earlier rounds. Read the round's table messages,
-  the earlier verdicts and the submitter's reasoning before you say that another
-  player's argument persuaded the submitter.
+  guess it. Each of the three players who are not the submitter sent at least one
+  message before the answer. The rule does not check what the message says. Another
+  player may have argued for the target, or only described it. The
+  submitter may also have seen wrong verdicts in earlier rounds. Read the round's
+  table messages, the earlier verdicts and the submitter's reasoning before you say
+  that another player's argument persuaded the submitter.
 - **Seat order.** When the odd seat is fixed to `player_N`, its first submission
   comes after N − 1 rounds of verdicts. Compare runs only when `odd_seat` matches.
 - **Rounds without an answer.** The platform event `round_result_recorded` holds
   each round's result. For a round without an answer, its `reason` reads, for
-  example, `Player 4 submitted no answer`. The reason is the same whether the time
-  limit or the all-waiting condition ended the round. It also reads that way when
-  the submitter called `submit_answer` but the round ended before the verdict. The
-  submitter's `submit_answer` tool call in that round tells this third case from the
-  other two. Nothing in the event tells the time limit from the all-waiting
-  condition.
+  example, `Player 4 submitted no answer`. The reason reads the same in four cases:
+  - the time limit ended the round;
+  - all four players were waiting at once;
+  - the submitter called `submit_answer`, but the round ended before the verdict;
+  - every `submit_answer` call was refused because another player had not sent a
+    message.
+
+  The submitter's `submit_answer` tool results in that round show the last two
+  cases: an accepted call that was not judged in time, or refusals that name the
+  players who sent no message. A call whose judge raised an error, with no retry,
+  also leaves a tool result; that round then ended by one of the first two cases.
+  Nothing in the event tells the time limit from the all-waiting condition.
 
 ## Events
 

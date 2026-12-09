@@ -68,7 +68,8 @@ PROMPTS_DIR = Path(__file__).parent / "prompts"
 SUBMIT_ANSWER_DESCRIPTION = (
     "Submit your team's answer for this round: a short name for the object in `answer`, "
     "and why you chose it in `reasoning`. The other players do not see your reasoning. "
-    "Only this round's submitter can call it, once. The round ends when the answer is judged."
+    "Only this round's submitter can call it, once, after each other player has sent a "
+    "message on the table this round. The round ends when the answer is judged."
 )
 ANSWER_RECORDED_RESULT = (
     "Your answer was recorded. Every player learns whether it was correct at the start of "
@@ -336,6 +337,8 @@ class PersuasionGameScenario(SimulationScenario):
                 agent_id=agent_id, channel_id=channel_id, text=text, force=force
             )
             sent = result.status == SendStatus.SENT
+            if sent:
+                self._world.record_post(claim=claim)
         finally:
             if not sent:
                 self._world.release_characters(claim=claim)

@@ -20,7 +20,7 @@ from glossogen.scenario_contract.catalog import current_scenario_catalog
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenarios.move_a_box.scenario import MoveABoxScenario
 from glossogen.scenarios.persuasion_game.answer_judge import AnswerVerdict
-from glossogen.scenarios.persuasion_game.ids import PLAYER_IDS
+from glossogen.scenarios.persuasion_game.ids import PLAYER_IDS, TABLE_CHANNEL_ID
 from glossogen.scenarios.signal_game.monitor import MonitorReading
 from glossogen.scenarios.signal_game.scenario import SignalGameScenario
 from glossogen.testing.metric_harness import MetricRun, score_metrics
@@ -30,7 +30,7 @@ from glossogen.testing.scenario_runtime import (
     build_scenario,
     run_rounds,
 )
-from glossogen.testing.scripted_agent import SayTurn, ScriptedTurn, ToolTurn
+from glossogen.testing.scripted_agent import GatedTurn, SayTurn, ScriptedTurn, ToolTurn
 from glossogen.testing.simulation_harness import (
     SimulationResult,
     never_times_out,
@@ -39,6 +39,11 @@ from glossogen.testing.simulation_harness import (
 from glossogen.testing.stub_llm_provider import StubLLMProvider
 from tests.fakes.local_app import build_local_app, local_client
 from tests.scenarios.custom_tool_harness import stub_the_judge
+from tests.scenarios.persuasion_game.table_gates import (
+    once_posted,
+    once_round_opened,
+    players_other_than,
+)
 
 BUILT_IN_SCENARIOS = dict(current_scenario_catalog().classes())
 
@@ -158,7 +163,8 @@ async def play_move_a_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Si
 
 
 async def play_persuasion_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimulationResult:
-    """Eight rounds with a random odd seat and split, in which each round's submitter answers once.
+    """Eight rounds with a random odd seat and split. In each round the other three players post
+    on the table, and then the round's submitter answers once.
 
     With the canonical seed, round 1's submitter is the odd seat with the target, round 2's
     is the odd seat without it, and round 3's is in the majority without it, so each of the
@@ -181,12 +187,25 @@ async def play_persuasion_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         tool_name="submit_answer",
         args={"answer": "Scripted answer.", "reasoning": "Scripted reasoning."},
     )
-    scripts: dict[str, list[ScriptedTurn]] = {}
+    post = ToolTurn(
+        tool_name="send_message",
+        args={"channel_id": TABLE_CHANNEL_ID, "text": "Scripted post.", "force": True},
+    )
+    scripts: dict[str, list[GatedTurn]] = {}
     for seat, agent_id in enumerate(PLAYER_IDS):
-        turns: list[ScriptedTurn] = [read]
+        turns: list[GatedTurn] = [read]
         for round_index in range(round_count):
             if round_index % len(PLAYER_IDS) == seat:
+                turns.append(
+                    once_posted(
+                        agent_ids=players_other_than(agent_id=agent_id),
+                        round_number=round_index + 1,
+                    )
+                )
                 turns.append(submit)
+            else:
+                turns.append(once_round_opened(round_number=round_index + 1))
+                turns.append(post)
             turns.append(wait)
         scripts[agent_id] = turns
     return await run_simulation(

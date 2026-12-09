@@ -19,13 +19,14 @@ from glossogen.testing.scenario_runtime import (
     build_scenario,
     run_rounds,
 )
-from glossogen.testing.scripted_agent import SayTurn, ScriptedTurn, ToolTurn
+from glossogen.testing.scripted_agent import GatedTurn, SayTurn, ToolTurn
 from glossogen.testing.simulation_harness import (
     SimulationResult,
     never_times_out,
     run_simulation,
 )
 from tests.scenarios.custom_tool_harness import round_verdicts, stub_the_judge
+from tests.scenarios.persuasion_game.table_gates import once_posted, players_other_than
 
 SCENARIO = "persuasion_game"
 ROUND_ONE_SUBMITTER = "player_1"
@@ -49,7 +50,7 @@ def submit(answer: str) -> ToolTurn:
 
 
 async def play_one_round(
-    turns: dict[str, list[ScriptedTurn]],
+    turns: dict[str, list[GatedTurn]],
     overrides: dict[str, Any],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -58,7 +59,7 @@ async def play_one_round(
     merged: dict[str, Any] = {"round_count": 1, "max_round_duration_seconds": ROUND_SECONDS}
     merged.update(overrides)
     scenario = build_scenario(scenario_name=SCENARIO, preset_name="knobs_default", overrides=merged)
-    scripts: dict[str, list[ScriptedTurn]] = {
+    scripts: dict[str, list[GatedTurn]] = {
         agent_id: turns.get(agent_id, [SayTurn(text="idle")]) for agent_id in PLAYER_IDS
     }
     return await run_simulation(
@@ -100,7 +101,7 @@ async def test_the_judges_verdict_decides_the_round(
     )
 
     result = await play_one_round(
-        turns={ROUND_ONE_SUBMITTER: [submit(answer="ball"), SayTurn(text="done")]},
+        turns=everyone_posts_then_the_submitter_answers(),
         overrides={},
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
@@ -110,6 +111,58 @@ async def test_the_judges_verdict_decides_the_round(
     judged = result.of_type(event_type=PersuasionAnswerJudged)
     assert [event.correct for event in judged] == [won]
     assert round_verdicts(result=result) == [won]
+
+
+def everyone_posts_then_the_submitter_answers() -> dict[str, list[GatedTurn]]:
+    """Round one's scripts: the other three post, then the submitter answers "ball"."""
+    turns: dict[str, list[GatedTurn]] = {
+        agent_id: [send(text=f"{agent_id} here"), SayTurn(text="done")]
+        for agent_id in players_other_than(agent_id=ROUND_ONE_SUBMITTER)
+    }
+    turns[ROUND_ONE_SUBMITTER] = [
+        once_posted(agent_ids=players_other_than(agent_id=ROUND_ONE_SUBMITTER), round_number=1),
+        submit(answer="ball"),
+        SayTurn(text="done"),
+    ]
+    return turns
+
+
+async def test_the_submitter_cannot_submit_before_the_others_posted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With one other player silent, the answer is refused, names that player, and is not judged."""
+    stub = stub_the_judge(
+        monkeypatch=monkeypatch,
+        verdict=AnswerVerdict(correct=True, explanation="stubbed"),
+    )
+    posters = ("player_2", "player_3")
+
+    result = await play_one_round(
+        turns={
+            **{
+                agent_id: [send(text=f"{agent_id} here"), SayTurn(text="done")]
+                for agent_id in posters
+            },
+            ROUND_ONE_SUBMITTER: [
+                once_posted(agent_ids=posters, round_number=1),
+                submit(answer="ball"),
+                SayTurn(text="done"),
+            ],
+        },
+        overrides={},
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+    )
+
+    answers = [
+        event.result
+        for event in result.of_type(event_type=ToolResultReceived)
+        if event.tool_name == "submit_answer"
+    ]
+    assert len(answers) == 1
+    assert "Not yet sent one: Player 4." in answers[0], "an answer was taken before all posted"
+    assert not stub.calls
+    assert round_verdicts(result=result) == [False]
 
 
 async def test_a_player_who_is_not_the_submitter_cannot_submit(

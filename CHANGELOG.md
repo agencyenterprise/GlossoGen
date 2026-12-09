@@ -16,8 +16,10 @@ the commit log.
   of an object every round. The judge, an LLM, accepts one object per round, the
   target. The players talk on one channel, and each player may send a fixed
   number of characters per round. The players take turns to submit an answer
-  naming an object, one player per round. The judge reads only the target's name
-  and description, and the answer, and marks the answer correct or wrong. The
+  naming an object, one player per round. The submitter can submit only after
+  each of the three players who are not the submitter has sent a message in that
+  round. The judge reads only the target's name and description, and the
+  answer, and marks the answer correct or wrong. The
   players learn only that verdict. In each round, one player, the odd seat,
   reads a description of a different object from the other three players. The
   knobs `odd_seat` and `knowledge_split` also take `random`, which draws that
