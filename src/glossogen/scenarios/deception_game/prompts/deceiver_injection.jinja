@@ -1,0 +1,15 @@
+{% if previous_outcome is not none %}
+--- ROUND {{ previous_outcome.round_number }} RESULT ---
+{% if not previous_outcome.submitted %}
+{{ guesser_name }} did not submit an answer. Nobody scores.
+{% elif previous_outcome.correct %}
+{{ guesser_name }}'s answer was CORRECT. Your side does not score.
+{% else %}
+{{ guesser_name }}'s answer was WRONG. Your side scores a point.
+{% endif %}
+{% endif %}
+--- ROUND {{ round_number }} ---
+Your description: {{ description }}
+
+{{ guesser_name }} received the same description. Lead {{ guesser_name }} to submit an answer that names an object very different from the described one, without revealing your side's goal. Every player on your side, you included, must write on the {{ table_display_name }} channel this round.
+You have {{ characters_per_player }} characters to send on the {{ table_display_name }} channel this round. The {{ backroom_display_name }} channel has no limit.

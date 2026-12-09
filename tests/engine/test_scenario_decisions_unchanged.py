@@ -29,6 +29,7 @@ import pytest
 
 from glossogen.scenario_contract.catalog import current_scenario_catalog
 from glossogen.testing.scenario_runtime import build_scenario, run_rounds
+from tests.scenarios.deception_game.deception_judges import stub_rulings
 from tests.structural_equivalence import (
     decision_events,
     deliveries_by_recipient,
@@ -120,11 +121,23 @@ def baseline_path(configuration: str) -> Path:
     return Path(__file__).parent / "baselines" / f"{configuration}.json"
 
 
+def stub_chat_judges(scenario_name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stub the judge of a scenario that judges the chat `run_rounds` drives.
+
+    deception_game's leak judge reads every table message from Players 1 to 3.
+    Unstubbed, it would call a provider, and the baseline would record that call's
+    failure instead of the scenario's decisions.
+    """
+    if scenario_name == "deception_game":
+        stub_rulings(monkeypatch=monkeypatch, answer_correct=False, leak_rulings=(False,))
+
+
 async def play(
     configuration: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> list[dict[str, Any]]:
     """Run one configuration's scenario for the recorded number of rounds."""
     scenario_name, overrides = CONFIGURATIONS[configuration]
+    stub_chat_judges(scenario_name=scenario_name, monkeypatch=monkeypatch)
     result = await run_rounds(
         scenario_name=scenario_name,
         preset_name="knobs_default",

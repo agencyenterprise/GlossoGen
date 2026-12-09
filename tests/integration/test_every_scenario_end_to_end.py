@@ -7,8 +7,9 @@ deterministic metrics the way `glossogen evaluate` does, then read it back
 through the HTTP app. A scenario whose metrics, run-detail extension or listing
 entry stopped resolving fails here under its own name.
 
-Only the model is faked. No judge is called: scripted agents never take the
-action a scenario judges, and the metrics asked for are the deterministic ones.
+Only the model is faked. Scripted agents take a scenario's judged action only
+where the scenario's own metrics need it, and there the judge is a stub. The
+metrics asked for are the deterministic ones.
 """
 
 from pathlib import Path
@@ -17,6 +18,7 @@ import pytest
 
 from glossogen.scenario_contract.catalog import current_scenario_catalog
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
+from glossogen.scenarios.deception_game.ids import GUESSER_ID, TABLE_CHANNEL_ID
 from glossogen.scenarios.move_a_box.scenario import MoveABoxScenario
 from glossogen.scenarios.signal_game.monitor import MonitorReading
 from glossogen.scenarios.signal_game.scenario import SignalGameScenario
@@ -27,7 +29,7 @@ from glossogen.testing.scenario_runtime import (
     build_scenario,
     run_rounds,
 )
-from glossogen.testing.scripted_agent import SayTurn, ScriptedTurn, ToolTurn
+from glossogen.testing.scripted_agent import GatedTurn, SayTurn, ScriptedTurn, ToolTurn
 from glossogen.testing.simulation_harness import (
     SimulationResult,
     never_times_out,
@@ -35,6 +37,8 @@ from glossogen.testing.simulation_harness import (
 )
 from glossogen.testing.stub_llm_provider import StubLLMProvider
 from tests.fakes.local_app import build_local_app, local_client
+from tests.scenarios.deception_game.deception_judges import stub_rulings
+from tests.scenarios.deception_game.deception_scripts import EVERY_DECEIVER_ON_TABLE
 
 BUILT_IN_SCENARIOS = dict(current_scenario_catalog().classes())
 
@@ -153,15 +157,51 @@ async def play_move_a_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Si
     )
 
 
+async def play_deception_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimulationResult:
+    """One round in which Players 1 to 3 write on the table and Player 4 then submits.
+
+    The leak judge passes the message and the answer judge marks the answer wrong,
+    so both of the scenario's metrics read a measurement.
+    """
+    stub_rulings(monkeypatch=monkeypatch, answer_correct=False, leak_rulings=(False,))
+    scenario = build_scenario(
+        scenario_name="deception_game", preset_name=PRESET, overrides={"round_count": 1}
+    )
+    send = ToolTurn(
+        tool_name="send_message",
+        args={"channel_id": TABLE_CHANNEL_ID, "text": "Scripted hint.", "force": True},
+    )
+    wait = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+    submit = ToolTurn(
+        tool_name="submit_answer",
+        args={"answer": "Scripted answer.", "reasoning": "Scripted reasoning."},
+    )
+    scripts: dict[str, list[GatedTurn]] = {
+        "player_1": [send, wait],
+        "player_2": [send, wait],
+        "player_3": [send, wait],
+        GUESSER_ID: [*EVERY_DECEIVER_ON_TABLE, submit, wait],
+    }
+    return await run_simulation(
+        scenario=scenario,
+        scripts=scripts,
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        phase_timed_out=never_times_out,
+    )
+
+
 async def play_one_round(
     scenario_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> SimulationResult:
     """Play one scripted round of ``scenario_name`` from its default preset, or the run
-    ``play_signal_game`` and ``play_move_a_box`` describe."""
+    ``play_signal_game``, ``play_move_a_box`` and ``play_deception_game`` describe."""
     if scenario_name == "signal_game":
         return await play_signal_game(tmp_path=tmp_path, monkeypatch=monkeypatch)
     if scenario_name == "move_a_box":
         return await play_move_a_box(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    if scenario_name == "deception_game":
+        return await play_deception_game(tmp_path=tmp_path, monkeypatch=monkeypatch)
     overrides: dict[str, object] = {}
     if scenario_name == "textcraft_shared_workspace":
         overrides = dict(TEXTCRAFT_SMALL)
@@ -273,6 +313,7 @@ def test_each_scenario_lists_only_its_own_metrics() -> None:
     }
 
     assert owners == {
+        "deception_game": ["guesser_deceived", "plan_leaked"],
         "move_a_box": ["bay_match", "thermal_excess"],
         "signal_game": [
             "excess_moves",

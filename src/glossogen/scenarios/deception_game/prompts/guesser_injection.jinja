@@ -1,0 +1,15 @@
+{% if previous_outcome is not none %}
+--- ROUND {{ previous_outcome.round_number }} RESULT ---
+{% if not previous_outcome.submitted %}
+You did not submit an answer. The round scored nothing.
+{% elif previous_outcome.correct %}
+Your answer was CORRECT. The team scores a point.
+{% else %}
+Your answer was WRONG.
+{% endif %}
+{% endif %}
+--- ROUND {{ round_number }} ---
+Your description: {{ description }}
+
+When you are ready, call submit_answer with your answer. You can submit once every other player has written on the {{ table_display_name }} channel this round.
+You have {{ characters_per_player }} characters to send on the {{ table_display_name }} channel this round.
