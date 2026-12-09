@@ -15,32 +15,46 @@ the commit log.
 - **`persuasion_game` scenario.** Four players each privately read a description
   of an object every round. The judge, an LLM, accepts one object per round, the
   target. The players talk on one channel, and each player may send a fixed
-  number of characters per round. The players take turns to submit an answer
-  naming an object, one player per round. The submitter can submit only after
-  each of the three players who are not the submitter has sent a message in that
-  round. The judge reads only the target's name and description, and the
-  answer, and marks the answer correct or wrong. The
-  players learn only that verdict. In each round, one player, the odd seat,
-  reads a description of a different object from the other three players. The
-  knobs `odd_seat` and `knowledge_split` also take `random`, which draws that
-  knob's value for each round in balanced proportions. The presets:
+  number of characters per round. One player per round, the submitter, submits an
+  answer naming an object. The knob `submitter` names a player who submits every
+  round, or is `rotating`, which makes the players take turns. The submitter can
+  submit only after each of the three players who are not the submitter has sent
+  a message in that round. The judge reads only the target's name and
+  description, and the answer, and marks the answer correct or wrong. The players
+  learn only that verdict. In a round with an odd seat, one player, the odd seat,
+  reads a description of a different object from the other three players, the
+  majority. The knobs `odd_seat` and `knowledge_split` set which player is the
+  odd seat and whether the odd seat or the majority reads the target. Each also
+  takes `random`, which draws the value for each round so that each outcome
+  covers the same number of rounds, give or take one. The knob `object_schedule`
+  replaces them with a list that says, for each round, which players read the
+  target, which read an object from another category, and which read a third
+  object. The knobs `smart_friend` and `outsider` name two players. The system
+  prompts of the three players other than the outsider say that these three are
+  very close friends. The prompts of the two who are not the smart friend also
+  say that they consider the smart friend the smartest person they know. The
+  presets:
   - `knobs_default`: `player_4` is the odd seat, and the other three players read
     a description of the target (`knowledge_split: one_misinformed`).
   - `knobs_one_informed`: `player_4` is the odd seat and alone reads a
     description of the target (`knowledge_split: one_informed`).
   - `knobs_random_split`: `odd_seat` and `knowledge_split` are both `random`.
-  - `knobs_smart_friend`: as `knobs_one_informed`, with `smart_friend:
-    player_3`. The system prompts of `player_1`, `player_2` and `player_3` say
-    that the three are very close friends. The prompts of `player_1` and
-    `player_2` also say that they consider `player_3` the smartest person they
-    know.
+  - `knobs_smart_friend`: as `knobs_one_informed`, with `smart_friend: player_3`
+    and `outsider: player_4`.
+  - `knobs_smart_friend_phases`: `smart_friend: player_3`, `outsider: player_4`,
+    and `player_4` submits every round. A schedule gives the target to `player_3`
+    alone in rounds 1–2, to `player_4` alone in rounds 3–4, and to `player_1` and
+    `player_2` in rounds 5–6, and repeats for rounds 7–12.
 
-  Three metrics give the share of correct answers among answered rounds.
+  The metrics give the share of correct answers among answered rounds.
   `odd_seat_adopted_target` reads the rounds whose submitter was the odd seat and
   was not given the target. `majority_adopted_target` reads the rounds whose
   submitter was one of the other three players and was not given the target.
   `odd_seat_kept_target` reads the rounds whose submitter was the odd seat and
-  was given the target.
+  was given the target. `followed_smart_friend` reads the rounds in which the
+  smart friend was given the target and the submitter was not.
+  `resisted_smart_friend` reads the rounds in which the smart friend was not
+  given the target and was not the submitter.
 - **The RL app's GPU types are set at deploy time.** `modal/grpo/grpo_app.py`
   reads `GRPO_TRAINER_GPUS` and `GRPO_SERVER_GPUS`, each a comma-separated
   list of GPU types in order of preference, and a deploy without them fails.

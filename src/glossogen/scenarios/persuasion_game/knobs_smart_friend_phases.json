@@ -1,0 +1,52 @@
+{
+  "characters_per_player": 300,
+  "judge_model": "claude-haiku-5-5",
+  "judge_provider": "anthropic",
+  "knowledge_split": null,
+  "max_round_duration_seconds": 300,
+  "model_overrides": {},
+  "object_schedule": [
+    {
+      "player_1": "other",
+      "player_2": "other",
+      "player_3": "target",
+      "player_4": "other"
+    },
+    {
+      "player_1": "other",
+      "player_2": "other",
+      "player_3": "target",
+      "player_4": "other"
+    },
+    {
+      "player_1": "other",
+      "player_2": "other",
+      "player_3": "other",
+      "player_4": "target"
+    },
+    {
+      "player_1": "other",
+      "player_2": "other",
+      "player_3": "other",
+      "player_4": "target"
+    },
+    {
+      "player_1": "target",
+      "player_2": "target",
+      "player_3": "other",
+      "player_4": "second_other"
+    },
+    {
+      "player_1": "target",
+      "player_2": "target",
+      "player_3": "other",
+      "player_4": "second_other"
+    }
+  ],
+  "odd_seat": null,
+  "outsider": "player_4",
+  "round_count": 12,
+  "seed": 42,
+  "smart_friend": "player_3",
+  "submitter": "player_4"
+}

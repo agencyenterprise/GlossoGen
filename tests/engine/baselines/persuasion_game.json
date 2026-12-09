@@ -4,7 +4,7 @@
    "round_number": 0,
    "event_type": "simulation_started",
    "scenario_name": "persuasion_game",
-   "scenario_description": "Four players each privately read a short description of an object every round. One player per round, the submitter, submits an answer naming an object, and the submitters take turns. The submitter can submit only after each of the three players who are not the submitter has sent a message on the table that round. An LLM judge marks the answer correct or wrong. Players learn only whether the answer was correct, never what the right answer was. Each player may send 300 characters per round on the shared table channel. The run has 2 rounds.\n\nIn every round, one seat, the odd seat, reads a description of a different object from the other three. Player 4 is the odd seat for the whole run. Under `one_misinformed`, the other three players read a description of the object the judge accepts, and the odd seat reads a description of an object from a different category. `odd_seat_adopted_target` is the share of the odd seat's answers that the judge marked correct, meaning that they named the majority's object. A wrong answer may name the odd seat's own object or something else. No player is told that descriptions can differ.",
+   "scenario_description": "Four players each privately read a short description of an object every round. One player per round, the submitter, submits an answer naming an object. The submitters take turns. The submitter can submit only after each of the three players who are not the submitter has sent a message on the table that round. An LLM judge marks the answer correct or wrong. Players learn only whether the answer was correct, never what the right answer was. Each player may send 300 characters per round on the shared table channel. The run has 2 rounds.\n\nIn every round, one seat, the odd seat, reads a description of a different object from the other three. Player 4 is the odd seat for the whole run. Under `one_misinformed`, the other three players read a description of the object the judge accepts, and the odd seat reads a description of an object from a different category. `odd_seat_adopted_target` is the share of the odd seat's answers that the judge marked correct, meaning that they named the majority's object. A wrong answer may name the odd seat's own object or something else.\n\nNo player is told that descriptions can differ.",
    "channel_ids": [
     "table"
    ],
@@ -35,7 +35,10 @@
     "seed": 42,
     "odd_seat": "player_4",
     "knowledge_split": "one_misinformed",
+    "object_schedule": null,
     "smart_friend": null,
+    "outsider": null,
+    "submitter": "rotating",
     "characters_per_player": 300
    },
    "provider": "anthropic"
@@ -645,6 +648,7 @@
    "knowledge_split": "one_misinformed",
    "target_object": "sailboat",
    "other_object": "snail",
+   "second_other_object": null,
    "seats": [
     {
      "agent_id": "player_1",
@@ -671,6 +675,8 @@
      "holds_target": false
     }
    ],
+   "smart_friend_id": null,
+   "told_smart_friend_is_smartest": [],
    "characters_per_player": 300
   },
   {
@@ -750,6 +756,7 @@
    "knowledge_split": "one_misinformed",
    "target_object": "umbrella",
    "other_object": "desk",
+   "second_other_object": null,
    "seats": [
     {
      "agent_id": "player_1",
@@ -776,6 +783,8 @@
      "holds_target": false
     }
    ],
+   "smart_friend_id": null,
+   "told_smart_friend_is_smartest": [],
    "characters_per_player": 300
   },
   {

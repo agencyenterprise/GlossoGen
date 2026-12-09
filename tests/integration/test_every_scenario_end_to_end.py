@@ -167,8 +167,10 @@ async def play_persuasion_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     on the table, and then the round's submitter answers once.
 
     With the canonical seed, round 1's submitter is the odd seat with the target, round 2's
-    is the odd seat without it, and round 3's is in the majority without it, so each of the
-    scenario's metrics reads an answered round. The answer judge is stubbed to mark every
+    is the odd seat without it, and round 3's is in the majority without it. Player 3 is the
+    smart friend: in round 1 Player 1 holds the target and Player 3 does not, and in round 2
+    Player 3 holds it and Player 2 does not. So each of the scenario's metrics reads an
+    answered round. The answer judge is stubbed to mark every
     answer correct.
     """
     stub_the_judge(
@@ -179,7 +181,13 @@ async def play_persuasion_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     scenario = build_scenario(
         scenario_name="persuasion_game",
         preset_name=PRESET,
-        overrides={"round_count": round_count, "odd_seat": "random", "knowledge_split": "random"},
+        overrides={
+            "round_count": round_count,
+            "odd_seat": "random",
+            "knowledge_split": "random",
+            "smart_friend": "player_3",
+            "outsider": "player_4",
+        },
     )
     read = ToolTurn(tool_name="read_notifications", args={})
     wait = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
@@ -341,9 +349,11 @@ def test_each_scenario_lists_only_its_own_metrics() -> None:
     assert owners == {
         "move_a_box": ["bay_match", "thermal_excess"],
         "persuasion_game": [
+            "followed_smart_friend",
             "majority_adopted_target",
             "odd_seat_adopted_target",
             "odd_seat_kept_target",
+            "resisted_smart_friend",
         ],
         "signal_game": [
             "excess_moves",

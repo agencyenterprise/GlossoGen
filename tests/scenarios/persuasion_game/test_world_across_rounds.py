@@ -18,6 +18,8 @@ def world_in_round_one() -> tuple[PersuasionWorld, GamePlan]:
         round_count=2,
         odd_seat="player_4",
         knowledge_split=KnowledgeSplitSetting.ONE_MISINFORMED,
+        object_schedule=None,
+        submitter="rotating",
         object_bank=load_object_bank(),
     )
     world = PersuasionWorld(team_specs=persuasion_teams(), characters_per_player=ALLOWANCE)

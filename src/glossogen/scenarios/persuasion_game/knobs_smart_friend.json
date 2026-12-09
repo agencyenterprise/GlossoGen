@@ -5,8 +5,11 @@
   "knowledge_split": "one_informed",
   "max_round_duration_seconds": 300,
   "model_overrides": {},
+  "object_schedule": null,
   "odd_seat": "player_4",
+  "outsider": "player_4",
   "round_count": 12,
   "seed": 42,
-  "smart_friend": "player_3"
+  "smart_friend": "player_3",
+  "submitter": "rotating"
 }

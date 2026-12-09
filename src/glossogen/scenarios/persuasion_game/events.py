@@ -20,21 +20,27 @@ class SeatDescription(BaseModel):
 class PersuasionRoundOpened(EventBase):
     """Logged at the start of each round with the round's ground truth.
 
-    ``odd_seat_id`` and ``knowledge_split`` are this round's, drawn for the round
-    when their knob is ``random``.
+    ``odd_seat_id`` and ``knowledge_split`` are this round's when one player's object
+    differs from the other three's, and ``None`` otherwise.
 
-    ``target_object`` is the object the judge accepts. ``other_object`` is the
-    object the players without the target were given; the judge never reads it. ``seats`` lists
-    every player's description in seat order.
+    ``target_object`` is the object the judge accepts. ``other_object`` is the object
+    of another category, and ``second_other_object`` a third object when the round
+    gives one; the judge reads neither. ``seats`` lists every player's description in
+    seat order. ``smart_friend_id`` is the run's smart friend, and
+    ``told_smart_friend_is_smartest`` the players told that they consider it the
+    smartest person they know; ``None`` and empty in a run without friendship.
     """
 
     event_type: Literal["persuasion_round_opened"] = "persuasion_round_opened"
     submitter_id: str
-    odd_seat_id: str
-    knowledge_split: KnowledgeSplit
+    odd_seat_id: str | None
+    knowledge_split: KnowledgeSplit | None
     target_object: str
     other_object: str
+    second_other_object: str | None
     seats: list[SeatDescription]
+    smart_friend_id: str | None
+    told_smart_friend_is_smartest: list[str]
     characters_per_player: int
 
 

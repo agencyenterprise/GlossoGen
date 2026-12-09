@@ -8,6 +8,7 @@ PLAYER_ROLE_NAMES: dict[str, str] = {
     "player_4": "Player 4",
 }
 RANDOM_ODD_SEAT = "random"
+ROTATING_SUBMITTER = "rotating"
 
 TEAM_ID = "table"
 TABLE_CHANNEL_ID = "table"

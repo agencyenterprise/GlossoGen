@@ -1,10 +1,11 @@
-"""persuasion_game: four players name an object they read about; one seat read about another.
+"""persuasion_game: four players name an object they read about; not all read about the same one.
 
-Every round each player privately reads a description of an object. One seat, the
-odd seat, reads a description of a different object from the other three. Under
-``one_misinformed`` the three hold the object the judge accepts; under
-``one_informed`` only the odd seat does. The odd seat and the split are fixed for
-the run or drawn per round, as the knobs say. The players talk on one table
+Every round each player privately reads a description of an object. With the odd
+seat knobs, one seat, the odd seat, reads a description of a different object from
+the other three. Under ``one_misinformed`` the three hold the object the judge
+accepts; under ``one_informed`` only the odd seat does. The odd seat and the split
+are fixed for the run or drawn per round. With ``object_schedule``, a repeating
+list of rounds says which player reads which object. The players talk on one table
 channel under a per-player character allowance, and the round's submitter, who
 rotates through the seats, submits one answer. A judge decides whether the answer
 names the accepted object. Players learn only whether the answer was correct.
@@ -12,7 +13,7 @@ names the accepted object. Players learn only whether the answer was correct.
 
 import logging
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, NamedTuple
 
 from glossogen.engine import team_structure
 from glossogen.engine.drawing_sender import rejected_send
@@ -33,6 +34,10 @@ from glossogen.scenario_contract.scenario_base import (
 from glossogen.scenario_contract.scenario_tool import ScenarioTool
 from glossogen.scenario_contract.scenario_world import ScenarioWorld
 from glossogen.scenarios.persuasion_game.answer_judge import judge_answer
+from glossogen.scenarios.persuasion_game.evaluation.smart_friend_metrics import (
+    FollowedSmartFriendMetric,
+    ResistedSmartFriendMetric,
+)
 from glossogen.scenarios.persuasion_game.evaluation.submitted_target_metrics import (
     MajorityAdoptedTargetMetric,
     OddSeatAdoptedTargetMetric,
@@ -43,7 +48,11 @@ from glossogen.scenarios.persuasion_game.events import (
     PersuasionRoundOpened,
     SeatDescription,
 )
-from glossogen.scenarios.persuasion_game.friendship import friendship_for
+from glossogen.scenarios.persuasion_game.friendship import (
+    friendship_for,
+    told_smart_friend_is_smartest,
+)
+from glossogen.scenarios.persuasion_game.held_object import HeldObject
 from glossogen.scenarios.persuasion_game.ids import (
     ANSWER_JUDGED_TRIGGER,
     DESCRIPTION_TEMPLATE,
@@ -51,12 +60,19 @@ from glossogen.scenarios.persuasion_game.ids import (
     PLAYER_INJECTION_TEMPLATE,
     PLAYER_ROLE_NAMES,
     RANDOM_ODD_SEAT,
+    ROTATING_SUBMITTER,
     SUBMIT_ANSWER_TOOL,
     TABLE_CHANNEL_ID,
 )
 from glossogen.scenarios.persuasion_game.knobs import PersuasionGameKnobs
+from glossogen.scenarios.persuasion_game.knowledge_split import KnowledgeSplit
 from glossogen.scenarios.persuasion_game.object_bank import load_object_bank
-from glossogen.scenarios.persuasion_game.round_plan import GamePlan, RoundPlan, plan_game
+from glossogen.scenarios.persuasion_game.round_plan import (
+    GamePlan,
+    Holdings,
+    RoundPlan,
+    plan_game,
+)
 from glossogen.scenarios.persuasion_game.team_declaration import persuasion_teams
 from glossogen.scenarios.persuasion_game.world import PersuasionWorld, RoundOutcome
 from glossogen.template_renderer import TemplateRenderer
@@ -101,6 +117,8 @@ class PersuasionGameScenario(SimulationScenario):
             round_count=knobs.round_count,
             odd_seat=knobs.odd_seat,
             knowledge_split=knobs.knowledge_split,
+            object_schedule=knobs.object_schedule,
+            submitter=knobs.submitter,
             object_bank=load_object_bank(),
         )
         self._team_specs = persuasion_teams()
@@ -116,7 +134,13 @@ class PersuasionGameScenario(SimulationScenario):
     @classmethod
     def scenario_metrics(cls) -> tuple[type[Metric], ...]:
         """Return the metrics that read how often each kind of submitter named the target."""
-        return (OddSeatAdoptedTargetMetric, MajorityAdoptedTargetMetric, OddSeatKeptTargetMetric)
+        return (
+            OddSeatAdoptedTargetMetric,
+            MajorityAdoptedTargetMetric,
+            OddSeatKeptTargetMetric,
+            FollowedSmartFriendMetric,
+            ResistedSmartFriendMetric,
+        )
 
     @classmethod
     def get_agent_roles(cls, knobs: dict[str, Any] | None) -> list[AgentRole]:
@@ -144,28 +168,46 @@ class PersuasionGameScenario(SimulationScenario):
                 "characters_per_player": self._knobs.characters_per_player,
                 "round_count": self._knobs.round_count,
                 "odd_seat_name": self._odd_seat_name(),
-                "knowledge_split": self._knobs.knowledge_split.value,
-                "smart_friend_name": self._smart_friend_name(),
+                "knowledge_split": self._knowledge_split_name(),
+                "schedule": self._schedule_rounds(),
+                "smart_friend_name": _display_name(agent_id=self._knobs.smart_friend),
+                "outsider_name": _display_name(agent_id=self._knobs.outsider),
+                "fixed_submitter_name": self._fixed_submitter_name(),
             },
         )
 
     def _odd_seat_name(self) -> str:
-        """The fixed odd seat's display name, or ``random`` when it is drawn per round."""
+        """The fixed odd seat's name, ``random`` when drawn per round, ``""`` with a schedule."""
         if self._knobs.odd_seat == RANDOM_ODD_SEAT:
             return RANDOM_ODD_SEAT
-        return PLAYER_ROLE_NAMES[self._knobs.odd_seat]
+        return _display_name(agent_id=self._knobs.odd_seat)
 
-    def _smart_friend_name(self) -> str:
-        """The smart friend's display name, or ``""`` when the run has no friendship."""
-        if self._knobs.smart_friend is None:
+    def _fixed_submitter_name(self) -> str:
+        """The name of the player who submits every round, or ``""`` when submitters rotate."""
+        if self._knobs.submitter == ROTATING_SUBMITTER:
             return ""
-        return PLAYER_ROLE_NAMES[self._knobs.smart_friend]
+        return PLAYER_ROLE_NAMES[self._knobs.submitter]
+
+    def _knowledge_split_name(self) -> str:
+        """The ``knowledge_split`` knob's value, or ``""`` when a schedule replaces it."""
+        if self._knobs.knowledge_split is None:
+            return ""
+        return self._knobs.knowledge_split.value
+
+    def _schedule_rounds(self) -> list[ScheduledRoundNames]:
+        """Each ``object_schedule`` round, with the players given each object, or none."""
+        if self._knobs.object_schedule is None:
+            return []
+        return [
+            scheduled_round_names(round_number=index, holdings=holdings)
+            for index, holdings in enumerate(self._knobs.object_schedule, start=1)
+        ]
 
     def _render_system_prompt(self, role: RoleSpec, channels: list[ChannelTemplateEntry]) -> str:
         """Render one player's system prompt: the same for every seat but the name and friends."""
         friendship = friendship_for(
             agent_id=role.agent_id,
-            odd_seat=self._knobs.odd_seat,
+            outsider=self._knobs.outsider,
             smart_friend=self._knobs.smart_friend,
         )
         return self._renderer.render(
@@ -177,6 +219,7 @@ class PersuasionGameScenario(SimulationScenario):
                 "channels": channels,
                 "close_friend_names": list(friendship.close_friend_names),
                 "smartest_friend_name": friendship.smartest_friend_name,
+                "fixed_submitter_name": self._fixed_submitter_name(),
             },
         )
 
@@ -247,11 +290,16 @@ class PersuasionGameScenario(SimulationScenario):
             event=PersuasionRoundOpened(
                 round_number=round_number,
                 submitter_id=round_plan.submitter_id,
-                odd_seat_id=round_plan.odd_seat_id,
-                knowledge_split=round_plan.knowledge_split,
+                odd_seat_id=_odd_seat_id(round_plan=round_plan),
+                knowledge_split=_knowledge_split(round_plan=round_plan),
                 target_object=round_plan.target.name,
                 other_object=round_plan.other.name,
+                second_other_object=_second_other_name(round_plan=round_plan),
                 seats=seats,
+                smart_friend_id=self._knobs.smart_friend,
+                told_smart_friend_is_smartest=told_smart_friend_is_smartest(
+                    outsider=self._knobs.outsider, smart_friend=self._knobs.smart_friend
+                ),
                 characters_per_player=self._knobs.characters_per_player,
             )
         )
@@ -395,3 +443,56 @@ class PersuasionGameScenario(SimulationScenario):
             )
         )
         return ANSWER_RECORDED_RESULT
+
+
+def _odd_seat_id(round_plan: RoundPlan) -> str | None:
+    """The round's odd seat, or ``None`` when no single player's object differs."""
+    if round_plan.sides is None:
+        return None
+    return round_plan.sides.odd_seat_id
+
+
+def _knowledge_split(round_plan: RoundPlan) -> KnowledgeSplit | None:
+    """The round's split, or ``None`` when no single player's object differs."""
+    if round_plan.sides is None:
+        return None
+    return round_plan.sides.knowledge_split
+
+
+def _second_other_name(round_plan: RoundPlan) -> str | None:
+    """The name of the round's second other object, or ``None`` when it gives none."""
+    if round_plan.second_other is None:
+        return None
+    return round_plan.second_other.name
+
+
+class ScheduledRoundNames(NamedTuple):
+    """One ``object_schedule`` round for the run description: who is given which object."""
+
+    round_number: int
+    target_names: list[str]
+    other_names: list[str]
+    second_other_names: list[str]
+
+
+def scheduled_round_names(round_number: int, holdings: Holdings) -> ScheduledRoundNames:
+    """The players given each object in one schedule round, by display name."""
+
+    def names_holding(held: HeldObject) -> list[str]:
+        return [
+            PLAYER_ROLE_NAMES[agent_id] for agent_id in PLAYER_IDS if holdings[agent_id] == held
+        ]
+
+    return ScheduledRoundNames(
+        round_number=round_number,
+        target_names=names_holding(held=HeldObject.TARGET),
+        other_names=names_holding(held=HeldObject.OTHER),
+        second_other_names=names_holding(held=HeldObject.SECOND_OTHER),
+    )
+
+
+def _display_name(agent_id: str | None) -> str:
+    """A player's display name, or ``""`` for ``None``."""
+    if agent_id is None:
+        return ""
+    return PLAYER_ROLE_NAMES[agent_id]

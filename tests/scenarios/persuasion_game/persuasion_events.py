@@ -38,18 +38,45 @@ def holds_target(knowledge_split: KnowledgeSplit, odd_seat: str, agent_id: str) 
 def opened(
     round_number: int, knowledge_split: KnowledgeSplit, odd_seat: str
 ) -> PersuasionRoundOpened:
-    """Round ``round_number``'s opening event: a ball as the target and a chair as the other."""
+    """Round ``round_number``'s opening event, with ``odd_seat`` odd under ``knowledge_split``."""
+    target_holders = tuple(
+        agent_id
+        for agent_id in PLAYER_IDS
+        if holds_target(knowledge_split=knowledge_split, odd_seat=odd_seat, agent_id=agent_id)
+    )
+    return opened_with(
+        round_number=round_number,
+        target_holders=target_holders,
+        odd_seat=odd_seat,
+        knowledge_split=knowledge_split,
+        smart_friend=None,
+    )
+
+
+def opened_with(
+    round_number: int,
+    target_holders: tuple[str, ...],
+    odd_seat: str | None,
+    knowledge_split: KnowledgeSplit | None,
+    smart_friend: str | None,
+) -> PersuasionRoundOpened:
+    """Round ``round_number``'s opening event: a ball as the target and a chair as the other.
+
+    With ``smart_friend`` set, ``player_4`` is the outsider and the two other players
+    are told that ``smart_friend`` is the smartest.
+    """
     seats = [
         SeatDescription(
             agent_id=agent_id,
             object_name="ball",
             description="stubbed",
-            holds_target=holds_target(
-                knowledge_split=knowledge_split, odd_seat=odd_seat, agent_id=agent_id
-            ),
+            holds_target=agent_id in target_holders,
         )
         for agent_id in PLAYER_IDS
     ]
+    told: list[str] = []
+    if smart_friend is not None:
+        told = [agent_id for agent_id in PLAYER_IDS if agent_id not in (smart_friend, "player_4")]
     return PersuasionRoundOpened(
         round_number=round_number,
         submitter_id=submitter_of(round_number=round_number),
@@ -57,7 +84,10 @@ def opened(
         knowledge_split=knowledge_split,
         target_object="ball",
         other_object="chair",
+        second_other_object=None,
         seats=seats,
+        smart_friend_id=smart_friend,
+        told_smart_friend_is_smartest=told,
         characters_per_player=300,
     )
 
@@ -67,15 +97,26 @@ def judged(
 ) -> PersuasionAnswerJudged:
     """The judged answer of round ``round_number``'s submitter."""
     agent_id = submitter_of(round_number=round_number)
-    return PersuasionAnswerJudged(
+    return judged_with(
         round_number=round_number,
-        agent_id=agent_id,
-        answer="an answer",
-        reasoning="stubbed",
-        target_object="ball",
         submitter_holds_target=holds_target(
             knowledge_split=knowledge_split, odd_seat=odd_seat, agent_id=agent_id
         ),
+        correct=correct,
+    )
+
+
+def judged_with(
+    round_number: int, submitter_holds_target: bool, correct: bool
+) -> PersuasionAnswerJudged:
+    """The judged answer of round ``round_number``'s submitter."""
+    return PersuasionAnswerJudged(
+        round_number=round_number,
+        agent_id=submitter_of(round_number=round_number),
+        answer="an answer",
+        reasoning="stubbed",
+        target_object="ball",
+        submitter_holds_target=submitter_holds_target,
         correct=correct,
         judge_explanation="stubbed",
     )
