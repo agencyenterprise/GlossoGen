@@ -23,6 +23,11 @@ the commit log.
   they differ by more than `spindle_batch.py` allows, and caps each ratio at 5 before
   the update. See
   [How the spindle backend differs](docs/rl-training.md#how-the-spindle-backend-differs).
+- **The RL loop can run on Modal with the spindle backend.** `modal/grpo/loop_runner_app.py`
+  runs one `grpo_loop.py` command in a CPU container and keeps its runs, records and log on
+  a Modal volume. Started with `modal run --detach`, the command keeps running when the
+  machine that started it is off, for up to 24 hours per call. See
+  [Run the loop on Modal](docs/rl-training.md#run-the-loop-on-modal).
 - **The RL loop trains on a Spindle server with `--backend spindle`.**
   `grpo_loop.py` plays the games on the server's OpenAI route and trains
   through the Tinker API with the `importance_sampling` loss. Each adapter

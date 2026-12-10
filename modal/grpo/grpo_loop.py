@@ -1,4 +1,5 @@
-"""GRPO on signal_game: the loop that plays, scores and trains, run on your machine.
+"""GRPO on signal_game: the loop that plays, scores and trains, run on a local machine or on
+Modal through loop_runner_app.py.
 
 Each training step k:
 

@@ -25,6 +25,7 @@ each backend and the results of our runs.
 | `spindle_backend.py` | The `spindle` backend: a Spindle server's OpenAI route for the games, and its Tinker trainer |
 | `spindle_batch.py` | A step's batch as Tinker data for the `importance_sampling` loss, the logprob check and ratio cap before the update, and the step's metrics |
 | `spindle_records.py` | A spindle run's settings and each adapter's `tinker://` paths, in the run's folder of the records dir |
+| `loop_runner_app.py` | A Modal app that runs one `grpo_loop.py` command in a CPU container and keeps the command's runs, records and log on a Modal volume |
 | `game_sets.py` | A step's or a test's games: their seed configs, logs and labels, played a few at a time |
 | `game_ledger.py` | The games that ended, which a resumed step reuses, and the games that were playing when the loop stopped |
 | `step_batch.py` | A step's finished games, their advantages, and the training batch |
