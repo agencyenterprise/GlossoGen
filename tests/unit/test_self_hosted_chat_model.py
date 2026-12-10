@@ -5,6 +5,7 @@ template, and Qwen3.8's template rejects a system message anywhere but first.
 """
 
 import json
+from enum import StrEnum
 from functools import partial
 from typing import NamedTuple, cast
 
@@ -296,29 +297,59 @@ def logprob_entries(values: list[float]) -> dict[str, object]:
     }
 
 
+PROMPT_IDS = [11, 12, 13]
+
+
+class TokenIdLayout(StrEnum):
+    """Where a server puts the token ids in a chat completion."""
+
+    VLLM = "vllm"
+    SGLANG = "sglang"
+
+
+def response_body(
+    layout: TokenIdLayout, token_ids: list[int], logprobs: dict[str, object] | None
+) -> dict[str, object]:
+    """A chat completion that holds ``PROMPT_IDS`` and ``token_ids`` where ``layout`` puts them.
+
+    vLLM puts the prompt's ids on the response and the answer's on the choice, as ``token_ids``.
+    SGLang puts both on the choice, the answer's as ``response_token_ids``.
+    """
+    choice: dict[str, object] = {
+        "index": 0,
+        "message": {"role": "assistant", "content": "Done."},
+        "finish_reason": "stop",
+    }
+    if logprobs is not None:
+        choice["logprobs"] = logprobs
+    body: dict[str, object] = {
+        "id": "chatcmpl-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": MODEL,
+        "choices": [choice],
+    }
+    if layout is TokenIdLayout.VLLM:
+        body["prompt_token_ids"] = PROMPT_IDS
+        choice["token_ids"] = token_ids
+    else:
+        choice["prompt_token_ids"] = PROMPT_IDS
+        choice["response_token_ids"] = token_ids
+    return body
+
+
 async def run_with_token_ids(
-    sent: list[dict[str, object]], token_ids: list[int], logprobs: dict[str, object] | None
+    sent: list[dict[str, object]],
+    layout: TokenIdLayout,
+    token_ids: list[int],
+    logprobs: dict[str, object] | None,
 ) -> ModelResponse:
-    """Run one turn against a server that returns ``token_ids`` and, unless None, ``logprobs``."""
+    """Run one turn against a server that returns ``token_ids`` in ``layout`` and, unless None,
+    ``logprobs``."""
 
     def respond(request: httpx2.Request) -> httpx2.Response:
         sent.append(json.loads(s=request.content))
-        choice: dict[str, object] = {
-            "index": 0,
-            "message": {"role": "assistant", "content": "Done."},
-            "finish_reason": "stop",
-            "token_ids": token_ids,
-        }
-        if logprobs is not None:
-            choice["logprobs"] = logprobs
-        body = {
-            "id": "chatcmpl-1",
-            "object": "chat.completion",
-            "created": 0,
-            "model": MODEL,
-            "prompt_token_ids": [11, 12, 13],
-            "choices": [choice],
-        }
+        body = response_body(layout=layout, token_ids=token_ids, logprobs=logprobs)
         # Written by hand because httpx refuses NaN, which a server other than vLLM can send.
         return httpx2.Response(
             status_code=200,
@@ -353,19 +384,26 @@ async def run_with_token_ids(
     return response
 
 
-async def test_a_response_keeps_the_token_ids_and_logprobs_that_the_server_returned() -> None:
-    """With the knob on, the request asks vLLM for token ids and logprobs, and the response keeps
-    the ids and one logprob per answer token, without pydantic-ai's per-token text and bytes."""
+@pytest.mark.parametrize("layout", list(TokenIdLayout))
+async def test_a_response_keeps_the_token_ids_and_logprobs_that_the_server_returned(
+    layout: TokenIdLayout,
+) -> None:
+    """With the knob on, the request asks the server for token ids and logprobs, and the response
+    keeps the ids and one logprob per answer token, without pydantic-ai's per-token text and
+    bytes."""
     sent: list[dict[str, object]] = []
 
     response = await run_with_token_ids(
-        sent=sent, token_ids=[21, 22], logprobs=logprob_entries(values=[-0.5, -1.25])
+        sent=sent,
+        layout=layout,
+        token_ids=[21, 22],
+        logprobs=logprob_entries(values=[-0.5, -1.25]),
     )
 
     assert sent[0][RETURN_TOKEN_IDS_OPTION] is True
     assert sent[0]["logprobs"] is True
     assert response.provider_details is not None
-    assert response.provider_details[PROMPT_TOKEN_IDS_DETAIL] == [11, 12, 13]
+    assert response.provider_details[PROMPT_TOKEN_IDS_DETAIL] == PROMPT_IDS
     assert response.provider_details[TOKEN_IDS_DETAIL] == [21, 22]
     assert response.provider_details[TOKEN_LOGPROBS_DETAIL] == [-0.5, -1.25]
     assert PYDANTIC_AI_LOGPROBS_DETAIL not in response.provider_details
@@ -388,15 +426,18 @@ async def test_a_response_keeps_the_token_ids_and_logprobs_that_the_server_retur
         "a logprob that is not a number",
     ],
 )
+@pytest.mark.parametrize("layout", list(TokenIdLayout))
 async def test_token_ids_without_one_logprob_per_answer_token_fail_the_request(
-    logprobs: dict[str, object] | None,
+    logprobs: dict[str, object] | None, layout: TokenIdLayout
 ) -> None:
     with pytest.raises(TokenLogprobsMismatch):
-        await run_with_token_ids(sent=[], token_ids=[21, 22], logprobs=logprobs)
+        await run_with_token_ids(sent=[], layout=layout, token_ids=[21, 22], logprobs=logprobs)
 
 
 async def test_an_answer_without_tokens_needs_no_logprobs() -> None:
-    response = await run_with_token_ids(sent=[], token_ids=[], logprobs=None)
+    response = await run_with_token_ids(
+        sent=[], layout=TokenIdLayout.VLLM, token_ids=[], logprobs=None
+    )
 
     assert response.provider_details is not None
     assert response.provider_details[TOKEN_IDS_DETAIL] == []
