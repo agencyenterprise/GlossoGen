@@ -436,12 +436,19 @@ glossogen evaluate veyru \
 ```
 
 `protocol_learned_after_swap` asks an LLM judge whether the newcomer used the
-protocol after the swap. It finds the swap through the scenario's
-`detect_protocol_boundary_window`. By default that is the first
-`AgentSwappedMidRun` event, which only an in-run swap writes. Veyru also detects
-its intern and two-team presets. A run made by `replace-agent`,
-`cross-run-replace-agent` or `fork-at-round` writes no such event, so the metric
-produces nothing on it. Add the metric to `--metrics` for an in-run swap:
+protocol after the swap. The scenario's `detect_protocol_boundary_window` tells
+the metric where the swap is. By default it returns the first
+`AgentSwappedMidRun` event, and only an in-run swap writes that event. Veyru also
+reads a boundary from its knobs: `intern_takeover_round` with `intern_enabled`,
+or `swap_round` with `two_teams`.
+
+`replace-agent`, `cross-run-replace-agent` and `fork-at-round` write no such
+event themselves, so the metric produces nothing on a fork of a run that had no
+in-run swap. A fork does carry one when its inherited or `--knobs`
+`scheduled_events` swap an agent after the boundary, or when the source had
+already swapped the replaced seat. The metric then scores that swap, not the
+fork's boundary. A fork also inherits Veyru's boundary knobs. Use the metric on
+an in-run swap:
 
 ```bash
 glossogen evaluate veyru \
@@ -450,8 +457,8 @@ glossogen evaluate veyru \
   --model claude-haiku-4-5-20251001 --provider anthropic
 ```
 
-Its score is the number of rounds after the swap in which the judge noted that the
-newcomer extended, reverted from or ignored the protocol. A newcomer that ignored
+Its score is the number of rounds, from the swap round onward, in which the judge
+noted that the newcomer extended, reverted from or ignored the protocol. A newcomer that ignored
 the protocol can score as high as one that used it, so read the per-round notes.
 See [Evaluation](evaluation.md#protocol).
 
