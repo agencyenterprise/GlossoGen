@@ -92,7 +92,7 @@ def loop_on_fakes(
         settings=settings, server=backend, monkeypatch=monkeypatch, interrupt=interrupt
     )
     return LoopUnderTest(
-        loop=Loop(settings=settings, backend=backend, launcher=launcher),
+        loop=Loop(settings=settings, backend=backend, launcher=launcher, read_judge=None),
         backend=backend,
         launcher=launcher,
     )

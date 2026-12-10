@@ -19,6 +19,7 @@ from typing import NamedTuple, Protocol
 from grpo_records import StepMetrics, TrainingSequence
 from partner import Partner
 
+from glossogen.llm.provider import LLMProvider
 from glossogen.model_catalog.provider_catalog import SELF_HOSTED_BASE_URLS_VAR
 from glossogen.run_storage.run_labels_file import RUN_LABELS_FILENAME
 
@@ -149,11 +150,14 @@ class GameLauncher(Protocol):
 
 
 class Loop(NamedTuple):
-    """A training run's settings and the services that its loop calls."""
+    """A training run's settings and the services that its loop calls. ``read_judge`` reads
+    each finished game for the rounds in which one player read the other's code (read_judge.py),
+    and is None when no judge reads the games."""
 
     settings: LoopSettings
     backend: Backend
     launcher: GameLauncher
+    read_judge: LLMProvider | None
 
 
 def run_folder(*, settings: LoopSettings) -> Path:

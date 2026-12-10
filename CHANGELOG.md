@@ -12,6 +12,17 @@ the commit log.
 ## Unreleased
 
 ### Added
+- **The RL loop can pay only for rounds in which a player read its partner's code.**
+  With `--read-judge-model` and `--read-judge-provider`, `train` and `eval` have an LLM
+  judge read each finished game for its read rounds (`modal/grpo/read_judge.py`), and
+  `steps.jsonl` and `eval.jsonl` count them. `--reward read_win` scores a won round
+  only when the judge marked it as a read. See
+  [Training a model with RL](docs/rl-training.md#rewards).
+- **A spindle step checks the trainer's logprobs against the sampler's before it
+  updates.** It saves both for each answer token in `token_logprobs.npz`, stops when
+  they differ by more than `spindle_batch.py` allows, and caps each ratio at 5 before
+  the update. See
+  [How the spindle backend differs](docs/rl-training.md#how-the-spindle-backend-differs).
 - **The RL loop trains on a Spindle server with `--backend spindle`.**
   `grpo_loop.py` plays the games on the server's OpenAI route and trains
   through the Tinker API with the `importance_sampling` loss. Each adapter

@@ -9,9 +9,12 @@ path. The games reach it through GlossoGen's self-hosted provider, with the serv
 ``load_adapter`` only checks that the adapter was saved.
 
 ``init`` creates a LoRA training client, from scratch or from another run's saved state, and
-saves its state and sampler weights as adapter 0. A training step sends the batch as Tinker data
-with the ``importance_sampling`` loss (spindle_batch.py), takes one optimizer step, and saves the
-new adapter's sampler weights and state. spindle_records.py keeps each adapter's paths and the
+saves its state and sampler weights as adapter 0. A training step first runs a forward pass on
+the batch as Tinker data, saves each answer token's trainer and sampler logprobs as
+``token_logprobs.npz`` in the new adapter's folder, and stops when the two differ by more than
+spindle_batch.py allows. It then sends the batch with each ratio capped, with the
+``importance_sampling`` loss, takes one optimizer step, and saves the new adapter's sampler
+weights and state. spindle_records.py keeps each adapter's paths and the
 run's settings in the run's folder of the records dir. A loop that starts after a stop loads the
 training client from the state of the newest adapter, with its optimizer state. A step whose
 adapter is saved from the same games returns the saved metrics (trained_adapters.py), as the
@@ -31,11 +34,15 @@ from loop_services import PolicyServer, StartFrom, TrainedStep
 from partner import Partner
 from spindle_batch import (
     LOSS,
+    LogprobMatch,
     StepDatums,
+    capped_datums,
+    check_logprob_match,
     chunks,
     logprob_match,
     step_datums,
     step_metrics,
+    write_token_logprobs,
 )
 from spindle_records import (
     ServerStepRecord,
@@ -76,8 +83,17 @@ class SpindleConnection(NamedTuple):
     api_key: str
 
 
+TOKEN_LOGPROBS_FILE = "token_logprobs.npz"
+
+
 class TinkerTraining(Protocol):
     """The part of Tinker's ``TrainingClient`` that the backend calls."""
+
+    def forward(
+        self, *, data: list[types.Datum], loss_fn: str
+    ) -> Awaitable[types.ForwardBackwardOutput]:
+        """Compute the datums' logprobs and loss without keeping a gradient."""
+        ...
 
     def forward_backward(
         self, *, data: list[types.Datum], loss_fn: str
@@ -136,11 +152,14 @@ class LoadedTraining(NamedTuple):
 
 
 class ServerStep(NamedTuple):
-    """What the trainer returned for a step's batch."""
+    """What the trainer returned for a step's batch: the metrics of the backward passes and of
+    the optimizer step, and the logprobs of the forward pass before them, with their match
+    against the sampler's."""
 
     forward_backward_metrics: list[dict[str, float]]
     optim_step_metrics: dict[str, float]
     trainer_logprobs: list[list[float]]
+    match: LogprobMatch
 
 
 def refuse_adapter_partner(*, partner: Partner | None) -> None:
@@ -156,14 +175,36 @@ def grad_norm(*, metrics: dict[str, float]) -> float:
     return metrics[GRAD_NORM_METRIC]
 
 
-async def run_server_step(
+async def trainer_logprobs(
     *, training: TinkerTraining, sent: StepDatums, settings: SpindleSettings
+) -> list[list[float]]:
+    """The trainer's logprobs of the datums' target tokens from a forward pass, in calls of
+    ``datums_per_call``."""
+    passes = [
+        training.forward(data=chunk, loss_fn=LOSS)
+        for chunk in chunks(datums=sent.datums, size=settings.datums_per_call)
+    ]
+    outputs = [await future for future in passes]
+    return [record["logprobs"].tolist() for output in outputs for record in output.loss_fn_outputs]
+
+
+async def run_server_step(
+    *, training: TinkerTraining, sent: StepDatums, settings: SpindleSettings, directory: Path
 ) -> ServerStep:
-    """Send the datums in calls of ``datums_per_call``, then one optimizer step, and wait for
-    all of them."""
+    """Run a forward pass and save its logprobs in ``directory``; stop when they differ too much
+    from the sampler's. Then send the datums with each ratio capped, in calls of
+    ``datums_per_call``, take one optimizer step, and wait for all of them."""
+    forwarded = await trainer_logprobs(training=training, sent=sent, settings=settings)
+    write_token_logprobs(
+        path=directory / TOKEN_LOGPROBS_FILE, sent=sent, trainer_logprobs=forwarded
+    )
+    match = logprob_match(sent=sent, trainer_logprobs=forwarded)
+    print_match(match=match)
+    check_logprob_match(match=match)
+    capped = capped_datums(sent=sent, trainer_logprobs=forwarded)
     forward = [
         training.forward_backward(data=chunk, loss_fn=LOSS)
-        for chunk in chunks(datums=sent.datums, size=settings.datums_per_call)
+        for chunk in chunks(datums=capped.datums, size=settings.datums_per_call)
     ]
     optimizer = training.optim_step(
         optim_params=types.AdamParams(
@@ -182,9 +223,20 @@ async def run_server_step(
     return ServerStep(
         forward_backward_metrics=[output.metrics for output in outputs],
         optim_step_metrics=optimized.metrics,
-        trainer_logprobs=[
-            record["logprobs"].tolist() for output in outputs for record in output.loss_fn_outputs
-        ],
+        trainer_logprobs=forwarded,
+        match=match,
+    )
+
+
+def print_match(*, match: LogprobMatch) -> None:
+    """Print how the forward pass's logprobs compare with the sampler's."""
+    print(
+        f"logprob match on {match.tokens} tokens: mean absolute difference "
+        f"{match.mean_absolute_difference:.4f}, median {match.median_absolute_difference:.4f}, "
+        f"99.9th percentile {match.p999_absolute_difference:.4f}, "
+        f"largest {match.max_absolute_difference:.4f}, "
+        f"mean trainer minus sampler {match.mean_trainer_minus_sampler:.4f}",
+        flush=True,
     )
 
 
@@ -298,7 +350,9 @@ class SpindleBackend:
         settings = read_run_settings(run_dir=self._run_dir).training()
         training = await self._training_at(step=step - 1)
         sent = step_datums(sequences=sequences)
-        server_step = await run_server_step(training=training, sent=sent, settings=settings)
+        server_step = await run_server_step(
+            training=training, sent=sent, settings=settings, directory=directory
+        )
         checkpoint = await save_checkpoint(training=training, step=step)
         self._training = LoadedTraining(step=step, client=training)
         metrics = step_metrics(
@@ -308,7 +362,7 @@ class SpindleBackend:
             grad_norm=grad_norm(metrics=server_step.optim_step_metrics),
             seconds=time.monotonic() - began,
         )
-        match = logprob_match(sent=sent, trainer_logprobs=server_step.trainer_logprobs)
+        match = server_step.match
         write_checkpoint(directory=directory, checkpoint=checkpoint)
         write_step_records(
             directory=directory,
@@ -322,12 +376,7 @@ class SpindleBackend:
             ),
         )
         record_trained_games(directory=directory, run_ids=run_ids)
-        print(
-            f"adapter {step}: {checkpoint.sampler_path}, logprob match on {match.tokens} tokens: "
-            f"mean absolute difference {match.mean_absolute_difference:.4f}, "
-            f"median {match.median_absolute_difference:.4f}",
-            flush=True,
-        )
+        print(f"adapter {step}: {checkpoint.sampler_path}", flush=True)
         return TrainedStep(metrics=metrics, adapter=checkpoint.sampler_path)
 
     async def _training_at(self, *, step: int) -> TinkerTraining:

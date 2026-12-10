@@ -6,6 +6,7 @@ answer token of its finished game gets advantage 0. The batch holds the training
 the trained seats of each finished game (token_sequences.py).
 """
 
+import asyncio
 from collections import defaultdict
 from collections.abc import Callable
 from typing import NamedTuple
@@ -13,9 +14,11 @@ from typing import NamedTuple
 from grpo_records import TrainingSequence
 from loop_services import SCENARIO, Game, LoopSettings
 from partner import Partner, trained_seats
+from read_judge import judge_game, read_rounds
 from signal_game_rewards import GameOutcome, PlayerRound, Reward, game_outcome, player_score
 from token_sequences import game_sequences
 
+from glossogen.llm.provider import LLMProvider
 from glossogen.models.event import SimulationEvent
 from glossogen.run_storage.event_log_reader import load_events
 from glossogen.run_storage.run_file_paths import event_log_path
@@ -47,8 +50,16 @@ class Batch(NamedTuple):
     chain_breaks: int
 
 
-async def finished_games(*, settings: LoopSettings, games: list[Game]) -> list[FinishedGame]:
-    """The games whose event log holds ``simulation_ended``, read with their outcomes."""
+READ_JUDGE_CONCURRENCY = 8
+
+
+async def finished_games(
+    *, settings: LoopSettings, games: list[Game], read_judge: LLMProvider | None
+) -> list[FinishedGame]:
+    """The games whose event log holds ``simulation_ended``, read with their outcomes.
+
+    With ``read_judge``, each outcome holds the rounds that the judge marked as reads.
+    """
     finished: list[FinishedGame] = []
     for game in games:
         log_path = event_log_path(run_dir=settings.runs_dir / game.run_id, scenario_name=SCENARIO)
@@ -56,7 +67,24 @@ async def finished_games(*, settings: LoopSettings, games: list[Game]) -> list[F
         outcome = game_outcome(events=events)
         if outcome.finished:
             finished.append(FinishedGame(game=game, events=events, outcome=outcome))
-    return finished
+    if read_judge is None:
+        return finished
+    gate = asyncio.Semaphore(READ_JUDGE_CONCURRENCY)
+    return list(
+        await asyncio.gather(
+            *[judged(game=game, read_judge=read_judge, gate=gate) for game in finished]
+        )
+    )
+
+
+async def judged(
+    *, game: FinishedGame, read_judge: LLMProvider, gate: asyncio.Semaphore
+) -> FinishedGame:
+    """The game with the rounds that ``read_judge`` marked as reads in its outcome."""
+    async with gate:
+        reads = await judge_game(events=game.events, provider=read_judge)
+    marked = read_rounds(events=game.events, reads=reads)
+    return game._replace(outcome=game.outcome._replace(read_rounds=marked))
 
 
 def seed_advantages(*, group: list[FinishedGame], reward: Reward) -> list[PlayerRoundAdvantage]:
@@ -143,6 +171,14 @@ def counts_by_seed(
 def rounds_won(outcome: GameOutcome) -> int:
     """The number of rounds that the game's players won."""
     return len(outcome.won_rounds)
+
+
+def read_won_count(outcome: GameOutcome) -> int:
+    """The number of won rounds that the read judge marked as reads; raises when no judge read
+    the game."""
+    if outcome.read_rounds is None:
+        raise ValueError("no read judge read this game")
+    return len(outcome.read_rounds & outcome.won_rounds)
 
 
 def first_item_count(outcome: GameOutcome) -> int:

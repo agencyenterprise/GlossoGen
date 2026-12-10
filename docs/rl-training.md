@@ -96,12 +96,13 @@ uv run --no-sync python modal/grpo/grpo_loop.py train \
 | `--backend`, `--app`, `--run` | the backend, `modal` here, the app of step 1 and the run of step 2 |
 | `--runs-dir`, `--records-dir` | where GlossoGen writes each game's event log, and where the loop writes its [records](#records) |
 | `--game-config`, `--concurrency` | the signal_game config, and how many games play at once |
-| `--reward` | `first_item` or `win`, from [Rewards](#rewards) |
+| `--reward` | `first_item`, `win` or `read_win`, from [Rewards](#rewards) |
 | `--last-step` | the last step to run. `train` starts with the step after the last one that `steps.jsonl` records, step 0 in a new run |
 | `--first-seed` | the first seed of step 0. Step k plays the `--seeds-per-step` seeds after the ones of step k - 1. When a run starts from an adapter trained on some seeds, set `--first-seed` past the last of them |
 | `--seeds-per-step`, `--games-per-seed` | each step plays 6 games on each of 4 seeds, 24 games in all |
 | `--overlap` | optional: each step's games play while the trainer trains the step before, as [Overlapping play and training](#overlapping-play-and-training) explains |
 | `--eval-every`, `--eval-seeds`, `--eval-games-per-seed` | optional, all three together: test each adapter k above 0 for which k is a multiple of `--eval-every`, as section 4 explains |
+| `--read-judge-model`, `--read-judge-provider` | optional, both together, on `train` and `eval`: the LLM that reads each finished game for its read rounds, as [Rewards](#rewards) explains. `--reward read_win` needs them |
 
 The loop, `grpo_loop.py`, runs on your machine, so keep the machine awake until `train` ends. In
 our runs, each of steps 0 to 9 took 13 to 41 minutes. The first step also waits for the policy
@@ -360,6 +361,7 @@ accepts:
 | --- | --- |
 | `win` | the round was won: both players ended on the same item |
 | `first_item` | the player ended on the alphabetically first item of its own grid |
+| `read_win` | the round was won, and the read judge marked it as a read round |
 
 A player scores on `first_item` regardless of what its partner does. Each item is a colour and a
 shape, such as `blue star`. The game config uses the colours red, blue and green, and the shapes
@@ -370,6 +372,23 @@ not score.
 
 Start with `first_item`. In 2 of the 4 runs under [Our runs](#our-runs), its count rose within ten
 steps. `win` has not been tested with this loop.
+
+The read judge, [read_judge.py](../modal/grpo/read_judge.py), is an LLM that reads one finished
+game at a time. It reads a text record of the game: each round's grids, moves and result, and for
+each round in which a player made moves beyond the shortest path to its final square, the
+players' moves, text and thinking in order. Its instructions are
+`modal/grpo/prompts/read_judge_system.jinja`. It judges each of those rounds. A round is a read
+round when one player's moves stood for an item or part of one, the other player took them to
+mean that item, and went to it. Both players score on a read round that they won.
+
+We checked the judge with `claude-haiku-5-5` on `anthropic`, one call per game, on 48 games of
+untrained GLM-5.3-Flash. Two Opus judges had found 28 read rounds in those games. In two passes,
+the judge found 27 and 26 of the 28, and marked 1 and 0 rounds that the Opus judges did not.
+The two passes gave the same verdict on 281 of the 285 rounds that they judged. The judge reads
+the players' thinking, so a trained player that writes a decode it did not use can score.
+Check a sample of the rounds that it pays with a stronger judge.
+
+With the judge flags, `train` and `eval` also count the read rounds under any reward.
 
 ### Settings
 
@@ -391,8 +410,8 @@ Each game's event log lands in `--runs-dir`, under `signal_game/`. A training ga
 
 | Path | What it holds |
 | --- | --- |
-| `steps.jsonl` | one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, the trainer's metrics, and in `saved_adapter` the address of the adapter that the step saved |
-| `eval.jsonl` | one line per test: the adapter, the partner, the seeds and games per seed, the rounds won and the first-item count of each game, grouped by seed, the first-item count of each seat, and the totals |
+| `steps.jsonl` | one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, the trainer's metrics, in `saved_adapter` the address of the adapter that the step saved, and in `read_rounds` and `read_won` the read rounds and the won ones among them, null without a read judge |
+| `eval.jsonl` | one line per test: the adapter, the partner, the seeds and games per seed, the rounds won and the first-item count of each game, grouped by seed, the first-item count of each seat, the totals, and the read counts as in `steps.jsonl`, with `read_won_by_seed` for each game |
 | `configs/` | each seed's game config. A run keeps its configs: the loop refuses a game config that would change one |
 | `game_logs/` | the terminal output of each `glossogen run`, named `<label>_step<k>_seed<seed>_game<n>.log`, and in `abandoned/` the logs of games that were playing when the loop stopped |
 | `games.jsonl` | one line per game whose `glossogen run` exited: its step or test, seed, game number, adapter, run id and exit code |
@@ -511,8 +530,8 @@ finished. It then plays the games again.
 To train on another scenario, write a module like `signal_game_rewards.py`. It reads a game's
 events and gives each agent a score in each round. The loop imports `Reward`, `PlayerRound`,
 `GameOutcome`, `game_outcome` and `player_score` from that module. It reads the `GameOutcome`
-fields `finished`, `players`, `rounds`, `won_rounds`, `first_item_finishes`, `moves` and
-`player_rounds_without_move`. Your module has to provide these fields, or the loop has to
+fields `finished`, `players`, `rounds`, `won_rounds`, `first_item_finishes`, `moves`,
+`player_rounds_without_move` and `read_rounds`. Your module has to provide these fields, or the loop has to
 change. Set `SCENARIO` in `loop_services.py` to the scenario's name, and pass its config as
 `--game-config`. In a run with a partner, the policy plays the agents in the other seats.
 
@@ -590,11 +609,11 @@ saved checkpoints. It is not the loop's `--run`.
 | Adapter k's model name in the games | `<run>-step<k>` | adapter k's `tinker://<Tinker training run>/sampler_weights/step_<k>` path |
 | The run's settings and adapter records | the app's volume, under `runs/<run>/` | the records dir, under `<run>/` |
 | Training settings | `SETTINGS` in `grpo_app.py` | `SETTINGS` in `spindle_backend.py`. `init` saves them in the run's `settings.json`. Later commands read the saved values, so an edit to `SETTINGS` does not change an existing run |
-| Loss | the policy term with w capped at 5, plus 0.02 × k3 | Tinker's `importance_sampling` loss, −w × advantage, with no k3 term and no cap on w. Its gradient is the policy term's gradient with w uncapped |
+| Loss | the policy term with w capped at 5, plus 0.02 × k3 | Tinker's `importance_sampling` loss, −w × advantage, with no k3 term. The loss caps no w, so the backend raises each sampler logprob that would give a w above 5, which caps w at 5 |
 | Optimizer | `torch.optim.AdamW` with its default beta1, beta2 and eps, and no weight decay | Tinker's Adam with the same beta1 (0.9), beta2 (0.999) and eps (1e-8), set in `spindle_backend.py` in place of Tinker's own defaults, and no weight decay |
 | Training sequences sent | every sequence | the sequences with at least one answer token whose advantage is not 0 |
 | `kl` in `steps.jsonl` | the mean k3 against the base model | the mean k3 against the logprobs that the sampler logged |
-| `ratio_capped_share` in `steps.jsonl` | the share of answer tokens whose ratio was above the cap of 5 | the share whose ratio was above 5, although nothing caps it |
+| `ratio_capped_share` in `steps.jsonl` | the share of answer tokens whose ratio was above the cap of 5 | the share whose ratio, with the sampler logprob as logged, was above the cap of 5 |
 | `peak_memory_gb` in `steps.jsonl` | the trainer's peak GPU memory | null |
 | A partner with an `adapter` | plays on the policy server | refused |
 
@@ -624,9 +643,14 @@ training client, with the optimizer state. Tinker starts a new Tinker training r
 client. The sampler paths of the adapters saved after the resume therefore name a different
 Tinker training run from the earlier ones.
 
-After each step, the loop prints the adapter's sampler path. It also prints the mean and median
-absolute difference between the trainer's logprob and the sampler's logprob of each answer token
-with a nonzero advantage.
+A spindle step starts with a forward pass on the batch, with no gradient. It saves each answer
+token's trainer and sampler logprob in `token_logprobs.npz`, and prints how they differ on the
+answer tokens with a nonzero advantage: the mean, median, 99.9th percentile and largest absolute
+difference, and the mean of trainer minus sampler. The step stops with an error, before any
+update, when the mean absolute difference is above 0.2 or the mean difference is beyond 0.05
+either way. The limits are in `spindle_batch.py`. Otherwise the backend raises each answer
+token's sampler logprob to at least the trainer's minus log 5, sends the batch, and takes the
+optimizer step. It then prints the adapter's sampler path.
 
 ### Spindle records
 
@@ -639,6 +663,7 @@ The spindle backend keeps these files in `<records dir>/<run>/`, next to the loo
 | `adapters/step_<k>/metrics.json` | the metrics of the step that saved adapter k, as `steps.jsonl` holds them |
 | `adapters/step_<k>/games.json` | the run ids of the games that the step trained on |
 | `adapters/step_<k>/spindle_step.json` | the server's metrics for each `forward_backward` call and for the optimizer step, the logprob comparison, and the number of datums and datum tokens sent |
+| `adapters/step_<k>/token_logprobs.npz` | for each answer token of the datums sent: the datum's index, the token's position, the sampler's and the trainer's logprob before the cap, and the advantage. A step that stopped on the logprob limits leaves this file too |
 
 `eval --step K` plays adapter K's sampler path from `checkpoint.json`. A step can find its
 adapter already saved when `train` resumes. If the saved adapter trained on the same games, the

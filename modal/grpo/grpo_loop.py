@@ -39,6 +39,10 @@ state is copied too; with ``fresh`` the optimizer starts empty.
 it, on held-out seeds, and appends the test to ``eval.jsonl`` as ``eval`` does. A test that
 ``eval.jsonl`` already holds plays nothing.
 
+With ``--read-judge-model`` and ``--read-judge-provider``, ``train`` and ``eval`` have an LLM judge
+read each finished game for the rounds in which one player read the other's code (read_judge.py),
+and their records count those rounds. ``--reward read_win`` needs the judge.
+
 Run it from the repository root. docs/rl-training.md gives the commands.
 """
 
@@ -76,6 +80,9 @@ from signal_game_rewards import Reward
 from spindle_backend import SpindleBackend, SpindleConnection
 from step_batch import batch, finished_games, step_advantages
 
+from glossogen.llm.provider import LLMProvider
+from glossogen.llm.pydantic_ai_judge_provider import create_judge_provider
+from glossogen.models.agent_model_settings import JudgeModelSettings
 from glossogen.scenario_contract.scenario_sources import (
     load_configured_scenario_catalog_unless_loaded,
 )
@@ -152,7 +159,9 @@ async def play_step(*, loop: Loop, step: int, plan: StepPlan) -> PlayedGames:
 async def train_on(*, loop: Loop, step: int, plan: StepPlan, played: PlayedGames) -> StepRecord:
     """Score step ``step``'s games, train on them, and record the step; adapter ``step + 1`` is
     saved."""
-    finished = await finished_games(settings=loop.settings, games=played.games)
+    finished = await finished_games(
+        settings=loop.settings, games=played.games, read_judge=loop.read_judge
+    )
     built = batch(
         finished=finished,
         advantages=step_advantages(finished=finished, reward=plan.reward),
@@ -324,7 +333,9 @@ async def evaluate(
         partner=partner,
     )
     played = await play_game_set(loop=loop, game_set=game_set)
-    finished = await finished_games(settings=loop.settings, games=played.games)
+    finished = await finished_games(
+        settings=loop.settings, games=played.games, read_judge=loop.read_judge
+    )
     planned = len(seeds) * games_per_seed
     if len(finished) < MIN_FINISHED_SHARE * planned:
         raise SystemExit(
@@ -405,6 +416,10 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--records-dir", required=True, type=Path, help="the loop's records")
         command.add_argument("--game-config", required=True, type=Path, help="signal_game config")
         command.add_argument("--concurrency", required=True, type=int, help="games at a time")
+        command.add_argument(
+            "--read-judge-model", help="the model that judges each game's read rounds"
+        )
+        command.add_argument("--read-judge-provider", help="that model's provider")
     train_command = commands.choices["train"]
     train_command.add_argument("--last-step", required=True, type=int)
     train_command.add_argument(
@@ -448,11 +463,30 @@ def eval_plan(*, arguments: argparse.Namespace) -> EvalPlan | None:
     )
 
 
+def read_judge_provider(*, arguments: argparse.Namespace) -> LLMProvider | None:
+    """The judge of read rounds that ``--read-judge-model`` and ``--read-judge-provider`` name,
+    None without them."""
+    flags = (arguments.read_judge_model, arguments.read_judge_provider)
+    if all(flag is None for flag in flags):
+        return None
+    if any(flag is None for flag in flags):
+        raise SystemExit("--read-judge-model and --read-judge-provider go together")
+    return create_judge_provider(
+        provider_name=arguments.read_judge_provider,
+        model=arguments.read_judge_model,
+        inference_provider=None,
+        settings=JudgeModelSettings(),
+    )
+
+
 async def run_train(*, loop: Loop, arguments: argparse.Namespace) -> None:
     """The ``train`` command, with the partner that ``init`` saved."""
     evaluation = eval_plan(arguments=arguments)
+    reward = Reward(arguments.reward)
+    if reward is Reward.READ_WIN and loop.read_judge is None:
+        raise SystemExit("--reward read_win needs --read-judge-model and --read-judge-provider")
     plan = StepPlan(
-        reward=Reward(arguments.reward),
+        reward=reward,
         first_seed=arguments.first_seed,
         seeds_per_step=arguments.seeds_per_step,
         games_per_seed=arguments.games_per_seed,
@@ -549,7 +583,10 @@ async def run_command(*, arguments: argparse.Namespace, backend: Backend) -> Non
         concurrency=arguments.concurrency,
     )
     loop = Loop(
-        settings=settings, backend=backend, launcher=GlossogenRunLauncher(settings=settings)
+        settings=settings,
+        backend=backend,
+        launcher=GlossogenRunLauncher(settings=settings),
+        read_judge=read_judge_provider(arguments=arguments),
     )
     if arguments.command == "train":
         await run_train(loop=loop, arguments=arguments)

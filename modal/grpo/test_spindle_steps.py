@@ -11,12 +11,15 @@ import json
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import loop_fakes
+import numpy
 import pytest
 from grpo_loop import StepPlan, chosen_backend, evaluate, initialize, parser, train
 from loop_fakes import (
     GRAD_NORM,
     SAMPLED_LOGPROB,
     SPINDLE_MODEL,
+    TRAINER_LOGPROB,
     FakeTinkerService,
     ScriptedGameLauncher,
 )
@@ -24,7 +27,8 @@ from loop_services import GameSpec, Loop, LoopSettings, StartFrom, run_folder
 from partner import Partner, PartnerAdapter
 from signal_game_rewards import Reward
 from spindle_backend import SpindleBackend, SpindleConnection
-from spindle_records import read_run_settings
+from spindle_batch import LogprobGapTooLarge
+from spindle_records import adapter_dir, read_run_settings
 from trained_adapters import AdapterTrainedOnOtherGames
 
 from glossogen.model_catalog.provider_catalog import SELF_HOSTED_API_KEY_VAR, Provider
@@ -91,7 +95,7 @@ def spindle_loop(
         settings=settings, server=service, monkeypatch=monkeypatch, interrupt=never_interrupt
     )
     return SpindleUnderTest(
-        loop=Loop(settings=settings, backend=backend, launcher=launcher),
+        loop=Loop(settings=settings, backend=backend, launcher=launcher, read_judge=None),
         backend=backend,
         service=service,
         launcher=launcher,
@@ -168,9 +172,11 @@ async def test_a_step_trains_through_tinker_and_the_next_step_plays_the_new_samp
         ("create_lora_training_client", f"{SPINDLE_MODEL} 16 True"),
         ("save_weights_for_sampler", sampler_path(run=0, step=0)),
         ("save_state", state_path(run=0, step=0)),
+        ("forward", "run0 2 importance_sampling"),
         ("optim_step", "run0 0.0001 1.0 0.9 0.999 1e-08"),
         ("save_weights_for_sampler", sampler_path(run=0, step=1)),
         ("save_state", state_path(run=0, step=1)),
+        ("forward", "run0 4 importance_sampling"),
         ("optim_step", "run0 0.0001 1.0 0.9 0.999 1e-08"),
         ("save_weights_for_sampler", sampler_path(run=0, step=2)),
         ("save_state", state_path(run=0, step=2)),
@@ -194,6 +200,34 @@ async def test_a_step_trains_through_tinker_and_the_next_step_plays_the_new_samp
     for datum in tested.service.sent:
         sampled = datum.loss_fn_inputs["logprobs"].tolist()
         assert set(sampled) <= {0.0, SAMPLED_LOGPROB}
+    tokens = numpy.load(
+        adapter_dir(run_dir=run_folder(settings=tested.loop.settings), step=1)
+        / "token_logprobs.npz"
+    )
+    assert tokens["sampler"].tolist() == pytest.approx([SAMPLED_LOGPROB] * len(tokens["sampler"]))
+    assert tokens["trainer"].tolist() == pytest.approx([TRAINER_LOGPROB] * len(tokens["trainer"]))
+
+
+async def test_a_trainer_far_from_the_sampler_stops_the_step_before_any_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tested = await initialized(
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        service=FakeTinkerService(model=SPINDLE_MODEL),
+        run=RUN,
+    )
+    monkeypatch.setattr(loop_fakes, "TRAINER_LOGPROB", SAMPLED_LOGPROB + 1.0)
+
+    with pytest.raises(LogprobGapTooLarge):
+        await train(loop=tested.loop, plan=plan(overlap=False), last_step=0)
+
+    called = {call.name for call in tested.service.calls}
+    assert "forward" in called
+    assert called.isdisjoint({"forward_backward", "optim_step"})
+    step_1 = adapter_dir(run_dir=run_folder(settings=tested.loop.settings), step=1)
+    assert (step_1 / "token_logprobs.npz").exists()
+    assert not (run_folder(settings=tested.loop.settings) / "steps.jsonl").exists()
 
 
 @pytest.mark.parametrize("overlap", [False, True])
