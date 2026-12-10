@@ -1,34 +1,40 @@
 """Fakes of the loop's services, for tests that run whole training steps on CPU.
 
-``FakeBackend`` stands in for the deployed app. Its policy server runs adapter_loader.py's
-``LoadedAdapters`` against a fake vLLM that only tracks which adapters are loaded. Its trainer
-saves each adapter's metrics and games in a folder, as grpo_app.py does on the volume, and
-returns made-up metrics. ``ScriptedGameLauncher`` plays each game in this process: a real
-signal_game run with GlossoGen's runtime, whose players follow random scripts instead of calling
-a model. Each scripted answer carries token ids and logprobs, as a self-hosted model's answers do
-under ``record_token_ids``. No model, no network and no Modal call is involved.
+``FakeBackend`` stands in for the modal backend's deployed app. Its policy server runs
+adapter_loader.py's ``LoadedAdapters`` against a fake vLLM that only tracks which adapters are
+loaded. Its trainer saves each adapter's metrics and games in a folder, as grpo_app.py does on
+the volume, and returns made-up metrics. ``FakeTinkerService`` stands in for a Spindle server
+behind the real ``SpindleBackend``: its trainer records each call and saves made-up ``tinker://``
+paths, and its sampler serves the base model and each saved sampler path.
+``ScriptedGameLauncher`` plays each game in this process: a real signal_game run with
+GlossoGen's runtime, whose players follow random scripts instead of calling a model. Each
+scripted answer carries token ids and logprobs, as a self-hosted model's answers do under
+``record_token_ids``. No model, no network, no Modal call and no Tinker call is involved.
 """
 
 import asyncio
 import json
 import random
 import zlib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Protocol
 
 import pytest
 from adapter_loader import LoadedAdapters, VllmReply
-from adapter_names import model_name
+from adapter_names import adapter_path, model_name
 from grpo_records import StepMetrics, TrainingSequence
 from loop_services import (
     SCENARIO,
     Game,
     GameSpec,
     LoopSettings,
-    adapter_requests,
+    PolicyServer,
+    StartFrom,
+    TrainedStep,
     write_labels,
 )
+from modal_backend import adapter_requests
 from partner import Partner
 from pydantic_ai.messages import (
     ModelMessage,
@@ -38,6 +44,7 @@ from pydantic_ai.messages import (
     ToolCallPart,
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from tinker import types
 from trained_adapters import METRICS_FILE, record_trained_games, saved_step
 
 from glossogen.llm.self_hosted_chat_model import (
@@ -115,9 +122,29 @@ class FakeBackend:
         self.loads: list[tuple[int, tuple[int, ...]]] = []
         self._save(step=0, run_ids=[], metrics=made_up_metrics(sequences=[], kl=0.0))
 
-    async def serve_url(self) -> str:
+    async def start(self) -> None:
+        """Nothing to start."""
+
+    async def stop(self, *, failed: bool) -> None:
+        """Nothing to stop."""
+        _ = failed
+
+    async def initialize(self, *, partner: Partner | None, start_from: StartFrom | None) -> str:
+        """Adapter 0 is saved when the fake is made."""
+        _ = (partner, start_from)
+        return adapter_path(run_name=self.run_name, step=0)
+
+    async def policy_server(self) -> PolicyServer:
         """The fake policy server's URL."""
-        return URL
+        return PolicyServer(url=URL, environment={})
+
+    async def policy_model(self, *, step: int) -> str:
+        """The name under which the fake policy server plays adapter ``step``."""
+        return model_name(run_name=self.run_name, step=step)
+
+    def serves(self, *, model: str) -> bool:
+        """Whether the fake vLLM holds ``model``."""
+        return model in self.vllm.loaded
 
     async def load_adapter(self, *, step: int, keep: list[int], partner: Partner | None) -> None:
         """Handle each request as the policy server's loader thread does."""
@@ -132,11 +159,12 @@ class FakeBackend:
 
     async def train_step(
         self, *, step: int, sequences: list[TrainingSequence], run_ids: list[str]
-    ) -> StepMetrics:
+    ) -> TrainedStep:
         """Return the saved metrics of a step trained on these games, or save made-up ones."""
+        address = adapter_path(run_name=self.run_name, step=step)
         saved = saved_step(directory=self.adapters_dir / f"step_{step}", run_ids=run_ids)
         if saved is not None:
-            return saved
+            return TrainedStep(metrics=saved, adapter=address)
         if not (self.adapters_dir / f"step_{step - 1}").exists():
             raise RuntimeError(f"adapter {step - 1} was never saved")
         metrics = made_up_metrics(sequences=sequences, kl=self.kl_at.get(step, 0.001))
@@ -145,7 +173,7 @@ class FakeBackend:
         if step in self.fail_after_saving:
             self.fail_after_saving.discard(step)
             raise RuntimeError(f"the loop stopped after the trainer saved adapter {step}")
-        return metrics
+        return TrainedStep(metrics=metrics, adapter=address)
 
     async def run_partner(self) -> Partner | None:
         """The run's partner."""
@@ -271,36 +299,45 @@ def self_hosted_scenario(
     return scenario
 
 
+class ServedModels(Protocol):
+    """A fake policy server: the models that it can play."""
+
+    def serves(self, *, model: str) -> bool:
+        """Whether the server plays ``model``."""
+        ...
+
+
 class ScriptedGameLauncher:
     """Plays each game in this process with scripted players, and checks that the policy server
-    holds the game's adapter from its start to its end.
+    serves the game's model from its start to its end.
 
     ``interrupt`` sees each game once the game has its run id and labels. When it returns True,
     it has cancelled the task that runs the loop, as ``asyncio.run`` does on Ctrl-C, and the
-    game waits for that cancellation without playing.
+    game waits for that cancellation without playing. ``models`` holds the model of each game
+    in ``played``, in the same order.
     """
 
     def __init__(
         self,
         *,
         settings: LoopSettings,
-        backend: FakeBackend,
+        server: ServedModels,
         monkeypatch: pytest.MonkeyPatch,
         interrupt: Callable[[GameSpec], bool],
     ) -> None:
         self._settings = settings
-        self._backend = backend
+        self._server = server
         self._monkeypatch = monkeypatch
         self._interrupt = interrupt
         self.played: list[Game] = []
+        self.models: list[str] = []
         monkeypatch.setattr(
             simulation_harness, "build_scripted_model", scripted_models_with_token_ids
         )
 
     async def play(self, *, spec: GameSpec) -> Game:
         """Play one scripted game and file its event log where ``glossogen run`` would."""
-        model = model_name(run_name=self._settings.run_name, step=spec.adapter)
-        self._check_loaded(model=model)
+        self._check_served(model=spec.model)
         run_id = f"{SCENARIO}/{len(list(self._settings.runs_dir.glob(f'{SCENARIO}/*'))) + 1}"
         spec.log_path.write_text(f"new_run_id={run_id}\n")
         run_dir = self._settings.runs_dir / run_id
@@ -323,16 +360,162 @@ class ScriptedGameLauncher:
         )
         assert_no_agent_crashed(result=result)
         result.log_path.rename(event_log_path(run_dir=run_dir, scenario_name=SCENARIO))
-        self._check_loaded(model=model)
+        self._check_served(model=spec.model)
         game = Game(
             seed=spec.seed, game=spec.game, adapter=spec.adapter, run_id=run_id, returncode=0
         )
         self.played.append(game)
+        self.models.append(spec.model)
         return game
 
-    def _check_loaded(self, *, model: str) -> None:
-        """Fail the game when the policy server does not hold its adapter."""
-        if model not in self._backend.vllm.loaded:
-            raise AssertionError(
-                f"{model} is not loaded; loaded: {sorted(self._backend.vllm.loaded)}"
+    def _check_served(self, *, model: str) -> None:
+        """Fail the game when the policy server does not serve its model."""
+        if not self._server.serves(model=model):
+            raise AssertionError(f"the policy server does not serve {model}")
+
+
+SPINDLE_MODEL = "zai-org/GLM-5.3-Flash"
+TRAINER_LOGPROB = -0.25
+"""The logprob that the fake Tinker trainer gives every target token in its forward pass."""
+GRAD_NORM = 0.5
+
+
+class Done[T]:
+    """A Tinker future that has finished with ``value``."""
+
+    def __init__(self, *, value: T) -> None:
+        self._value = value
+
+    def __await__(self) -> Generator[Any, None, T]:
+        async def result() -> T:
+            return self._value
+
+        return result().__await__()
+
+
+class TinkerCall(NamedTuple):
+    """One call that the fake Spindle server received: the call, and the training run and the
+    values that it named."""
+
+    name: str
+    detail: str
+
+
+class FakeTinkerTraining:
+    """One training client of the fake Spindle server, for the training run ``run``."""
+
+    def __init__(self, *, service: FakeTinkerService, run: str) -> None:
+        self._service = service
+        self._run = run
+
+    def forward_backward(
+        self, *, data: list[types.Datum], loss_fn: str
+    ) -> Done[types.ForwardBackwardOutput]:
+        """Give every target token TRAINER_LOGPROB, and keep the datums."""
+        self._service.record(name="forward_backward", detail=f"{self._run} {len(data)} {loss_fn}")
+        self._service.sent.extend(data)
+        outputs = [
+            {
+                "logprobs": types.TensorData(
+                    data=[TRAINER_LOGPROB] * datum.model_input.length,
+                    dtype="float32",
+                    shape=[datum.model_input.length],
+                )
+            }
+            for datum in data
+        ]
+        return Done(
+            value=types.ForwardBackwardOutput(
+                loss_fn_output_type="ArrayRecord", loss_fn_outputs=outputs, metrics={}
             )
+        )
+
+    def optim_step(self, *, optim_params: types.AdamParams) -> Done[types.OptimStepResponse]:
+        """Report GRAD_NORM."""
+        detail = f"{self._run} {optim_params.learning_rate} {optim_params.grad_clip_norm}"
+        self._service.record(name="optim_step", detail=detail)
+        return Done(value=types.OptimStepResponse(metrics={"grad_norm:mean": GRAD_NORM}))
+
+    def save_weights_for_sampler(self, *, name: str) -> Done[types.SaveWeightsForSamplerResponse]:
+        """Save made-up sampler weights, which the fake sampler then serves."""
+        path = f"tinker://{self._run}/sampler_weights/{name}"
+        self._service.record(name="save_weights_for_sampler", detail=path)
+        self._service.sampler_paths.add(path)
+        return Done(value=types.SaveWeightsForSamplerResponse(path=path))
+
+    def save_state(self, *, name: str) -> Done[types.SaveWeightsResponse]:
+        """Save a made-up state, from which a later client can start."""
+        path = f"tinker://{self._run}/weights/{name}"
+        self._service.record(name="save_state", detail=path)
+        self._service.states.add(path)
+        return Done(value=types.SaveWeightsResponse(path=path))
+
+
+class FakeTinkerService:
+    """A Spindle server's Tinker API and its sampler, on CPU.
+
+    Each training client is a new training run, ``run<n>``. A client made from a saved state has
+    to name a state that a client saved. The sampler serves ``model`` and each saved sampler path.
+    """
+
+    def __init__(self, *, model: str) -> None:
+        self.model = model
+        self.calls: list[TinkerCall] = []
+        self.sent: list[types.Datum] = []
+        self.sampler_paths: set[str] = set()
+        self.states: set[str] = set()
+        self.closed: list[str] = []
+        self._runs = 0
+
+    def record(self, *, name: str, detail: str) -> None:
+        """Note one call."""
+        self.calls.append(TinkerCall(name=name, detail=detail))
+
+    def _training(self) -> Done[FakeTinkerTraining]:
+        """A new training run's client."""
+        run = f"run{self._runs}"
+        self._runs += 1
+        return Done(value=FakeTinkerTraining(service=self, run=run))
+
+    async def get_server_capabilities_async(self) -> types.GetServerCapabilitiesResponse:
+        """The server serves ``model``."""
+        return types.GetServerCapabilitiesResponse(
+            supported_models=[types.SupportedModel(model_name=self.model)]
+        )
+
+    def create_lora_training_client(
+        self, *, base_model: str, rank: int, train_unembed: bool
+    ) -> Done[FakeTinkerTraining]:
+        """A client with a new adapter."""
+        self.record(
+            name="create_lora_training_client", detail=f"{base_model} {rank} {train_unembed}"
+        )
+        return self._training()
+
+    def create_training_client_from_state(self, *, path: str) -> Done[FakeTinkerTraining]:
+        """A client with a saved adapter and an empty optimizer."""
+        self._check_state(path=path)
+        self.record(name="create_training_client_from_state", detail=path)
+        return self._training()
+
+    def create_training_client_from_state_with_optimizer(
+        self, *, path: str
+    ) -> Done[FakeTinkerTraining]:
+        """A client with a saved adapter and its optimizer state."""
+        self._check_state(path=path)
+        self.record(name="create_training_client_from_state_with_optimizer", detail=path)
+        return self._training()
+
+    def close(self, *, status: str) -> Done[None]:
+        """End the session."""
+        self.closed.append(status)
+        return Done(value=None)
+
+    def serves(self, *, model: str) -> bool:
+        """Whether the fake sampler plays ``model``."""
+        return model == self.model or model in self.sampler_paths
+
+    def _check_state(self, *, path: str) -> None:
+        """Refuse a state that no client saved."""
+        if path not in self.states:
+            raise AssertionError(f"no client saved the state {path}")

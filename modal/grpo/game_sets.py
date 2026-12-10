@@ -15,9 +15,16 @@ import time
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from adapter_names import model_name
 from game_ledger import GameKey, abandon, read_ledger, record_game
-from loop_services import SCENARIO, Game, GameSpec, Loop, LoopSettings, run_folder
+from loop_services import (
+    SCENARIO,
+    Game,
+    GameSpec,
+    Loop,
+    LoopSettings,
+    PolicyServer,
+    run_folder,
+)
 from partner import Partner, partner_labels, self_hosted_urls
 
 from glossogen.scenario_contract.loader import get_scenario_class
@@ -107,14 +114,13 @@ def game_log_path(*, settings: LoopSettings, name: str, seed: int, game: int) ->
     return run_folder(settings=settings) / "game_logs" / f"{name}_seed{seed}_game{game}.log"
 
 
-def game_specs(*, settings: LoopSettings, game_set: GameSet, url: str) -> list[GameSpec]:
-    """Every game of the set, game 1 of each seed first."""
+def game_specs(
+    *, settings: LoopSettings, game_set: GameSet, server: PolicyServer, model: str
+) -> list[GameSpec]:
+    """Every game of the set, game 1 of each seed first. ``model`` is the name under which
+    ``server`` plays the set's adapter."""
     name = game_set_name(game_set=game_set)
-    urls = self_hosted_urls(
-        policy_model=model_name(run_name=settings.run_name, step=game_set.adapter),
-        url=url,
-        partner=game_set.partner,
-    )
+    urls = self_hosted_urls(policy_model=model, url=server.url, partner=game_set.partner)
     specs: list[GameSpec] = []
     for game in range(1, game_set.games_per_seed + 1):
         for seed in game_set.seeds:
@@ -133,10 +139,12 @@ def game_specs(*, settings: LoopSettings, game_set: GameSet, url: str) -> list[G
                     seed=seed,
                     game=game,
                     adapter=game_set.adapter,
+                    model=model,
                     config=seed_config(settings=settings, seed=seed, partner=game_set.partner),
                     labels=labels,
                     log_path=game_log_path(settings=settings, name=name, seed=seed, game=game),
                     urls=urls,
+                    environment=server.environment,
                 )
             )
     return specs
@@ -196,7 +204,10 @@ async def play_game_set(*, loop: Loop, game_set: GameSet) -> PlayedGames:
     """Play every game of the set that the ledger does not hold, and reuse the ones it holds."""
     began = time.monotonic()
     specs = game_specs(
-        settings=loop.settings, game_set=game_set, url=await loop.backend.serve_url()
+        settings=loop.settings,
+        game_set=game_set,
+        server=await loop.backend.policy_server(),
+        model=await loop.backend.policy_model(step=game_set.adapter),
     )
     ended = read_ledger(settings=loop.settings)
     reused: list[Game] = []

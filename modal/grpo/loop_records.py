@@ -7,6 +7,7 @@ from typing import NamedTuple
 
 from game_sets import PlayedGames
 from grpo_records import StepMetrics
+from loop_services import TrainedStep
 from partner import Partner, trained_seats
 from pydantic import BaseModel
 from step_batch import (
@@ -26,7 +27,9 @@ class StepRecord(NamedTuple):
     ``adapter`` is the adapter that played the step's games. ``partner`` is the run's frozen
     partner, and ``trained_seats`` the seats whose answers trained. ``first_item_by_seat`` splits
     ``first_item`` by seat. ``play_seconds`` is how long the step's games took to play, and
-    ``train_seconds`` how long the trainer took on them.
+    ``train_seconds`` how long the trainer took on them. ``saved_adapter`` is the address of the
+    adapter that the step saved: its path on the modal app's volume, or its ``tinker://`` sampler
+    path on a Spindle server.
     """
 
     step: int
@@ -51,6 +54,7 @@ class StepRecord(NamedTuple):
     play_seconds: float
     train_seconds: float
     trainer: StepMetrics
+    saved_adapter: str
     run_ids: list[str]
 
 
@@ -77,12 +81,12 @@ class EvalRecord(NamedTuple):
 
 
 class StepOutcome(NamedTuple):
-    """What a training step produced: its games, their batch, and the trainer's metrics."""
+    """What a training step produced: its games, their batch, and what the trainer gave."""
 
     played: PlayedGames
     finished: list[FinishedGame]
     built: Batch
-    metrics: StepMetrics
+    trained: TrainedStep
     train_seconds: float
 
 
@@ -117,7 +121,8 @@ def step_record(
         chain_breaks=outcome.built.chain_breaks,
         play_seconds=outcome.played.seconds,
         train_seconds=outcome.train_seconds,
-        trainer=outcome.metrics,
+        trainer=outcome.trained.metrics,
+        saved_adapter=outcome.trained.adapter,
         run_ids=sorted(game.run_id for game in outcome.played.games),
     )
 

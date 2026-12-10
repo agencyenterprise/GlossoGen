@@ -1,9 +1,11 @@
 """The services that the loop calls, and where a training run keeps its local files.
 
-``Backend`` is the loop's view of the deployed app: the policy server's URL and its adapters,
-the trainer, and the run's settings on the volume. ``GameLauncher`` plays one game. The loop
-reaches them through a ``Loop``. ``ModalBackend`` and ``GlossogenRunLauncher`` reach the deployed
-app and run ``glossogen run``; the loop's tests replace both with fakes.
+``Backend`` is the loop's view of the side that serves and trains the policy: the server that the
+games play on, the model name of each adapter, the trainer, and the run's settings. Two backends
+implement it: ``ModalBackend`` (modal_backend.py), the app in grpo_app.py, and ``SpindleBackend``
+(spindle_backend.py), a Spindle server. ``GameLauncher`` plays one game. The loop reaches both
+through a ``Loop``. ``GlossogenRunLauncher`` runs ``glossogen run``; the loop's tests replace the
+launcher and the backend's servers with fakes.
 """
 
 import asyncio
@@ -11,17 +13,13 @@ import contextlib
 import json
 import os
 import re
-import time
-import uuid
 from pathlib import Path
-from typing import Any, NamedTuple, Protocol
+from typing import NamedTuple, Protocol
 
-from adapter_loader import ADAPTER_REQUEST_KEY, ADAPTER_RESULT_KEY, AdapterRequest, AdapterResult
-from adapter_names import adapter_path, model_name
 from grpo_records import StepMetrics, TrainingSequence
 from partner import Partner
 
-import modal
+from glossogen.model_catalog.provider_catalog import SELF_HOSTED_BASE_URLS_VAR
 from glossogen.run_storage.run_labels_file import RUN_LABELS_FILENAME
 
 HERE = Path(__file__).resolve().parent
@@ -29,14 +27,12 @@ REPO_ROOT = HERE.parent.parent
 SCENARIO = "signal_game"
 MAX_AGENT_TURNS = 400
 RUN_ID_WAIT_SECONDS = 300
-ADAPTER_LOAD_WAIT_SECONDS = 1800
 NEW_RUN_ID = re.compile(r"new_run_id=(\S+)")
 
 
 class LoopSettings(NamedTuple):
-    """Where a training run lives: its Modal app, its name, and its local folders."""
+    """Where a training run lives: its name, and its local folders."""
 
-    app_name: str
     run_name: str
     runs_dir: Path
     records_dir: Path
@@ -44,23 +40,34 @@ class LoopSettings(NamedTuple):
     concurrency: int
 
 
+class PolicyServer(NamedTuple):
+    """Where the games reach the policy: the ``/v1`` URL of an OpenAI-style chat server, and the
+    environment variables that a game needs on top of this process's own."""
+
+    url: str
+    environment: dict[str, str]
+
+
 class GameSpec(NamedTuple):
     """One game to play: its set, its seed, its number within the seed, and the adapter that
     plays it.
 
-    ``config`` is the seed's game config, ``labels`` the run's labels, ``log_path`` the file
-    that takes the terminal output of ``glossogen run``, and ``urls`` the self-hosted models'
-    ``SELF_HOSTED_BASE_URLS``.
+    ``model`` is the name under which the policy server plays that adapter. ``config`` is the
+    seed's game config, ``labels`` the run's labels, ``log_path`` the file that takes the
+    terminal output of ``glossogen run``, ``urls`` the self-hosted models'
+    ``SELF_HOSTED_BASE_URLS``, and ``environment`` the policy server's environment variables.
     """
 
     game_set: str
     seed: int
     game: int
     adapter: int
+    model: str
     config: Path
     labels: list[str]
     log_path: Path
     urls: dict[str, str]
+    environment: dict[str, str]
 
 
 class Game(NamedTuple):
@@ -74,23 +81,58 @@ class Game(NamedTuple):
     returncode: int
 
 
-class Backend(Protocol):
-    """The deployed app, as the loop calls it."""
+class StartFrom(NamedTuple):
+    """The adapter that ``init`` copies into step 0: adapter ``step`` of the run ``run``, with
+    its optimizer state when ``optimizer`` is ``copy`` and an empty one when it is ``fresh``."""
 
-    async def serve_url(self) -> str:
-        """The ``/v1`` URL of the policy server."""
+    run: str
+    step: int
+    optimizer: str
+
+
+class TrainedStep(NamedTuple):
+    """What a training step gave: the trainer's metrics, and the address of the adapter that it
+    saved, from which the policy server plays it."""
+
+    metrics: StepMetrics
+    adapter: str
+
+
+class Backend(Protocol):
+    """The server that plays the policy and the trainer that trains it, as the loop calls them."""
+
+    async def start(self) -> None:
+        """Connect to the backend, and check that it serves the run's model."""
+        ...
+
+    async def stop(self, *, failed: bool) -> None:
+        """Release what ``start`` opened; ``failed`` says whether the command ended in an
+        error."""
+        ...
+
+    async def initialize(self, *, partner: Partner | None, start_from: StartFrom | None) -> str:
+        """Create the training run and save adapter 0, a copy of ``start_from`` or the untrained
+        adapter; return adapter 0's address. The run's settings hold ``partner``."""
+        ...
+
+    async def policy_server(self) -> PolicyServer:
+        """The server that the games play on."""
+        ...
+
+    async def policy_model(self, *, step: int) -> str:
+        """The model name under which the policy server plays adapter ``step``."""
         ...
 
     async def load_adapter(self, *, step: int, keep: list[int], partner: Partner | None) -> None:
-        """Load the partner's adapter, if it has one, and adapter ``step`` on the policy server;
-        unload each adapter that is neither in ``keep`` nor the partner's."""
+        """Make adapter ``step``, and the partner's adapter if it has one, playable on the policy
+        server; let go of each adapter that is neither in ``keep`` nor the partner's."""
         ...
 
     async def train_step(
         self, *, step: int, sequences: list[TrainingSequence], run_ids: list[str]
-    ) -> StepMetrics:
+    ) -> TrainedStep:
         """Train adapter ``step - 1`` on the sequences of the games ``run_ids``; save adapter
-        ``step``."""
+        ``step``. A step whose adapter is saved from the same games returns its saved metrics."""
         ...
 
     async def run_partner(self) -> Partner | None:
@@ -119,108 +161,13 @@ def run_folder(*, settings: LoopSettings) -> Path:
     return settings.records_dir / settings.run_name
 
 
-def kept_names(*, run_name: str, keep: list[int], partner: Partner | None) -> tuple[str, ...]:
-    """The model names of the run's adapters ``keep`` and of the partner's adapter, if any."""
-    names = [model_name(run_name=run_name, step=kept) for kept in keep]
-    if partner is not None and partner.adapter is not None:
-        names.append(partner.adapter.model_name())
-    return tuple(names)
-
-
-def adapter_requests(
-    *, run_name: str, step: int, keep: list[int], partner: Partner | None
-) -> list[AdapterRequest]:
-    """The requests that load the partner's adapter, if it has one, then adapter ``step``, each
-    keeping the adapters ``keep`` and the partner's."""
-    names = kept_names(run_name=run_name, keep=keep, partner=partner)
-    requests = []
-    if partner is not None and partner.adapter is not None:
-        requests.append(
-            AdapterRequest(
-                id=str(uuid.uuid4()),
-                name=partner.adapter.model_name(),
-                path=partner.adapter.path(),
-                keep=names,
-            )
-        )
-    requests.append(
-        AdapterRequest(
-            id=str(uuid.uuid4()),
-            name=model_name(run_name=run_name, step=step),
-            path=adapter_path(run_name=run_name, step=step),
-            keep=names,
-        )
-    )
-    return requests
-
-
-class ModalBackend:
-    """The deployed app of ``app_name``, for the training run ``run_name``."""
-
-    def __init__(self, *, app_name: str, run_name: str) -> None:
-        self._app_name = app_name
-        self._run_name = run_name
-        self._requests = asyncio.Lock()
-
-    async def serve_url(self) -> str:
-        """The ``/v1`` URL of the policy server of the deployed app."""
-        url = await modal.Function.from_name(self._app_name, "serve").get_web_url.aio()
-        if url is None:
-            raise RuntimeError(f"{self._app_name}'s serve function has no web URL; is it deployed?")
-        return f"{url}/v1"
-
-    async def load_adapter(self, *, step: int, keep: list[int], partner: Partner | None) -> None:
-        """Write each request into the control Dict in turn, and wait until the loader reports
-        it."""
-        control = modal.Dict.from_name(f"{self._app_name}-adapters", create_if_missing=True)
-        requests = adapter_requests(run_name=self._run_name, step=step, keep=keep, partner=partner)
-        async with self._requests:
-            for request in requests:
-                await control.put.aio(ADAPTER_REQUEST_KEY, request)
-                result = await self._wait_for_result(control=control, request=request)
-                if not result.loaded:
-                    raise RuntimeError(
-                        f"loading {request.name} failed: {result.status} {result.body}"
-                    )
-                print(f"loaded {request.name}", flush=True)
-
-    async def _wait_for_result(self, *, control: Any, request: AdapterRequest) -> AdapterResult:
-        """The loader's result for ``request``, once the loader writes it."""
-        deadline = time.monotonic() + ADAPTER_LOAD_WAIT_SECONDS
-        while time.monotonic() < deadline:
-            result = await control.get.aio(ADAPTER_RESULT_KEY)
-            if isinstance(result, AdapterResult) and result.id == request.id:
-                return result
-            await asyncio.sleep(5)
-        raise RuntimeError(f"the policy server did not load {request.name} in time")
-
-    async def train_step(
-        self, *, step: int, sequences: list[TrainingSequence], run_ids: list[str]
-    ) -> StepMetrics:
-        """One step of the deployed trainer."""
-        trainer = modal.Cls.from_name(self._app_name, "Trainer")(run_name=self._run_name)
-        return await trainer.train_step.remote.aio(step=step, sequences=sequences, run_ids=run_ids)
-
-    async def run_partner(self) -> Partner | None:
-        """The partner in the run's ``settings.json`` on the app's volume."""
-        volume = modal.Volume.from_name(self._app_name)
-        path = f"runs/{self._run_name}/settings.json"
-        data = b""
-        async for chunk in volume.read_file.aio(path):
-            data += chunk
-        run_settings = json.loads(data)
-        if "partner" not in run_settings:
-            raise ValueError(f"{path} on {self._app_name} names no partner, not even null")
-        if run_settings["partner"] is None:
-            return None
-        return Partner.model_validate(run_settings["partner"])
-
-
-def game_environment(*, urls: dict[str, str]) -> dict[str, str]:
-    """This process's environment for a game, with each self-hosted model served at its URL."""
-    environment = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
-    environment["SELF_HOSTED_BASE_URLS"] = json.dumps(urls)
-    return environment
+def game_environment(*, urls: dict[str, str], environment: dict[str, str]) -> dict[str, str]:
+    """This process's environment for a game, with each self-hosted model served at its URL and
+    the policy server's own variables."""
+    values = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
+    values.update(environment)
+    values[SELF_HOSTED_BASE_URLS_VAR] = json.dumps(urls)
+    return values
 
 
 def logged_run_id(*, log_path: Path) -> str | None:
@@ -259,10 +206,9 @@ class GlossogenRunLauncher:
 
         A cancelled game stops its ``glossogen run``.
         """
-        model = model_name(run_name=self._settings.run_name, step=spec.adapter)
         command = [
             "uv", "run", "--no-sync", "python", "-m", "glossogen", "run", SCENARIO,
-            "--model", model, "--provider", "self-hosted",
+            "--model", spec.model, "--provider", "self-hosted",
             "--runs-dir", str(self._settings.runs_dir),
             "--max-agent-turns", str(MAX_AGENT_TURNS), "--config", str(spec.config),
         ]  # fmt: skip
@@ -272,7 +218,7 @@ class GlossogenRunLauncher:
                 cwd=REPO_ROOT,
                 stdout=log_file,
                 stderr=asyncio.subprocess.STDOUT,
-                env=game_environment(urls=spec.urls),
+                env=game_environment(urls=spec.urls, environment=spec.environment),
             )
             try:
                 run_id = await wait_for_run_id(log_path=spec.log_path, process=process)
