@@ -649,6 +649,10 @@ resumes from its records, as [Resuming after a stop](#resuming-after-a-stop) des
 runner appends to the same log. The start command prints the call's id. To stop a call early, run
 `modal.FunctionCall.from_id(<id>).cancel()` in Python.
 
+To run one command after another, start the second with `--after <id of the first call>`. The
+second call waits on Modal for the first to end, and runs its command only if the first returned
+0. The wait counts towards the second call's 24 hours.
+
 ### How the spindle backend differs
 
 In this table, a Tinker training run is Tinker's name for one training client's adapter and its
