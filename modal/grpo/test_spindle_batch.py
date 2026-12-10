@@ -6,19 +6,27 @@ Run from the repository root:
 """
 
 import math
+from pathlib import Path
 from typing import NamedTuple
 
+import numpy
 import pytest
 from grpo_records import TrainingSequence
 from spindle_batch import (
     K3_MAX,
+    RATIO_CAP,
+    LogprobGapTooLarge,
     StepDatums,
+    capped_datums,
+    check_logprob_match,
     chunks,
+    datum_values,
     has_advantage,
     logprob_match,
     sequence_datum,
     step_datums,
     step_metrics,
+    write_token_logprobs,
 )
 
 
@@ -150,3 +158,41 @@ def test_the_logprob_match_compares_only_tokens_with_an_advantage() -> None:
     assert match.median_absolute_difference == pytest.approx(math.log(2.0))
     assert match.share_above_one == 0.0
     assert match.mean_trainer_minus_sampler == pytest.approx((math.log(2.0) - 1.0) / 3)
+    assert match.max_absolute_difference == pytest.approx(1.0)
+    assert math.log(2.0) < match.p999_absolute_difference <= 1.0
+
+
+def test_a_match_past_a_limit_stops_the_step_and_an_equal_one_does_not() -> None:
+    step = sent_step()
+    sampler = datum_values(datum=step.sent.datums[0], key="logprobs")
+
+    with pytest.raises(LogprobGapTooLarge, match="mean absolute"):
+        check_logprob_match(match=logprob_match(sent=step.sent, trainer_logprobs=step.trainer))
+    check_logprob_match(match=logprob_match(sent=step.sent, trainer_logprobs=[sampler]))
+
+
+def test_the_cap_raises_only_answer_sampler_logprobs_more_than_log_cap_below_the_trainer() -> None:
+    sent = sent_step().sent
+    trainer = [[0.0, 0.0, -0.5, -0.25 + math.log(10.0), 5.0, -1.0]]
+
+    capped = capped_datums(sent=sent, trainer_logprobs=trainer)
+
+    raised = -0.25 + math.log(10.0) - math.log(RATIO_CAP)
+    assert datum_values(datum=capped.datums[0], key="logprobs") == pytest.approx(
+        [0.0, 0.0, -0.5, raised, 0.0, -1.0]
+    )
+    assert capped.sequences == sent.sequences
+
+
+def test_the_token_file_holds_each_answer_tokens_logprobs_and_advantage(tmp_path: Path) -> None:
+    step = sent_step()
+    path = tmp_path / "token_logprobs.npz"
+
+    write_token_logprobs(path=path, sent=step.sent, trainer_logprobs=step.trainer)
+
+    saved = numpy.load(path)
+    assert saved["datum"].tolist() == [0, 0, 0]
+    assert saved["position"].tolist() == [2, 3, 5]
+    assert saved["sampler"].tolist() == pytest.approx([-0.5, -0.25, -1.0])
+    assert saved["trainer"].tolist() == pytest.approx([-0.5, -0.25 + math.log(2.0), -2.0])
+    assert saved["advantage"].tolist() == pytest.approx([0.1, 0.1, -0.2])

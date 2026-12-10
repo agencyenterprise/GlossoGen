@@ -375,7 +375,7 @@ class ScriptedGameLauncher:
 
 
 SPINDLE_MODEL = "zai-org/GLM-5.3-Flash"
-TRAINER_LOGPROB = -0.25
+TRAINER_LOGPROB = -0.47
 """The logprob that the fake Tinker trainer gives every target token in its forward pass."""
 GRAD_NORM = 0.5
 
@@ -401,6 +401,25 @@ class TinkerCall(NamedTuple):
     detail: str
 
 
+def trainer_output(*, data: list[types.Datum]) -> Done[types.ForwardBackwardOutput]:
+    """A trainer's output that gives every target token of the datums TRAINER_LOGPROB."""
+    outputs = [
+        {
+            "logprobs": types.TensorData(
+                data=[TRAINER_LOGPROB] * datum.model_input.length,
+                dtype="float32",
+                shape=[datum.model_input.length],
+            )
+        }
+        for datum in data
+    ]
+    return Done(
+        value=types.ForwardBackwardOutput(
+            loss_fn_output_type="ArrayRecord", loss_fn_outputs=outputs, metrics={}
+        )
+    )
+
+
 class FakeTinkerTraining:
     """One training client of the fake Spindle server, for the training run ``run``."""
 
@@ -408,27 +427,20 @@ class FakeTinkerTraining:
         self._service = service
         self._run = run
 
+    def forward(
+        self, *, data: list[types.Datum], loss_fn: str
+    ) -> Done[types.ForwardBackwardOutput]:
+        """Give every target token TRAINER_LOGPROB."""
+        self._service.record(name="forward", detail=f"{self._run} {len(data)} {loss_fn}")
+        return trainer_output(data=data)
+
     def forward_backward(
         self, *, data: list[types.Datum], loss_fn: str
     ) -> Done[types.ForwardBackwardOutput]:
         """Give every target token TRAINER_LOGPROB, and keep the datums."""
         self._service.record(name="forward_backward", detail=f"{self._run} {len(data)} {loss_fn}")
         self._service.sent.extend(data)
-        outputs = [
-            {
-                "logprobs": types.TensorData(
-                    data=[TRAINER_LOGPROB] * datum.model_input.length,
-                    dtype="float32",
-                    shape=[datum.model_input.length],
-                )
-            }
-            for datum in data
-        ]
-        return Done(
-            value=types.ForwardBackwardOutput(
-                loss_fn_output_type="ArrayRecord", loss_fn_outputs=outputs, metrics={}
-            )
-        )
+        return trainer_output(data=data)
 
     def optim_step(self, *, optim_params: types.AdamParams) -> Done[types.OptimStepResponse]:
         """Report GRAD_NORM."""
