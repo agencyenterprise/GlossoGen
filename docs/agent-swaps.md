@@ -431,12 +431,36 @@ It emits one measurement per swap, named
 ```bash
 glossogen evaluate veyru \
   --run-dir ./runs/veyru/<new_timestamp> \
-  --metrics round_success,round_success_after_resume,protocol_learned_after_swap \
+  --metrics round_success,round_success_after_resume \
   --model claude-haiku-4-5-20251001 --provider anthropic
 ```
 
-`protocol_learned_after_swap` asks the complementary question: is there observable
-evidence the newcomer picked up the protocol? See [Evaluation](evaluation.md).
+`protocol_learned_after_swap` asks an LLM judge whether the newcomer used the
+protocol after the swap. The scenario's `detect_protocol_boundary_window` tells
+the metric where the swap is. By default it returns the first
+`AgentSwappedMidRun` event, and only an in-run swap writes that event. Veyru also
+reads a boundary from its knobs: `intern_takeover_round` with `intern_enabled`,
+or `swap_round` with `two_teams`.
+
+`replace-agent`, `cross-run-replace-agent` and `fork-at-round` write no such
+event themselves, so the metric produces nothing on a fork of a run that had no
+in-run swap. A fork does carry one when its inherited or `--knobs`
+`scheduled_events` swap an agent after the boundary, or when the source had
+already swapped the replaced seat. The metric then scores that swap, not the
+fork's boundary. A fork also inherits Veyru's boundary knobs. Use the metric on
+an in-run swap:
+
+```bash
+glossogen evaluate veyru \
+  --run-dir ./runs/veyru/<run_with_scheduled_swap> \
+  --metrics round_success_after_resume,protocol_learned_after_swap \
+  --model claude-haiku-4-5-20251001 --provider anthropic
+```
+
+Its score is the number of rounds, from the swap round onward, in which the judge
+noted that the newcomer extended, reverted from or ignored the protocol. A newcomer that ignored
+the protocol can score as high as one that used it, so read the per-round notes.
+See [Evaluation](evaluation.md#protocol).
 
 ## Verifying the reconstructed history
 
