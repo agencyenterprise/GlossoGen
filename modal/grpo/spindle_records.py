@@ -33,7 +33,8 @@ class SpindleSettings(NamedTuple):
 
     ``lora_rank`` cannot exceed the highest rank of the Spindle config that serves the model.
     ``datums_per_call`` is how many datums go to the trainer in one ``forward_backward`` call.
-    The optimizer is Tinker's Adam, with its own betas and epsilon and no weight decay.
+    The optimizer is Tinker's Adam with spindle_backend.py's beta1, beta2 and eps, and no
+    weight decay.
     """
 
     lora_rank: int
