@@ -431,12 +431,29 @@ It emits one measurement per swap, named
 ```bash
 glossogen evaluate veyru \
   --run-dir ./runs/veyru/<new_timestamp> \
-  --metrics round_success,round_success_after_resume,protocol_learned_after_swap \
+  --metrics round_success,round_success_after_resume \
   --model claude-haiku-4-5-20251001 --provider anthropic
 ```
 
-`protocol_learned_after_swap` asks the complementary question: is there observable
-evidence the newcomer picked up the protocol? See [Evaluation](evaluation.md).
+`protocol_learned_after_swap` asks an LLM judge whether the newcomer used the
+protocol after the swap. It finds the swap through the scenario's
+`detect_protocol_boundary_window`. By default that is the first
+`AgentSwappedMidRun` event, which only an in-run swap writes. Veyru also detects
+its intern and two-team presets. A run made by `replace-agent`,
+`cross-run-replace-agent` or `fork-at-round` writes no such event, so the metric
+produces nothing on it. Add the metric to `--metrics` for an in-run swap:
+
+```bash
+glossogen evaluate veyru \
+  --run-dir ./runs/veyru/<run_with_scheduled_swap> \
+  --metrics round_success_after_resume,protocol_learned_after_swap \
+  --model claude-haiku-4-5-20251001 --provider anthropic
+```
+
+Its score is the number of rounds after the swap in which the judge noted that the
+newcomer extended, reverted from or ignored the protocol. A newcomer that ignored
+the protocol can score as high as one that used it, so read the per-round notes.
+See [Evaluation](evaluation.md#protocol).
 
 ## Verifying the reconstructed history
 
