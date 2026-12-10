@@ -22,7 +22,7 @@ check enforces it.
 To swap the label, add the new one first and then remove `release:patch`. The
 check will flag the moment both are on.
 
-**Do not edit the version in `pyproject.toml` yourself.** On merge, a workflow
+**Do not edit the version in `pyproject.toml` yourself.** On merge into `main`, a workflow
 runs `uv version --bump <label>`, commits the result, tags it `vX.Y.Z`, and
 publishes both images, so a hand-edit only conflicts with that commit.
 
