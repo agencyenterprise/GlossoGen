@@ -12,6 +12,16 @@ the commit log.
 ## Unreleased
 
 ### Added
+- **The RL loop trains on a Spindle server with `--backend spindle`.**
+  `grpo_loop.py` plays the games on the server's OpenAI route and trains
+  through the Tinker API with the `importance_sampling` loss. Each adapter
+  plays under its `tinker://` sampler path, and the run's settings and each
+  adapter's paths are kept under `<records dir>/<run>/`, so `eval --step N`
+  and a resumed `train` work as on the Modal app.
+  `modal/grpo/signal_game_shapes_glm.json` is a game config for
+  GLM-5.3-Flash. On both backends, each line of `steps.jsonl` holds
+  `saved_adapter`, the address of the adapter that the step saved. See
+  [Training a model with RL](docs/rl-training.md#training-on-a-spindle-server).
 - **The RL app's GPU types are set at deploy time.** `modal/grpo/grpo_app.py`
   reads `GRPO_TRAINER_GPUS` and `GRPO_SERVER_GPUS`, each a comma-separated
   list of GPU types in order of preference, and a deploy without them fails.
@@ -206,6 +216,10 @@ the commit log.
   [README](src/glossogen/scenarios/spot_the_intersection/README.md#discussion-phase).
 
 ### Changed
+- **Breaking for scripts that call the RL loop: `grpo_loop.py init`, `train`
+  and `eval` need `--backend modal` or `--backend spindle`.** The loop
+  accepts `--app` only with `--backend modal`. See
+  [Training a model with RL](docs/rl-training.md#2-create-the-run).
 - **Breaking for scripts that call the export: `glossogen export-atif` needs
   `--format atif` or `--format inspect`.** `POST .../runs/export/raw` takes
   `trajectory_format` (`"atif"`, `"inspect"` or `null`) in place of
