@@ -1,7 +1,7 @@
-"""Modal app that runs a ``grpo_loop.py`` command in a CPU container. Started with
-``modal run --detach``, the command does not need the machine that started it.
+"""Modal app that runs a ``grpo_loop.py`` command in a CPU container. Once started, the command
+does not need the machine that started it.
 
-``GRPO_LOOP_APP_NAME`` names the app. Set it in the shell that runs ``modal run``. The app's
+``GRPO_LOOP_APP_NAME`` names the app. Set it in the shell that deploys the app and starts a command. The app's
 volume has the same name and holds the loop's ``runs/``, ``records/`` and ``logs/``. The secret
 ``<GRPO_LOOP_APP_NAME>-keys`` holds the API keys that the command reads, such as
 ``TINKER_API_KEY`` and the read judge's ``ANTHROPIC_API_KEY``.
@@ -10,17 +10,21 @@ The image holds this repository, without the paths in IGNORED, with its locked d
 Python PYTHON. ``run_loop`` runs ``grpo_loop.py`` with the given arguments from the repository
 root, writes its output to ``logs/<log name>.log`` on the volume, and commits the volume every
 COMMIT_SECONDS and when the command exits. A call ends after TIMEOUT_SECONDS and nothing restarts
-it. Run the same command again to resume from the loop's records.
+it. Start the same command again to resume from the loop's records. The image is built at deploy
+time, so deploy again to run a later edit.
 
-Start a command and leave it running:
+Deploy the app, then start a command. A started command runs on Modal until it exits, whatever
+happens to the machine that started it:
 
-    GRPO_LOOP_APP_NAME=<app name> uv run --no-sync modal run --detach \\
-        modal/grpo/loop_runner_app.py --log-name <name> --arguments "train --backend spindle ..."
+    GRPO_LOOP_APP_NAME=<app name> uv run --no-sync modal deploy modal/grpo/loop_runner_app.py
+    GRPO_LOOP_APP_NAME=<app name> uv run --no-sync python modal/grpo/loop_runner_app.py \\
+        --log-name <name> --arguments "train --backend spindle ..."
 
 Pass ``--runs-dir /data/runs --records-dir /data/records`` in the arguments, and a game config by
 its path in the repository. Copy the results with ``modal volume get <app name> runs ...``.
 """
 
+import argparse
 import os
 import shlex
 import subprocess
@@ -114,9 +118,16 @@ def run_loop(arguments: list[str], log_name: str) -> int:
     return code
 
 
-@app.local_entrypoint()
-def main(arguments: str, log_name: str) -> None:
-    """Run one ``grpo_loop.py`` command on Modal and fail when it fails."""
-    code = run_loop.remote(arguments=shlex.split(arguments), log_name=log_name)
-    if code != 0:
-        raise SystemExit(f"grpo_loop.py exited {code}; see logs/{log_name}.log on the volume")
+def start(*, arguments: str, log_name: str) -> None:
+    """Spawn one ``grpo_loop.py`` command on the deployed app and print the call's id."""
+    run = modal.Function.from_name(APP_NAME, "run_loop")
+    call = run.spawn(arguments=shlex.split(arguments), log_name=log_name)
+    print(f"started {call.object_id}; its output goes to logs/{log_name}.log on the volume")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Start a grpo_loop.py command on Modal.")
+    parser.add_argument("--log-name", required=True, help="the log's name on the volume")
+    parser.add_argument("--arguments", required=True, help="the grpo_loop.py arguments")
+    parsed = parser.parse_args()
+    start(arguments=parsed.arguments, log_name=parsed.log_name)

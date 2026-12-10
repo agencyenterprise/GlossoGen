@@ -601,22 +601,24 @@ list.
 
 ### Run the loop on Modal
 
-`loop_runner_app.py` runs one `grpo_loop.py` command in a CPU container on Modal. Started with
-`modal run --detach`, the command keeps running when the machine that started it sleeps or shuts
-down. The runner has been used with `--backend spindle`, whose server the container reaches by
+`loop_runner_app.py` runs one `grpo_loop.py` command in a CPU container on Modal. You deploy the
+app once and then start commands on it. A started command keeps running when the machine that
+started it sleeps, goes offline or shuts down. The runner has been used with `--backend spindle`, whose server the container reaches by
 its URL. It has not been tried with `--backend modal`, the backend that uses `grpo_app.py`.
 
 | Need | How |
 | --- | --- |
-| A name for the app | `GRPO_LOOP_APP_NAME`, set in the shell that runs `modal run`. The runner creates a volume with the same name if none exists, and mounts it at `/data` |
-| The API keys that `grpo_loop.py` reads | a Modal secret named `<app name>-keys`, created before `modal run`. It holds `TINKER_API_KEY`, and `ANTHROPIC_API_KEY` for the read judge |
+| A name for the app | `GRPO_LOOP_APP_NAME`, set in the shell that deploys the app and starts commands. The runner creates a volume with the same name if none exists, and mounts it at `/data` |
+| The API keys that `grpo_loop.py` reads | a Modal secret named `<app name>-keys`, created before the first command starts. It holds `TINKER_API_KEY`, and `ANTHROPIC_API_KEY` for the read judge |
 
 ```bash
 export GRPO_LOOP_APP_NAME=<app name>
 uv run --no-sync modal secret create $GRPO_LOOP_APP_NAME-keys \
   TINKER_API_KEY=... ANTHROPIC_API_KEY=...
 
-uv run --no-sync modal run --detach modal/grpo/loop_runner_app.py --log-name glm-read-win-0 \
+uv run --no-sync modal deploy modal/grpo/loop_runner_app.py
+
+uv run --no-sync python modal/grpo/loop_runner_app.py --log-name glm-read-win-0 \
   --arguments "train --backend spindle --spindle-url $TINKER_BASE_URL \
     --spindle-model zai-org/GLM-5.3-Flash --spindle-api-key-env TINKER_API_KEY \
     --run glm-read-win --runs-dir /data/runs --records-dir /data/records \
@@ -628,7 +630,8 @@ uv run --no-sync modal volume get $GRPO_LOOP_APP_NAME logs/glm-read-win-0.log .
 uv run --no-sync modal volume get $GRPO_LOOP_APP_NAME runs runs/rl_training
 ```
 
-`modal run` builds the runner's image from a copy of the repository as it is at that moment. The
+`modal deploy` builds the runner's image from a copy of the repository as it is at that moment.
+Deploy again to run a later edit. The
 copy leaves out `.git`, `runs`, `frontend`, `.env` and the other paths that `IGNORED` in
 `loop_runner_app.py` lists. The image installs the locked
 dependencies. `--game-config` takes a path inside the copy, and `--runs-dir` and `--records-dir`
@@ -639,11 +642,12 @@ the volume every 2 minutes and when `grpo_loop.py` exits. A file that the loop w
 the volume up to 2 minutes later. Fetch the log at any time with `modal volume get` to follow a
 run.
 
-Each `modal run` is one call of the runner's function, and Modal ends a call after 24 hours.
+Each started command is one call of the runner's function, and Modal ends a call after 24 hours.
 Nothing restarts it. If Modal ends a call at that limit, the files written in its last 2 minutes
-may be missing from the volume. To go on, run the same `modal run` command again: `train` then
+may be missing from the volume. To go on, start the same command again: `train` then
 resumes from its records, as [Resuming after a stop](#resuming-after-a-stop) describes, and the
-runner appends to the same log. To stop a call early, run `modal app stop <app name>`.
+runner appends to the same log. The start command prints the call's id. To stop a call early, run
+`modal.FunctionCall.from_id(<id>).cancel()` in Python.
 
 ### How the spindle backend differs
 
