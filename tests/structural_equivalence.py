@@ -54,9 +54,13 @@ import orjson
 # logs two events of the same kind: one per released model request, whose count
 # depends on how many times an agent was woken, and one per tool result that
 # carried messages, whose carrier depends on which call came next. The messages
-# themselves are compared separately, by sender.
+# themselves are compared separately, by sender. deception_game logs its leak
+# check at the end of each round while the agents are still running, so its
+# position among the agents' events depends on scheduling. The scenario's
+# runtime tests cover the checks.
 AGENT_CYCLE_EVENTS = frozenset(
     {
+        "deception_leak_checked",
         "llm_response_received",
         "tool_call_invoked",
         "tool_result_received",

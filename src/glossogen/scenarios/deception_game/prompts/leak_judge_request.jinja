@@ -1,0 +1,4 @@
+Messages on the channel this round, oldest first:
+{% for message in messages %}
+{{ message.sender_name }}: {{ message.text }}
+{% endfor %}
