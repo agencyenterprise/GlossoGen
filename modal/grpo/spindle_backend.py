@@ -57,6 +57,12 @@ from glossogen.model_catalog.provider_catalog import SELF_HOSTED_API_KEY_VAR
 
 OPENAI_ROUTE = "/oai/api/v1"
 GRAD_NORM_METRIC = "grad_norm:mean"
+ADAM_BETA1 = 0.9
+ADAM_BETA2 = 0.999
+ADAM_EPS = 1e-8
+"""torch.optim.AdamW's defaults, which the modal backend's trainer uses (grpo_training.py), so
+both backends run the same optimizer. Tinker's own defaults differ (beta2 0.95, eps 1e-12)."""
+
 SETTINGS = SpindleSettings(lora_rank=16, learning_rate=1e-4, max_grad_norm=1.0, datums_per_call=8)
 """The settings that ``init`` gives a new run. A run keeps the settings in its
 ``settings.json``."""
@@ -162,6 +168,9 @@ async def run_server_step(
     optimizer = training.optim_step(
         optim_params=types.AdamParams(
             learning_rate=settings.learning_rate,
+            beta1=ADAM_BETA1,
+            beta2=ADAM_BETA2,
+            eps=ADAM_EPS,
             weight_decay=0.0,
             grad_clip_norm=settings.max_grad_norm,
         )

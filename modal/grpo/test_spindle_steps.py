@@ -168,10 +168,10 @@ async def test_a_step_trains_through_tinker_and_the_next_step_plays_the_new_samp
         ("create_lora_training_client", f"{SPINDLE_MODEL} 16 True"),
         ("save_weights_for_sampler", sampler_path(run=0, step=0)),
         ("save_state", state_path(run=0, step=0)),
-        ("optim_step", "run0 0.0001 1.0"),
+        ("optim_step", "run0 0.0001 1.0 0.9 0.999 1e-08"),
         ("save_weights_for_sampler", sampler_path(run=0, step=1)),
         ("save_state", state_path(run=0, step=1)),
-        ("optim_step", "run0 0.0001 1.0"),
+        ("optim_step", "run0 0.0001 1.0 0.9 0.999 1e-08"),
         ("save_weights_for_sampler", sampler_path(run=0, step=2)),
         ("save_state", state_path(run=0, step=2)),
     ]

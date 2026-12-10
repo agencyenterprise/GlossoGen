@@ -432,7 +432,10 @@ class FakeTinkerTraining:
 
     def optim_step(self, *, optim_params: types.AdamParams) -> Done[types.OptimStepResponse]:
         """Report GRAD_NORM."""
-        detail = f"{self._run} {optim_params.learning_rate} {optim_params.grad_clip_norm}"
+        detail = (
+            f"{self._run} {optim_params.learning_rate} {optim_params.grad_clip_norm} "
+            f"{optim_params.beta1} {optim_params.beta2} {optim_params.eps}"
+        )
         self._service.record(name="optim_step", detail=detail)
         return Done(value=types.OptimStepResponse(metrics={"grad_norm:mean": GRAD_NORM}))
 

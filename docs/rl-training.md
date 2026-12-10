@@ -591,6 +591,7 @@ saved checkpoints. It is not the loop's `--run`.
 | The run's settings and adapter records | the app's volume, under `runs/<run>/` | the records dir, under `<run>/` |
 | Training settings | `SETTINGS` in `grpo_app.py` | `SETTINGS` in `spindle_backend.py`. `init` saves them in the run's `settings.json`. Later commands read the saved values, so an edit to `SETTINGS` does not change an existing run |
 | Loss | the policy term with w capped at 5, plus 0.02 × k3 | Tinker's `importance_sampling` loss, −w × advantage, with no k3 term and no cap on w. Its gradient is the policy term's gradient with w uncapped |
+| Optimizer | `torch.optim.AdamW` with its default beta1, beta2 and eps, and no weight decay | Tinker's Adam with the same beta1 (0.9), beta2 (0.999) and eps (1e-8), set in `spindle_backend.py` in place of Tinker's own defaults, and no weight decay |
 | Training sequences sent | every sequence | the sequences with at least one answer token whose advantage is not 0 |
 | `kl` in `steps.jsonl` | the mean k3 against the base model | the mean k3 against the logprobs that the sampler logged |
 | `ratio_capped_share` in `steps.jsonl` | the share of answer tokens whose ratio was above the cap of 5 | the share whose ratio was above 5, although nothing caps it |
