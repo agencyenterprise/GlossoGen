@@ -160,8 +160,10 @@ Releases are cut by labelling a pull request with exactly one of `release:patch`
 change, or should not ship yet. A required check enforces that exactly one is set,
 so merging always means something explicit.
 
-Merging a labelled pull request runs `uv version --bump <label>`, commits the new
-version, tags it `vX.Y.Z`, and publishes the backend and frontend images to GHCR.
+Merging a labelled pull request into `main` runs `uv version --bump <label>`,
+commits the new version, tags it `vX.Y.Z`, and publishes the backend and frontend
+images to GHCR. A pull request merged into any other branch cuts no release,
+whatever its label.
 
 **Do not edit `project.version` in `pyproject.toml` yourself.** The release commit
 sets it. Keeping the bump and the tag in one automated step is what stops the two
