@@ -6,7 +6,6 @@ template, and Qwen3.8's template rejects a system message anywhere but first.
 
 import json
 from enum import StrEnum
-from functools import partial
 from typing import NamedTuple, cast
 
 import httpx2
@@ -121,8 +120,8 @@ def serve_self_hosted_model(
     monkeypatch.setenv(name=SELF_HOSTED_API_KEY_VAR, value=API_KEY)
     monkeypatch.setattr(
         target=pydantic_ai_model_factory,
-        name="PydanticAIOpenAIProvider",
-        value=partial(OpenAIProvider, http_client=server.client()),
+        name="redirect_following_http_client",
+        value=server.client,
     )
     return server
 
