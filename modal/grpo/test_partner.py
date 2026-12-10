@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 from game_sets import seed_config
 from grpo_records import BASE_MODEL
-from loop_services import Game, LoopSettings, adapter_requests
+from loop_services import Game, LoopSettings
+from modal_backend import adapter_requests
 from partner import (
     Partner,
     PartnerAdapter,
@@ -75,7 +76,6 @@ def adapter_partner(*, seat: str) -> Partner:
 def settings(*, tmp_path: Path) -> LoopSettings:
     """Loop settings with the shipped game config and folders under ``tmp_path``."""
     return LoopSettings(
-        app_name="app",
         run_name="run",
         runs_dir=tmp_path / "runs",
         records_dir=tmp_path / "records",

@@ -7,6 +7,9 @@ of its own grid and moves to another. The two places in a game are its seats, pl
 player_b. A ten-step run took 3.6 to 4.4 hours on Modal, and testing
 it took 1 to 1.5 hours more.
 
+The same loop can train a larger model, such as GLM-5.3-Flash, on a Spindle server, as
+[Training on a Spindle server](#training-on-a-spindle-server) describes.
+
 | Step | Command | Time in our runs |
 | --- | --- | --- |
 | [1. Deploy the app](#1-deploy-the-app) | `modal deploy` | under a minute |
@@ -27,6 +30,7 @@ it took 1 to 1.5 hours more.
 | GPUs on Modal: a B200 or an H200 for the trainer, an H200 or an H100 for the policy server | your workspace's GPU access |
 
 signal_game has no LLM judge, so the games need no provider key other than the self-hosted one.
+These needs are those of the `modal` backend, which the commands below use.
 
 ## Run it
 
@@ -54,7 +58,8 @@ another version, wait until no `train` or `eval` that uses the app is running.
 ### 2. Create the run
 
 ```bash
-uv run --no-sync python modal/grpo/grpo_loop.py init --app $GRPO_APP_NAME --run first-item
+uv run --no-sync python modal/grpo/grpo_loop.py init \
+  --backend modal --app $GRPO_APP_NAME --run first-item
 ```
 
 A run is one training job, and `--run` names it. `init` saves adapter 0 on the app's volume. An
@@ -79,7 +84,7 @@ step K and the optimizer choice under `start_from`.
 
 ```bash
 uv run --no-sync python modal/grpo/grpo_loop.py train \
-  --app $GRPO_APP_NAME --run first-item \
+  --backend modal --app $GRPO_APP_NAME --run first-item \
   --runs-dir runs/rl_training --records-dir ~/grpo-records \
   --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
   --reward first_item --last-step 9 \
@@ -88,7 +93,7 @@ uv run --no-sync python modal/grpo/grpo_loop.py train \
 
 | Flags | What they set |
 | --- | --- |
-| `--app`, `--run` | the app of step 1 and the run of step 2 |
+| `--backend`, `--app`, `--run` | the backend, `modal` here, the app of step 1 and the run of step 2 |
 | `--runs-dir`, `--records-dir` | where GlossoGen writes each game's event log, and where the loop writes its [records](#records) |
 | `--game-config`, `--concurrency` | the signal_game config, and how many games play at once |
 | `--reward` | `first_item` or `win`, from [Rewards](#rewards) |
@@ -117,7 +122,7 @@ answer tokens that the trainer used. `kl` is the mean [KL term](#the-loss), and 
 ```bash
 for step in 10 0; do
   uv run --no-sync python modal/grpo/grpo_loop.py eval \
-    --app $GRPO_APP_NAME --run first-item \
+    --backend modal --app $GRPO_APP_NAME --run first-item \
     --runs-dir runs/rl_training --records-dir ~/grpo-records \
     --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
     --step $step --games-per-seed 6 --seeds $(seq 45 56)
@@ -170,7 +175,7 @@ If your run did not learn, train it for 20 more steps and test adapter 30:
 
 ```bash
 uv run --no-sync python modal/grpo/grpo_loop.py train \
-  --app $GRPO_APP_NAME --run first-item \
+  --backend modal --app $GRPO_APP_NAME --run first-item \
   --runs-dir runs/rl_training --records-dir ~/grpo-records \
   --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
   --reward first_item --last-step 29 \
@@ -386,7 +391,7 @@ Each game's event log lands in `--runs-dir`, under `signal_game/`. A training ga
 
 | Path | What it holds |
 | --- | --- |
-| `steps.jsonl` | one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, and the trainer's metrics |
+| `steps.jsonl` | one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, the trainer's metrics, and in `saved_adapter` the address of the adapter that the step saved |
 | `eval.jsonl` | one line per test: the adapter, the partner, the seeds and games per seed, the rounds won and the first-item count of each game, grouped by seed, the first-item count of each seat, and the totals |
 | `configs/` | each seed's game config. A run keeps its configs: the loop refuses a game config that would change one |
 | `game_logs/` | the terminal output of each `glossogen run`, named `<label>_step<k>_seed<seed>_game<n>.log`, and in `abandoned/` the logs of games that were playing when the loop stopped |
@@ -511,10 +516,139 @@ fields `finished`, `players`, `rounds`, `won_rounds`, `first_item_finishes`, `mo
 change. Set `SCENARIO` in `loop_services.py` to the scenario's name, and pass its config as
 `--game-config`. In a run with a partner, the policy plays the agents in the other seats.
 
+## Training on a Spindle server
+
+Set `--backend spindle` to train a model that a Spindle server serves, such as GLM-5.3-Flash.
+Spindle is Modal's open-source server for the Tinker training API. Its trainer trains a LoRA
+adapter on its own GPUs. Its SGLang sampler serves the base model and each saved adapter to the
+games.
+
+Both backends play the same seeds and compute the rewards and the advantages the same way. The
+[table below](#how-the-spindle-backend-differs) lists what differs.
+
+### What the spindle backend needs
+
+| Need | How |
+| --- | --- |
+| A Spindle server that serves the model | Spindle's README. `spindle deploy` prints the server's URL |
+| SGLang's reasoning parser and tool-call parser for the model, set in the deploy config | SGLang's recipe for GLM-5.3-Flash names `glm45` as its reasoning parser and `glm47` as its tool-call parser |
+| A deploy config that allows a LoRA rank of 16 or more | `SETTINGS` in `spindle_backend.py` sets the rank of a new run to 16 |
+| The server's API key, exported in the shell that runs the loop | The loop does not read `.env`. It reads the environment variable that `--spindle-api-key-env` names |
+
+The loop does not deploy or stop the Spindle server. Stop the server with `spindle stop` once no
+`train` or `eval` uses it.
+
+### Run it on Spindle
+
+```bash
+export TINKER_BASE_URL=<the URL that spindle deploy printed>
+export TINKER_API_KEY=<the server's API key>
+SPINDLE=(--backend spindle --spindle-url $TINKER_BASE_URL
+  --spindle-model zai-org/GLM-5.3-Flash --spindle-api-key-env TINKER_API_KEY)
+
+uv run --no-sync python modal/grpo/grpo_loop.py init "${SPINDLE[@]}" \
+  --run glm-first-item --records-dir ~/grpo-records
+
+uv run --no-sync python modal/grpo/grpo_loop.py train "${SPINDLE[@]}" \
+  --run glm-first-item --runs-dir runs/rl_training --records-dir ~/grpo-records \
+  --game-config modal/grpo/signal_game_shapes_glm.json --concurrency 8 \
+  --reward first_item --last-step 9 \
+  --first-seed 1000 --seeds-per-step 4 --games-per-seed 6
+
+uv run --no-sync python modal/grpo/grpo_loop.py eval "${SPINDLE[@]}" \
+  --run glm-first-item --runs-dir runs/rl_training --records-dir ~/grpo-records \
+  --game-config modal/grpo/signal_game_shapes_glm.json --concurrency 8 \
+  --step 10 --games-per-seed 6 --seeds $(seq 45 56)
+```
+
+| Flag | What it sets |
+| --- | --- |
+| `--spindle-url` | the server's base URL. The games send their chat requests to `<url>/oai/api/v1` |
+| `--spindle-model` | the base model, as the server lists it. The loop stops if the server does not list it. It also stops if `init` created the run for another model |
+| `--spindle-api-key-env` | the name of the environment variable that holds the server's API key. The loop sets `SELF_HOSTED_API_KEY` to that key in each game's environment |
+| `--records-dir` on `init` | the records dir of `train` and `eval`. The spindle backend keeps the run's settings and adapters there |
+
+A signal_game has two players, so each game has at most 2 requests waiting for an answer. Set
+`--concurrency` to at most half the number of requests that the sampler serves at once. The
+deploy config sets that number.
+
+`signal_game_shapes_glm.json` is the game config for GLM-5.3-Flash. It sends `reasoning_effort`
+`high` and `max_tokens` 16384.
+
+Spindle's OpenAI route passes on a fixed list of request fields and drops every other field.
+`test_spindle_requests.py` holds a copy of that list from Spindle's source. It checks that the
+config's requests use only fields on the list. It does not notice a later change to Spindle's
+list.
+
+### How the spindle backend differs
+
+In this table, a Tinker training run is Tinker's name for one training client's adapter and its
+saved checkpoints. It is not the loop's `--run`.
+
+| | `modal` | `spindle` |
+| --- | --- | --- |
+| Adapter k's model name in the games | `<run>-step<k>` | adapter k's `tinker://<Tinker training run>/sampler_weights/step_<k>` path |
+| The run's settings and adapter records | the app's volume, under `runs/<run>/` | the records dir, under `<run>/` |
+| Training settings | `SETTINGS` in `grpo_app.py` | `SETTINGS` in `spindle_backend.py`. `init` saves them in the run's `settings.json`. Later commands read the saved values, so an edit to `SETTINGS` does not change an existing run |
+| Loss | the policy term with w capped at 5, plus 0.02 × k3 | Tinker's `importance_sampling` loss, −w × advantage, with no k3 term and no cap on w. Its gradient is the policy term's gradient with w uncapped |
+| Optimizer | `torch.optim.AdamW` with its default beta1, beta2 and eps, and no weight decay | Tinker's Adam with the same beta1 (0.9), beta2 (0.999) and eps (1e-8), set in `spindle_backend.py` in place of Tinker's own defaults, and no weight decay |
+| Training sequences sent | every sequence | the sequences with at least one answer token whose advantage is not 0 |
+| `kl` in `steps.jsonl` | the mean k3 against the base model | the mean k3 against the logprobs that the sampler logged |
+| `ratio_capped_share` in `steps.jsonl` | the share of answer tokens whose ratio was above the cap of 5 | the share whose ratio was above 5, although nothing caps it |
+| `peak_memory_gb` in `steps.jsonl` | the trainer's peak GPU memory | null |
+| A partner with an `adapter` | plays on the policy server | refused |
+
+w, the policy term and k3 are the ones that [The loss](#the-loss) describes.
+`importance_sampling` sums over tokens. The backend divides each advantage by the number of
+answer tokens in the batch before it sends the batch, so the loss is a mean over answer tokens.
+
+A training sequence whose answer tokens all have advantage 0 adds no gradient, so the backend
+does not send it. A step in which no answer token has a nonzero advantage stops with an error.
+
+On the spindle backend, `kl` compares the trainer's logprobs before the optimizer step with the
+logprobs that the sampler logged. Without `--overlap`, the same adapter plays and trains, so `kl`
+shows only the numeric gap between the sampler and the trainer. With `--overlap`, `kl` also
+includes one step of change to the adapter.
+
+Nothing on this backend measures the distance from the base model. The loop stops after a step whose `kl` is above 0.3, as on the modal backend.
+
+`kl`, `ratio_mean`, `ratio_max` and `ratio_capped_share` are computed over the answer tokens of
+the sequences that the backend sent. They leave out the sequences that it did not send.
+
+`init` creates a new LoRA adapter on the trainer, or loads one from `--start-from-run`, and saves
+it as adapter 0. Step 0's games play that adapter. The run that `--start-from-run` names has to
+be a spindle run in the same records dir.
+
+A `train` that resumes in a new process loads the newest adapter's saved state into a new Tinker
+training client, with the optimizer state. Tinker starts a new Tinker training run for that
+client. The sampler paths of the adapters saved after the resume therefore name a different
+Tinker training run from the earlier ones.
+
+After each step, the loop prints the adapter's sampler path. It also prints the mean and median
+absolute difference between the trainer's logprob and the sampler's logprob of each answer token
+with a nonzero advantage.
+
+### Spindle records
+
+The spindle backend keeps these files in `<records dir>/<run>/`, next to the loop's records:
+
+| Path | What it holds |
+| --- | --- |
+| `settings.json` | the model, the training settings, the partner and the adapter that `init` started from |
+| `adapters/step_<k>/checkpoint.json` | adapter k's `sampler_path`, which the games name as their model, and its `state_path`, from which the next step trains |
+| `adapters/step_<k>/metrics.json` | the metrics of the step that saved adapter k, as `steps.jsonl` holds them |
+| `adapters/step_<k>/games.json` | the run ids of the games that the step trained on |
+| `adapters/step_<k>/spindle_step.json` | the server's metrics for each `forward_backward` call and for the optimizer step, the logprob comparison, and the number of datums and datum tokens sent |
+
+`eval --step K` plays adapter K's sampler path from `checkpoint.json`. A step can find its
+adapter already saved when `train` resumes. If the saved adapter trained on the same games, the
+step returns the saved metrics. If it trained on other games, the backend refuses the step. The
+modal backend does the same.
+
 ## Our runs
 
-The commands above ran four times, as the runs `tutorial-check`, `first-item-rep1`,
-`first-item-rep2` and `first-item-rep3`. These four runs trained with a loss that had no
+The commands of [Run it](#run-it) ran four times on the modal backend, as the runs
+`tutorial-check`, `first-item-rep1`, `first-item-rep2` and `first-item-rep3`. These four runs trained with a loss that had no
 importance weight w. Their players' requests marked tools `strict`, and they ran without
 `--overlap` and without a partner. [The cmp-loop runs](#the-cmp-loop-runs) used w, strict tools
 off and `--overlap`. Two of the four runs here learned within ten steps:

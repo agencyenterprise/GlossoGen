@@ -15,11 +15,11 @@ from typing import Any, NamedTuple
 import pytest
 from adapter_loader import AdapterRequest, LoadedAdapters
 from game_ledger import ABANDONED_LABEL
-from grpo_loop import EvalPlan, StepPlan, evaluate, parser, start_from_json, train
+from grpo_loop import EvalPlan, StepPlan, evaluate, parser, start_from, train
 from grpo_records import BASE_MODEL
 from loop_fakes import SAMPLED_LOGPROB, FakeBackend, FakeVllm, ScriptedGameLauncher
 from loop_records import EvalRecord
-from loop_services import Game, GameSpec, Loop, LoopSettings
+from loop_services import Game, GameSpec, Loop, LoopSettings, StartFrom
 from partner import Partner, PartnerAdapter
 from signal_game_rewards import Reward
 from token_sequences import recorded_responses
@@ -75,7 +75,6 @@ def loop_on_fakes(
     """A loop whose services are fakes, with its folders under ``tmp_path``."""
     load_configured_scenario_catalog_unless_loaded()
     settings = LoopSettings(
-        app_name="app",
         run_name=RUN,
         runs_dir=tmp_path / "runs",
         records_dir=tmp_path / "records",
@@ -90,7 +89,7 @@ def loop_on_fakes(
         fail_after_saving=fail_after_saving,
     )
     launcher = ScriptedGameLauncher(
-        settings=settings, backend=backend, monkeypatch=monkeypatch, interrupt=interrupt
+        settings=settings, server=backend, monkeypatch=monkeypatch, interrupt=interrupt
     )
     return LoopUnderTest(
         loop=Loop(settings=settings, backend=backend, launcher=launcher),
@@ -103,7 +102,7 @@ def resumed(*, tested: LoopUnderTest, monkeypatch: pytest.MonkeyPatch) -> LoopUn
     """The same run in a new loop process: the same folders, app and policy server."""
     launcher = ScriptedGameLauncher(
         settings=tested.loop.settings,
-        backend=tested.backend,
+        server=tested.backend,
         monkeypatch=monkeypatch,
         interrupt=never_interrupt,
     )
@@ -509,6 +508,8 @@ def test_init_records_the_run_step_and_optimizer_choice_it_starts_from() -> None
     arguments = parser().parse_args(
         args=[
             "init",
+            "--backend",
+            "modal",
             "--app",
             "app",
             "--run",
@@ -521,17 +522,15 @@ def test_init_records_the_run_step_and_optimizer_choice_it_starts_from() -> None
             "fresh",
         ]
     )
-    assert json.loads(start_from_json(arguments=arguments)) == {
-        "run": "old-run",
-        "step": 72,
-        "optimizer": "fresh",
-    }
+    assert start_from(arguments=arguments) == StartFrom(run="old-run", step=72, optimizer="fresh")
 
 
 def test_init_refuses_a_start_without_the_optimizer_choice() -> None:
     arguments = parser().parse_args(
         args=[
             "init",
+            "--backend",
+            "modal",
             "--app",
             "app",
             "--run",
@@ -543,9 +542,11 @@ def test_init_refuses_a_start_without_the_optimizer_choice() -> None:
         ]
     )
     with pytest.raises(SystemExit, match="go together"):
-        start_from_json(arguments=arguments)
+        start_from(arguments=arguments)
 
 
 def test_init_without_a_start_starts_from_the_untrained_adapter() -> None:
-    arguments = parser().parse_args(args=["init", "--app", "app", "--run", "new-run"])
-    assert start_from_json(arguments=arguments) == "null"
+    arguments = parser().parse_args(
+        args=["init", "--backend", "modal", "--app", "app", "--run", "new-run"]
+    )
+    assert start_from(arguments=arguments) is None

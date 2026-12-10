@@ -1,7 +1,8 @@
-"""The names under which the policy server plays adapters, and where the volume keeps them.
+"""The names under which the modal backend's policy server plays adapters, and where the volume
+keeps them.
 
-This module imports nothing. partner.py, game_sets.py, loop_services.py and loop_fakes.py take
-their adapter names from it.
+This module imports nothing. partner.py, modal_backend.py and loop_fakes.py take their adapter
+names from it.
 """
 
 
