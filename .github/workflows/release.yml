@@ -1,6 +1,9 @@
 name: Release
 
-# Cuts the release a merged pull request asked for via its label.
+# Cuts the release that a pull request merged into main asked for via its label.
+# A pull request merged into another branch, such as the base of a stacked
+# pull request, cuts no release whatever its label: its changes reach main, and
+# are released, when the pull request that carries them merges into main.
 #
 #   release:patch / release:minor / release:major   bump, tag, publish
 #   norelease                                       merge without releasing
@@ -22,6 +25,7 @@ name: Release
 on:
   pull_request:
     types: [closed]
+    branches: [main]
 
 # Two pull requests merged together must not race for the same version. The
 # second run re-reads main after the first has pushed.
