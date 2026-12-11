@@ -615,8 +615,9 @@ one gets an answer.
 The sampler app is the Modal app that holds the sampler replicas. Spindle's cleaner, a scheduled
 function on the Spindle server, stops a sampler app that no request has used for
 `pool_idle_timeout_s` seconds, 300 by default (Spindle's `configuration.py`). The cleaner skips
-the sampler app of a model that the server is training (`_cleanup_lora_pools` in Spindle's
-`providers/modal/app.py`). It does not stop the sampler app during a `train` command.
+the sampler app of a LoRA model whose training session is still open (`_cleanup_lora_pools` in
+Spindle's `providers/modal/app.py`). A `train` command holds an open session while it trains, so
+the cleaner does not stop the sampler app during the update.
 
 In one step on B300 GPUs, a sampler replica kept running for 2 hours after the step's last game.
 No chat request reached it in that time. The trainer waited for GPUs over the same 2 hours. It
