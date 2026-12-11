@@ -1400,6 +1400,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "rapidfuzz" },
     { name = "tenacity" },
+    { name = "types-aiobotocore", extra = ["s3"] },
     { name = "uvicorn", extra = ["standard"] },
     { name = "weasyprint" },
 ]
@@ -1430,7 +1431,6 @@ dev = [
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
     { name = "ruff" },
-    { name = "types-aiobotocore", extra = ["s3"] },
     { name = "types-aiofiles" },
     { name = "types-cachetools" },
     { name = "types-markdown" },
@@ -1481,6 +1481,7 @@ requires-dist = [
     { name = "tenacity", specifier = ">=9.0.0" },
     { name = "torch", marker = "extra == 'metrics-ml'", specifier = ">=2.15.0" },
     { name = "transformers", marker = "extra == 'metrics-ml'", specifier = ">=5.26.0" },
+    { name = "types-aiobotocore", extras = ["s3"], specifier = ">=3.10.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55.0" },
     { name = "weasyprint", specifier = ">=70.0" },
 ]
@@ -1497,7 +1498,6 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "ruff", specifier = ">=0.17.6" },
-    { name = "types-aiobotocore", extras = ["s3"], specifier = ">=3.10.0" },
     { name = "types-aiofiles", specifier = ">=25.1.0.20261107" },
     { name = "types-cachetools", specifier = ">=7.0.0.20260713" },
     { name = "types-markdown", specifier = ">=3.7.0.20250322" },
