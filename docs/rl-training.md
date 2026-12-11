@@ -612,10 +612,21 @@ replica took 13 minutes from start to its first answer. Spindle's `inference/sam
 failed with HTTP 500 after 900 seconds. Before a `train` or `eval`, send chat requests until
 one gets an answer.
 
-Spindle stops a replica that no request has used for `pool_idle_timeout_s` seconds, 300 by
-default (Spindle's `configuration.py`). Between two steps, the sampler gets no requests from
-the last game of one step until the first game of the next. That gap includes the read judge
-and the training. Set `pool_idle_timeout_s` in the deploy config to more than that gap.
+The sampler app is the Modal app that holds the sampler replicas. Spindle's cleaner, a scheduled
+function on the Spindle server, stops a sampler app that no request has used for
+`pool_idle_timeout_s` seconds, 300 by default (Spindle's `configuration.py`). The cleaner skips
+the sampler app of a model that the server is training (`_cleanup_lora_pools` in Spindle's
+`providers/modal/app.py`). It does not stop the sampler app during a `train` command.
+
+In one step on B300 GPUs, a sampler replica kept running for 2 hours after the step's last game.
+No chat request reached it in that time. The trainer waited for GPUs over the same 2 hours. It
+got them about 1 minute after the sampler app was stopped by hand with `modal app stop`. This
+was seen in one step.
+
+Once a step's last game has ended, stop the sampler app with `modal app stop <app name>`.
+`modal app list` shows its name, which ends in `-lora-<name>`. `<name>` is the `name` in the
+deploy config. The next chat request makes Spindle deploy the sampler app again. The new replica
+then needs its start-up time, 13 minutes in the measurement above, before it answers.
 
 ### Run the loop on Modal
 
