@@ -1,11 +1,11 @@
 """The parts of the API schema that depend on which scenarios this server loaded.
 
-``RunDetailResponse.scenario_extras`` holds one scenario's extras, and the live
+A run detail response's ``scenario_extras`` holds one scenario's extras, and the live
 event stream carries the platform's SSE events plus those scenarios add. The
 response models type both without naming any scenario, so they import before
 the scenario catalog has loaded. :func:`publish_scenario_schemas` is called by
 the app factory, once the catalog has loaded: it makes the app's OpenAPI schema
-describe ``scenario_extras`` as the discriminated union of every loaded
+describe every response's ``scenario_extras`` as the discriminated union of every loaded
 scenario's extras model, and the stream as the union of every SSE event model.
 
 Schemas are JSON documents, and FastAPI's ``openapi()`` returns one as a dict, so
@@ -25,8 +25,6 @@ from pydantic import BaseModel, Discriminator
 from glossogen.scenario_contract.run_detail_extension import ScenarioRunDetailExtension
 from glossogen.server.runs.models import PLATFORM_SSE_EVENT_TYPES
 
-_REF_PREFIX = "#/components/schemas/"
-_DETAIL_PATH = "/api/g/{group_slug}/runs/{scenario}/{run_dir_name}"
 _EVENTS_PATH = "/api/g/{group_slug}/runs/{scenario}/{run_dir_name}/events"
 _EXTRAS_FIELD = "scenario_extras"
 _EXTRAS_PROBE_PATH = "/scenario-extras-probe"
@@ -116,13 +114,15 @@ def _build_schema(app: FastAPI, probe_routes: list[APIRoute]) -> dict[str, Any]:
     # leaves unreached, such as the extras base class, are removed.
     unreached_before = _unreachable_components(schema=schema)
     if _EXTRAS_PROBE_PATH in paths:
-        detail_ref: str = _response_schema(schema=schema, path=_DETAIL_PATH)["$ref"]
-        detail = components[detail_ref.removeprefix(_REF_PREFIX)]
-        detail["properties"][_EXTRAS_FIELD] = {
-            **_response_schema(schema=schema, path=_EXTRAS_PROBE_PATH),
-            # Pydantic's default title for the field.
-            "title": _EXTRAS_FIELD.replace("_", " ").title(),
-        }
+        extras_schema = _response_schema(schema=schema, path=_EXTRAS_PROBE_PATH)
+        for component in components.values():
+            properties: dict[str, Any] = component.get("properties", {})
+            if _EXTRAS_FIELD in properties:
+                properties[_EXTRAS_FIELD] = {
+                    **extras_schema,
+                    # Pydantic's default title for the field.
+                    "title": _EXTRAS_FIELD.replace("_", " ").title(),
+                }
         del paths[_EXTRAS_PROBE_PATH]
     events = _response_schema(schema=schema, path=_EVENTS_PATH)
     events.update(

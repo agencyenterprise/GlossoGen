@@ -51,6 +51,7 @@ def build_local_app(runs_dir: Path) -> FastAPI:
             oauth_issuer_url=None,
             allowed_origins=("http://localhost:3000",),
             feature_flags=FeatureFlags(evaluations_enabled=True),
+            benchmark_bucket=None,
         ),
     )
     # Normally settled by the lifespan, which wants a real database.

@@ -81,6 +81,7 @@ def build_app(tmp_path: Path, identity_provider: IdentityProvider | None) -> Fas
             oauth_issuer_url=None,
             allowed_origins=(ALLOWED_ORIGIN,),
             feature_flags=FeatureFlags(evaluations_enabled=True),
+            benchmark_bucket=None,
         ),
     )
     # The lifespan is what normally settles these, and it needs a real database.
@@ -134,6 +135,7 @@ async def test_no_provider_stamps_the_local_identity(tmp_path: Path) -> None:
         "/.well-known/oauth-authorization-server",
         "/.well-known/openid-configuration",
         "/mcp/anything",
+        "/api/public/benchmark",
     ],
 )
 async def test_the_unauthenticated_paths_need_no_credential(
@@ -145,6 +147,33 @@ async def test_the_unauthenticated_paths_need_no_credential(
     async with client_for(app) as client:
         response = await client.get(path)
     assert response.status_code != 401
+
+
+async def test_the_public_benchmark_needs_no_credential(tmp_path: Path) -> None:
+    """With a provider installed, an anonymous visitor reaches the public routes."""
+    app = build_app(tmp_path=tmp_path, identity_provider=FakeIdentityProvider())
+    async with client_for(app) as client:
+        response = await client.get("/api/public/benchmark")
+    # No benchmark is published in a fresh runs directory, so the route itself answers.
+    assert response.status_code == 404
+    assert response.json() == {"detail": "No benchmark has been published."}
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/public",
+        "/api/publicity",
+        "/api/g/team-a/public/benchmark",
+        "/public/benchmark",
+    ],
+)
+async def test_only_the_public_prefix_skips_the_credential(tmp_path: Path, path: str) -> None:
+    """A path that only resembles the public prefix still needs a credential."""
+    app = build_app(tmp_path=tmp_path, identity_provider=FakeIdentityProvider())
+    async with client_for(app) as client:
+        response = await client.get(path)
+    assert response.status_code == 401
 
 
 async def test_a_provider_router_is_mounted_and_unauthenticated(tmp_path: Path) -> None:

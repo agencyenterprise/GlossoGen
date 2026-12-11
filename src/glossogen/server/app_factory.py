@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from glossogen.db.local_tenant import LOCAL_GROUP_ID
 from glossogen.db.pool import close_pool, create_pool, get_database_url
+from glossogen.public_benchmark.benchmark_store_selection import benchmark_store_for
 from glossogen.server.error_logging_handlers import register_error_logging_handlers
 from glossogen.server.health_router import router as health_router
 from glossogen.server.identity.bootstrap import ensure_local_group
@@ -22,6 +23,9 @@ from glossogen.server.identity.identity_provider import IdentityProvider
 from glossogen.server.identity.middleware import IdentityMiddleware
 from glossogen.server.mcp.oauth_mounting import StubSessionManager, mount_oauth_and_mcp
 from glossogen.server.pdf.router import router as pdf_export_router
+from glossogen.server.public_benchmark.public_benchmark_router import (
+    router as public_benchmark_router,
+)
 from glossogen.server.runs.analysis_record_cache import (
     RECORD_CACHE_MAX_RUNS,
     RECORD_CACHE_TTL_SECONDS,
@@ -175,6 +179,7 @@ def _include_api_routers(app: FastAPI, identity_provider: IdentityProvider | Non
     app.include_router(dashboard_router)
     app.include_router(label_description_router)
     app.include_router(scenarios_router)
+    app.include_router(public_benchmark_router)
     if identity_provider is None:
         return
     for router in identity_provider.routers():
@@ -204,6 +209,9 @@ def create_app(
         max_runs=RECORD_CACHE_MAX_RUNS,
     )
     app.state.feature_flags = runtime_config.feature_flags
+    app.state.public_benchmark_store = benchmark_store_for(
+        bucket=runtime_config.benchmark_bucket, runs_dir=runtime_config.runs_dir
+    )
     # Assigned before the lifespan can read them, whether or not MCP is mounted.
     app.state.oauth_storage = None
     app.state.mcp_session_manager = StubSessionManager()

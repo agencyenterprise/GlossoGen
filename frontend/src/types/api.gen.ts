@@ -704,6 +704,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/benchmark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Benchmark
+         * @description Return the published snapshot, or 404 when none has been published.
+         */
+        get: operations["get_benchmark_api_public_benchmark_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/benchmark/runs/{scenario_name}/{run_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Benchmark Run
+         * @description Return one run the snapshot lists, or 404 for any run it does not list.
+         */
+        get: operations["get_benchmark_run_api_public_benchmark_runs__scenario_name___run_number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mcp/whoami": {
         parameters: {
             query?: never;
@@ -1449,6 +1489,41 @@ export interface components {
             extra: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * BenchmarkSetting
+         * @description One scenario at one set of knob values, and every model that played it.
+         *
+         *     ``setting_knobs`` lists the knobs whose values differ between this scenario's
+         *     settings in the snapshot, so it is empty when the scenario has one setting.
+         */
+        BenchmarkSetting: {
+            /** Scenario Name */
+            scenario_name: string;
+            /** Setting Knobs */
+            setting_knobs: components["schemas"]["SettingKnob"][];
+            /** Models */
+            models: components["schemas"]["ModelResult"][];
+        };
+        /**
+         * BenchmarkSnapshot
+         * @description Everything the public benchmark page shows.
+         *
+         *     ``glossogen_commit`` is the git commit every published run recorded in its
+         *     ``simulation_started`` event.
+         */
+        BenchmarkSnapshot: {
+            /** Title */
+            title: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Glossogen Commit */
+            glossogen_commit: string;
+            /** Settings */
+            settings: components["schemas"]["BenchmarkSetting"][];
         };
         /** Body_import_run_bundle_api_g__group_slug__runs_import_post */
         Body_import_run_bundle_api_g__group_slug__runs_import_post: {
@@ -2720,6 +2795,35 @@ export interface components {
             provider: string;
         };
         /**
+         * ModelResult
+         * @description One model's runs in one setting, and the values averaged over them.
+         *
+         *     ``round_success`` is the mean over the runs of the fraction of judged rounds
+         *     solved. ``mean_chars_per_message`` and ``mean_chars_per_round`` are the means over
+         *     the runs of each run's ``mean_chars_per_message`` and ``mean_chars_per_round``
+         *     scores. ``chars_per_solved_round`` is the mean of the characters sent per
+         *     round over every round the team solved, in any of the runs; it is ``None`` when
+         *     the team solved no round.
+         */
+        ModelResult: {
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Thinking */
+            thinking: boolean | ("minimal" | "low" | "medium" | "high" | "xhigh" | "max") | null;
+            /** Runs */
+            runs: components["schemas"]["PublishedRun"][];
+            /** Round Success */
+            round_success: number | null;
+            /** Mean Chars Per Message */
+            mean_chars_per_message: number | null;
+            /** Mean Chars Per Round */
+            mean_chars_per_round: number | null;
+            /** Chars Per Solved Round */
+            chars_per_solved_round: number | null;
+        };
+        /**
          * MoveABoxActionSpan
          * @description One action, from when the operator started on it to when it landed.
          *
@@ -3254,6 +3358,90 @@ export interface components {
             first_shared_round: number | null;
         };
         /**
+         * PublicRunDetailResponse
+         * @description Detail of a run served without credentials: no cost and no evaluation report.
+         */
+        PublicRunDetailResponse: {
+            /** Run Id */
+            run_id: string;
+            /** Scenario Name */
+            scenario_name: string;
+            /** Scenario Description */
+            scenario_description: string;
+            /** Scenario Config */
+            scenario_config: {
+                [key: string]: unknown;
+            };
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Total Messages */
+            total_messages: number;
+            agent_token_usage: components["schemas"]["AgentTokenUsageResponse"];
+            /** Duration Seconds */
+            duration_seconds: number;
+            status: components["schemas"]["RunStatus"];
+            /** Channel Ids */
+            channel_ids: string[];
+            /** Primary Channel Ids */
+            primary_channel_ids: string[];
+            /** Provider */
+            provider: string;
+            /** Agents */
+            agents: components["schemas"]["AgentDetail"][];
+            /** Agent Swap Events */
+            agent_swap_events: components["schemas"]["AgentSwapEventDTO"][];
+            /** Context Compaction Events */
+            context_compaction_events: components["schemas"]["ContextCompactionEventDTO"][];
+            /** Messages */
+            messages: components["schemas"]["ChannelMessage"][];
+            /** Reasoning */
+            reasoning: components["schemas"]["ReasoningEntry"][];
+            /** Tool Use */
+            tool_use: components["schemas"]["ToolUseEntry"][];
+            /** Run Cycle Failures */
+            run_cycle_failures: components["schemas"]["AgentRunCycleFailedEntry"][];
+            /** Closing Exchanges */
+            closing_exchanges: components["schemas"]["ClosingExchangeEntry"][];
+            protocol_agreement: components["schemas"]["ProtocolAgreementReport"] | null;
+            /** Evaluation In Progress */
+            evaluation_in_progress: boolean;
+            /** Has Eval Log File */
+            has_eval_log_file: boolean;
+            fork_source: components["schemas"]["ForkSource"] | null;
+            replace_agent_source: components["schemas"]["ReplaceAgentSource"] | null;
+            cross_run_replace_agent_source: components["schemas"]["CrossRunReplaceAgentSource"] | null;
+            fork_at_round_source: components["schemas"]["ForkAtRoundSource"] | null;
+            /** Labels */
+            labels: string[];
+            /** Note */
+            note: string | null;
+            /** Round Endings */
+            round_endings: components["schemas"]["RoundEnding"][];
+            /** Round Results */
+            round_results: components["schemas"]["RoundResult"][];
+            /** Round Injections */
+            round_injections: components["schemas"]["RoundInjection"][];
+            /** Unrecognized Events */
+            unrecognized_events: components["schemas"]["UnrecognizedEventEntry"][];
+            /** Scenario Extras */
+            scenario_extras: (components["schemas"]["ContainerYardRunExtras"] | components["schemas"]["DriveModuleRepairRunExtras"] | components["schemas"]["MoveABoxRunExtras"] | components["schemas"]["OrbitalAnomalyRunExtras"] | components["schemas"]["SignalGameRunExtras"] | components["schemas"]["SpotTheDifferenceRunExtras"] | components["schemas"]["SpotTheIntersectionRunExtras"] | components["schemas"]["VeyruRunExtras"]) | null;
+        };
+        /**
+         * PublishedRun
+         * @description One run on the benchmark, and how many of its judged rounds the team solved.
+         */
+        PublishedRun: {
+            /** Run Id */
+            run_id: string;
+            /** Rounds Solved */
+            rounds_solved: number;
+            /** Rounds Judged */
+            rounds_judged: number;
+        };
+        /**
          * RawExportRequest
          * @description Body for the raw run-folder zip.
          *
@@ -3445,7 +3633,7 @@ export interface components {
         };
         /**
          * RunDetailResponse
-         * @description Full detail of a simulation run including agents, messages, and evaluation.
+         * @description Full detail of a simulation run, with its cost, its evaluation report and its derived runs.
          */
         RunDetailResponse: {
             /** Run Id */
@@ -3465,8 +3653,6 @@ export interface components {
             timestamp: string;
             /** Total Messages */
             total_messages: number;
-            /** Total Cost Usd */
-            total_cost_usd: number;
             agent_token_usage: components["schemas"]["AgentTokenUsageResponse"];
             /** Duration Seconds */
             duration_seconds: number;
@@ -3493,7 +3679,6 @@ export interface components {
             run_cycle_failures: components["schemas"]["AgentRunCycleFailedEntry"][];
             /** Closing Exchanges */
             closing_exchanges: components["schemas"]["ClosingExchangeEntry"][];
-            evaluation: components["schemas"]["EvalReportResponse"] | null;
             protocol_agreement: components["schemas"]["ProtocolAgreementReport"] | null;
             /** Evaluation In Progress */
             evaluation_in_progress: boolean;
@@ -3503,8 +3688,6 @@ export interface components {
             replace_agent_source: components["schemas"]["ReplaceAgentSource"] | null;
             cross_run_replace_agent_source: components["schemas"]["CrossRunReplaceAgentSource"] | null;
             fork_at_round_source: components["schemas"]["ForkAtRoundSource"] | null;
-            /** Children */
-            children: components["schemas"]["DerivedRunReference"][];
             /** Labels */
             labels: string[];
             /** Note */
@@ -3519,6 +3702,11 @@ export interface components {
             unrecognized_events: components["schemas"]["UnrecognizedEventEntry"][];
             /** Scenario Extras */
             scenario_extras: (components["schemas"]["ContainerYardRunExtras"] | components["schemas"]["DriveModuleRepairRunExtras"] | components["schemas"]["MoveABoxRunExtras"] | components["schemas"]["OrbitalAnomalyRunExtras"] | components["schemas"]["SignalGameRunExtras"] | components["schemas"]["SpotTheDifferenceRunExtras"] | components["schemas"]["SpotTheIntersectionRunExtras"] | components["schemas"]["VeyruRunExtras"]) | null;
+            /** Total Cost Usd */
+            total_cost_usd: number;
+            evaluation: components["schemas"]["EvalReportResponse"] | null;
+            /** Children */
+            children: components["schemas"]["DerivedRunReference"][];
         };
         /**
          * RunListResponse
@@ -4091,6 +4279,18 @@ export interface components {
         ServerConfigResponse: {
             /** Evaluations Enabled */
             evaluations_enabled: boolean;
+        };
+        /**
+         * SettingKnob
+         * @description One knob whose value tells a setting apart from the scenario's other settings.
+         *
+         *     ``value`` is the knob's recorded value as JSON text, such as ``150`` or ``"text"``.
+         */
+        SettingKnob: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
         };
         /**
          * SignalGameCell
@@ -5901,6 +6101,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KnobsContentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_benchmark_api_public_benchmark_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkSnapshot"];
+                };
+            };
+        };
+    };
+    get_benchmark_run_api_public_benchmark_runs__scenario_name___run_number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_name: string;
+                run_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRunDetailResponse"];
                 };
             };
             /** @description Validation Error */

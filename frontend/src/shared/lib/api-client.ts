@@ -212,6 +212,26 @@ export async function downloadAuthenticatedFile({
   URL.revokeObjectURL(blobUrl);
 }
 
+/**
+ * Rebuild ``request`` against ``url`` with ``headers``.
+ *
+ * Built explicitly rather than via ``new Request(url, request)``: that form
+ * transfers the body stream and drops it for bodied requests in some browsers,
+ * so PUT/POST payloads arrive empty and the backend 422s. Capturing the body
+ * bytes here preserves it reliably.
+ */
+async function rebuildRequest(request: Request, url: string, headers: Headers): Promise<Request> {
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  const body = hasBody ? await request.arrayBuffer() : undefined;
+  return new Request(url, {
+    method: request.method,
+    headers,
+    body,
+    signal: request.signal,
+    credentials: request.credentials,
+  });
+}
+
 api.use({
   async onRequest({ request }) {
     const substituted = resolveApiOrigin(substituteGroupSlug(request.url));
@@ -222,19 +242,23 @@ api.use({
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
     }
+    return rebuildRequest(request, substituted, headers);
+  },
+});
 
-    // Rebuild the request explicitly rather than via ``new Request(url,
-    // request)``: that form transfers the body stream and drops it for
-    // bodied requests in some browsers, so PUT/POST payloads arrive empty and
-    // the backend 422s. Capturing the body bytes here preserves it reliably.
-    const hasBody = request.method !== "GET" && request.method !== "HEAD";
-    const body = hasBody ? await request.arrayBuffer() : undefined;
-    return new Request(substituted, {
-      method: request.method,
-      headers,
-      body,
-      signal: request.signal,
-      credentials: request.credentials,
-    });
+/**
+ * Typed client for the unauthenticated ``/api/public/`` routes.
+ *
+ * Sends no credential and never asks the auth adapter for one, so a public page
+ * works the same for a signed-out visitor, a signed-in one, and a deployment
+ * whose adapter cannot produce a token outside the app.
+ */
+export const publicApi = createClient<paths>({
+  baseUrl: SENTINEL_ORIGIN,
+});
+
+publicApi.use({
+  async onRequest({ request }) {
+    return rebuildRequest(request, resolveApiOrigin(request.url), new Headers(request.headers));
   },
 });

@@ -1893,6 +1893,76 @@
         }
       }
     },
+    "/api/public/benchmark": {
+      "get": {
+        "summary": "Get Benchmark",
+        "description": "Return the published snapshot, or 404 when none has been published.",
+        "operationId": "get_benchmark_api_public_benchmark_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/benchmark/runs/{scenario_name}/{run_number}": {
+      "get": {
+        "summary": "Get Benchmark Run",
+        "description": "Return one run the snapshot lists, or 404 for any run it does not list.",
+        "operationId": "get_benchmark_run_api_public_benchmark_runs__scenario_name___run_number__get",
+        "parameters": [
+          {
+            "name": "scenario_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Scenario Name"
+            }
+          },
+          {
+            "name": "run_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "title": "Run Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicRunDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/mcp/whoami": {
       "get": {
         "summary": "Whoami",
@@ -3507,6 +3577,69 @@
         ],
         "title": "AtifTrajectory",
         "description": "One agent's trajectory through one run, or through one generation of a swapped seat."
+      },
+      "BenchmarkSetting": {
+        "properties": {
+          "scenario_name": {
+            "type": "string",
+            "title": "Scenario Name"
+          },
+          "setting_knobs": {
+            "items": {
+              "$ref": "#/components/schemas/SettingKnob"
+            },
+            "type": "array",
+            "title": "Setting Knobs"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelResult"
+            },
+            "type": "array",
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_name",
+          "setting_knobs",
+          "models"
+        ],
+        "title": "BenchmarkSetting",
+        "description": "One scenario at one set of knob values, and every model that played it.\n\n``setting_knobs`` lists the knobs whose values differ between this scenario's\nsettings in the snapshot, so it is empty when the scenario has one setting."
+      },
+      "BenchmarkSnapshot": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "glossogen_commit": {
+            "type": "string",
+            "title": "Glossogen Commit"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkSetting"
+            },
+            "type": "array",
+            "title": "Settings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "published_at",
+          "glossogen_commit",
+          "settings"
+        ],
+        "title": "BenchmarkSnapshot",
+        "description": "Everything the public benchmark page shows.\n\n``glossogen_commit`` is the git commit every published run recorded in its\n``simulation_started`` event."
       },
       "Body_import_run_bundle_api_g__group_slug__runs_import_post": {
         "properties": {
@@ -6154,6 +6287,104 @@
         "title": "ModelInfo",
         "description": "A supported model prefix and its provider."
       },
+      "ModelResult": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "thinking": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedRun"
+            },
+            "type": "array",
+            "title": "Runs"
+          },
+          "round_success": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Success"
+          },
+          "mean_chars_per_message": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Chars Per Message"
+          },
+          "mean_chars_per_round": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Chars Per Round"
+          },
+          "chars_per_solved_round": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chars Per Solved Round"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "provider",
+          "thinking",
+          "runs",
+          "round_success",
+          "mean_chars_per_message",
+          "mean_chars_per_round",
+          "chars_per_solved_round"
+        ],
+        "title": "ModelResult",
+        "description": "One model's runs in one setting, and the values averaged over them.\n\n``round_success`` is the mean over the runs of the fraction of judged rounds\nsolved. ``mean_chars_per_message`` and ``mean_chars_per_round`` are the means over\nthe runs of each run's ``mean_chars_per_message`` and ``mean_chars_per_round``\nscores. ``chars_per_solved_round`` is the mean of the characters sent per\nround over every round the team solved, in any of the runs; it is ``None`` when\nthe team solved no round."
+      },
       "MoveABoxActionSpan": {
         "properties": {
           "start_s": {
@@ -7283,6 +7514,336 @@
         "title": "ProtocolConvention",
         "description": "One rule the agents used to read or write their signals, and how it spread.\n\n``first_shared_round`` is the first round in which every agent used the\nconvention, or ``None`` when not every agent did."
       },
+      "PublicRunDetailResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "scenario_name": {
+            "type": "string",
+            "title": "Scenario Name"
+          },
+          "scenario_description": {
+            "type": "string",
+            "title": "Scenario Description"
+          },
+          "scenario_config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Scenario Config"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "total_messages": {
+            "type": "integer",
+            "title": "Total Messages"
+          },
+          "agent_token_usage": {
+            "$ref": "#/components/schemas/AgentTokenUsageResponse"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "channel_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Channel Ids"
+          },
+          "primary_channel_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Primary Channel Ids"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentDetail"
+            },
+            "type": "array",
+            "title": "Agents"
+          },
+          "agent_swap_events": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSwapEventDTO"
+            },
+            "type": "array",
+            "title": "Agent Swap Events"
+          },
+          "context_compaction_events": {
+            "items": {
+              "$ref": "#/components/schemas/ContextCompactionEventDTO"
+            },
+            "type": "array",
+            "title": "Context Compaction Events"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "reasoning": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningEntry"
+            },
+            "type": "array",
+            "title": "Reasoning"
+          },
+          "tool_use": {
+            "items": {
+              "$ref": "#/components/schemas/ToolUseEntry"
+            },
+            "type": "array",
+            "title": "Tool Use"
+          },
+          "run_cycle_failures": {
+            "items": {
+              "$ref": "#/components/schemas/AgentRunCycleFailedEntry"
+            },
+            "type": "array",
+            "title": "Run Cycle Failures"
+          },
+          "closing_exchanges": {
+            "items": {
+              "$ref": "#/components/schemas/ClosingExchangeEntry"
+            },
+            "type": "array",
+            "title": "Closing Exchanges"
+          },
+          "protocol_agreement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolAgreementReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evaluation_in_progress": {
+            "type": "boolean",
+            "title": "Evaluation In Progress"
+          },
+          "has_eval_log_file": {
+            "type": "boolean",
+            "title": "Has Eval Log File"
+          },
+          "fork_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForkSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replace_agent_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplaceAgentSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cross_run_replace_agent_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CrossRunReplaceAgentSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fork_at_round_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForkAtRoundSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "round_endings": {
+            "items": {
+              "$ref": "#/components/schemas/RoundEnding"
+            },
+            "type": "array",
+            "title": "Round Endings"
+          },
+          "round_results": {
+            "items": {
+              "$ref": "#/components/schemas/RoundResult"
+            },
+            "type": "array",
+            "title": "Round Results"
+          },
+          "round_injections": {
+            "items": {
+              "$ref": "#/components/schemas/RoundInjection"
+            },
+            "type": "array",
+            "title": "Round Injections"
+          },
+          "unrecognized_events": {
+            "items": {
+              "$ref": "#/components/schemas/UnrecognizedEventEntry"
+            },
+            "type": "array",
+            "title": "Unrecognized Events"
+          },
+          "scenario_extras": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ContainerYardRunExtras"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DriveModuleRepairRunExtras"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MoveABoxRunExtras"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OrbitalAnomalyRunExtras"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SignalGameRunExtras"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SpotTheDifferenceRunExtras"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SpotTheIntersectionRunExtras"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VeyruRunExtras"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "scenario_name",
+                  "mapping": {
+                    "container_yard_stacking": "#/components/schemas/ContainerYardRunExtras",
+                    "drive_module_repair": "#/components/schemas/DriveModuleRepairRunExtras",
+                    "move_a_box": "#/components/schemas/MoveABoxRunExtras",
+                    "orbital_anomaly": "#/components/schemas/OrbitalAnomalyRunExtras",
+                    "signal_game": "#/components/schemas/SignalGameRunExtras",
+                    "spot_the_difference": "#/components/schemas/SpotTheDifferenceRunExtras",
+                    "spot_the_intersection": "#/components/schemas/SpotTheIntersectionRunExtras",
+                    "veyru": "#/components/schemas/VeyruRunExtras"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Extras"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "scenario_name",
+          "scenario_description",
+          "scenario_config",
+          "timestamp",
+          "total_messages",
+          "agent_token_usage",
+          "duration_seconds",
+          "status",
+          "channel_ids",
+          "primary_channel_ids",
+          "provider",
+          "agents",
+          "agent_swap_events",
+          "context_compaction_events",
+          "messages",
+          "reasoning",
+          "tool_use",
+          "run_cycle_failures",
+          "closing_exchanges",
+          "protocol_agreement",
+          "evaluation_in_progress",
+          "has_eval_log_file",
+          "fork_source",
+          "replace_agent_source",
+          "cross_run_replace_agent_source",
+          "fork_at_round_source",
+          "labels",
+          "note",
+          "round_endings",
+          "round_results",
+          "round_injections",
+          "unrecognized_events",
+          "scenario_extras"
+        ],
+        "title": "PublicRunDetailResponse",
+        "description": "Detail of a run served without credentials: no cost and no evaluation report."
+      },
+      "PublishedRun": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "rounds_solved": {
+            "type": "integer",
+            "title": "Rounds Solved"
+          },
+          "rounds_judged": {
+            "type": "integer",
+            "title": "Rounds Judged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "rounds_solved",
+          "rounds_judged"
+        ],
+        "title": "PublishedRun",
+        "description": "One run on the benchmark, and how many of its judged rounds the team solved."
+      },
       "RawExportRequest": {
         "properties": {
           "selection": {
@@ -7644,10 +8205,6 @@
             "type": "integer",
             "title": "Total Messages"
           },
-          "total_cost_usd": {
-            "type": "number",
-            "title": "Total Cost Usd"
-          },
           "agent_token_usage": {
             "$ref": "#/components/schemas/AgentTokenUsageResponse"
           },
@@ -7732,16 +8289,6 @@
             "type": "array",
             "title": "Closing Exchanges"
           },
-          "evaluation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EvalReportResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "protocol_agreement": {
             "anyOf": [
               {
@@ -7799,13 +8346,6 @@
                 "type": "null"
               }
             ]
-          },
-          "children": {
-            "items": {
-              "$ref": "#/components/schemas/DerivedRunReference"
-            },
-            "type": "array",
-            "title": "Children"
           },
           "labels": {
             "items": {
@@ -7901,6 +8441,27 @@
               }
             ],
             "title": "Scenario Extras"
+          },
+          "total_cost_usd": {
+            "type": "number",
+            "title": "Total Cost Usd"
+          },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalReportResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/DerivedRunReference"
+            },
+            "type": "array",
+            "title": "Children"
           }
         },
         "type": "object",
@@ -7911,7 +8472,6 @@
           "scenario_config",
           "timestamp",
           "total_messages",
-          "total_cost_usd",
           "agent_token_usage",
           "duration_seconds",
           "status",
@@ -7926,7 +8486,6 @@
           "tool_use",
           "run_cycle_failures",
           "closing_exchanges",
-          "evaluation",
           "protocol_agreement",
           "evaluation_in_progress",
           "has_eval_log_file",
@@ -7934,17 +8493,19 @@
           "replace_agent_source",
           "cross_run_replace_agent_source",
           "fork_at_round_source",
-          "children",
           "labels",
           "note",
           "round_endings",
           "round_results",
           "round_injections",
           "unrecognized_events",
-          "scenario_extras"
+          "scenario_extras",
+          "total_cost_usd",
+          "evaluation",
+          "children"
         ],
         "title": "RunDetailResponse",
-        "description": "Full detail of a simulation run including agents, messages, and evaluation."
+        "description": "Full detail of a simulation run, with its cost, its evaluation report and its derived runs."
       },
       "RunListResponse": {
         "properties": {
@@ -9096,6 +9657,25 @@
         ],
         "title": "ServerConfigResponse",
         "description": "Public server feature flags consumed by the frontend."
+      },
+      "SettingKnob": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "SettingKnob",
+        "description": "One knob whose value tells a setting apart from the scenario's other settings.\n\n``value`` is the knob's recorded value as JSON text, such as ``150`` or ``\"text\"``."
       },
       "SignalGameCell": {
         "properties": {

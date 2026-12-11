@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 from glossogen.cli.analyze_command import add_analyze_parser, handle_analyze
+from glossogen.cli.benchmark_command import add_benchmark_parser, handle_benchmark
 from glossogen.cli.derivation_commands import (
     add_cross_run_replace_agent_parser,
     add_fork_at_round_parser,
@@ -99,6 +100,7 @@ _ASYNC_COMMANDS: dict[str, _AsyncCommandHandler] = {
     "export-atif": handle_export_atif,
     "export-thread": handle_export_thread,
     "transcript": handle_transcript,
+    "benchmark": handle_benchmark,
 }
 
 
@@ -171,6 +173,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_sync_metadata_to_prod_parser(subparsers=subparsers)
     add_describe_label_parser(subparsers=subparsers)
     add_list_label_descriptions_parser(subparsers=subparsers)
+    add_benchmark_parser(subparsers=subparsers)
 
     return parser
 

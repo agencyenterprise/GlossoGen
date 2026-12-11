@@ -8,8 +8,9 @@ fighting over one piece of session state.
 
 Three outcomes:
 
-* **Unauthenticated paths** (health, OAuth discovery, and whatever prefixes the
-  installed provider declares) pass through with no Identity attached.
+* **Unauthenticated paths** (health, OAuth discovery, the public ``/api/public/``
+  routes, and whatever prefixes the installed provider declares) pass through with
+  no Identity attached.
 * **No provider installed** is single-tenant mode: every request gets the synthetic
   local Identity regardless of URL.
 * **A provider installed** means verify the credential, resolve the URL's slug to a
@@ -44,6 +45,8 @@ _UNAUTHENTICATED_PREFIXES = (
     # MCP routes run their own OAuth auth (FastMCP's auth layer plus the provider's
     # own consent endpoint), so the identity middleware skips them entirely.
     "/mcp",
+    # Read-only routes anyone may call, such as the public benchmark.
+    "/api/public/",
 )
 
 _UNAUTHENTICATED_EXACT = frozenset(

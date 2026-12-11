@@ -6,13 +6,13 @@ import { EmergenceAnimation } from "./emergence-animation";
 import { PlatformFlow } from "./platform-flow";
 
 /** Public source repository for GlossoGen. */
-const GITHUB_URL = "https://github.com/agencyenterprise/GlossoGen";
+export const GITHUB_URL = "https://github.com/agencyenterprise/GlossoGen";
 
 /**
  * Public landing page shown at the app root to first-time visitors.
  *
  * Introduces the platform and links into the guided, no-auth walkthrough of a
- * real run at /demo. ``appHref`` / ``appLabel`` drive the header call to action:
+ * real run at /demo and the public model benchmark at /benchmark. ``appHref`` / ``appLabel`` drive the header call to action:
  * "Dashboard" for a logged-in visitor (local mode), "Research team login"
  * otherwise (signed out in multi-tenant mode).
  */
@@ -60,6 +60,12 @@ export function LandingPage({ appHref, appLabel }: { appHref: string; appLabel: 
               className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
               Explore one simulation <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              href="/benchmark"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              Compare models on the benchmark <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </div>

@@ -43,6 +43,7 @@ make check-frontend    # frontend CI mode (prettier --check, no auto-fix)
 - `src/glossogen/run_export/` / `run_analysis/` / `dashboards/` — multi-run CSV export, one run as a plain-text transcript, grouped analysis, saved dashboards. No imports from `server/`. See [docs/exporting-runs.md](docs/exporting-runs.md), [docs/analysis.md](docs/analysis.md)
 - `src/glossogen/agent_skills/` — the Claude Code skills that glossogen ships, which `glossogen install-skill` copies into a project; this repository links them under `.claude/skills/`. See [docs/analyzing-runs-with-claude-code.md](docs/analyzing-runs-with-claude-code.md)
 - `src/glossogen/label_descriptions/` — a group's label glossary, on the filesystem or in Postgres
+- `src/glossogen/public_benchmark/` — the public benchmark page's snapshot, how `glossogen benchmark publish` builds it from finished runs, and its filesystem and S3-bucket stores. See [docs/running-the-benchmark.md](docs/running-the-benchmark.md)
 - `src/glossogen/atif_export/` / `thread_export/` — exporting agents as ATIF trajectories, and one agent's thread as a provider-native request
 - `src/glossogen/telemetry/` — Langfuse tracing of a run's LLM calls
 - `src/glossogen/server/` — the FastAPI app: identity middleware, routers, the MCP server
@@ -67,7 +68,7 @@ make check-frontend    # frontend CI mode (prettier --check, no auto-fix)
 
 ## Running simulations and evaluations
 
-How to configure, resume, swap, fork and evaluate: [docs/running-simulations.md](docs/running-simulations.md), [docs/agent-swaps.md](docs/agent-swaps.md), [docs/evaluation.md](docs/evaluation.md). Launching a sweep of many runs: [docs/running-simulations.md#running-many-simulations](docs/running-simulations.md#running-many-simulations). Reading what a run produced: [run-data.md](src/glossogen/agent_skills/analyze-runs/references/run-data.md) says which event holds the knobs, each agent's model, its tool calls, the round results and the run's cost, and which `glossogen` command reads each into a table or a transcript.
+How to configure, resume, swap, fork and evaluate: [docs/running-simulations.md](docs/running-simulations.md), [docs/agent-swaps.md](docs/agent-swaps.md), [docs/evaluation.md](docs/evaluation.md). Launching a sweep of many runs: [docs/running-simulations.md#running-many-simulations](docs/running-simulations.md#running-many-simulations). Running and publishing the public model benchmark: [docs/running-the-benchmark.md](docs/running-the-benchmark.md). Reading what a run produced: [run-data.md](src/glossogen/agent_skills/analyze-runs/references/run-data.md) says which event holds the knobs, each agent's model, its tool calls, the round results and the run's cost, and which `glossogen` command reads each into a table or a transcript.
 
 ```bash
 VIRTUAL_ENV= uv run --no-sync python -m glossogen run <scenario> \
