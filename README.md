@@ -377,9 +377,9 @@
 | src/glossogen/scenarios/deception\_game/leak\_judge.py                                                 |       23 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/deception\_game/object\_bank.py                                                |        9 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/deception\_game/round\_plan.py                                                 |       10 |        0 |        2 |        0 |    100% |           |
-| src/glossogen/scenarios/deception\_game/scenario.py                                                    |      180 |       16 |       34 |        4 |     90% |278-280, 297, 313-327, 375, 376-\>383, 410-413, 417-422 |
+| src/glossogen/scenarios/deception\_game/scenario.py                                                    |      183 |       16 |       36 |        4 |     90% |282-284, 301, 317-331, 379, 380-\>387, 414-417, 421-426 |
 | src/glossogen/scenarios/deception\_game/team\_declaration.py                                           |       17 |        0 |        2 |        0 |    100% |           |
-| src/glossogen/scenarios/deception\_game/world.py                                                       |      110 |        8 |       26 |        4 |     90% |89, 116, 161, 170, 179-\>exit, 191-195, 200 |
+| src/glossogen/scenarios/deception\_game/world.py                                                       |      110 |        6 |       26 |        5 |     92% |89, 116, 161, 170, 179-\>exit, 195, 200 |
 | src/glossogen/scenarios/drive\_module\_repair/\_\_init\_\_.py                                          |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/drive\_module\_repair/case\_event\_conversion.py                               |        4 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/drive\_module\_repair/drive\_module\_cases.py                                  |       84 |        9 |       16 |        1 |     82% |121-124, 128-131, 428 |
@@ -646,7 +646,7 @@
 | src/glossogen/server/scenarios/filterable\_knobs.py                                                    |       72 |        2 |       30 |        3 |     95% |61, 141-\>144, 147 |
 | src/glossogen/server/scenarios/models.py                                                               |        8 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/scenarios/router.py                                                               |       39 |       12 |        6 |        0 |     69% |     80-98 |
-| src/glossogen/server/server\_runtime\_config.py                                                        |       17 |        0 |        4 |        0 |    100% |           |
+| src/glossogen/server/server\_runtime\_config.py                                                        |       17 |        1 |        4 |        1 |     90% |        28 |
 | src/glossogen/telemetry/\_\_init\_\_.py                                                                |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/telemetry/telemetry\_bootstrap.py                                                        |       48 |       33 |        6 |        0 |     28% |47-87, 97-101, 109-112 |
 | src/glossogen/telemetry/telemetry\_round\_processor.py                                                 |       29 |       13 |        6 |        0 |     46% |34, 38-40, 50, 54-60, 70 |
@@ -664,7 +664,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **32905** | **3950** | **9424** | **1219** | **86%** |           |
+| **TOTAL**                                                                                              | **32908** | **3949** | **9426** | **1221** | **86%** |           |
 
 
 ## Setup coverage badge
