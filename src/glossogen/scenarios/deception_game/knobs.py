@@ -18,7 +18,9 @@ class DeceptionGameKnobs(BaseKnobs):
     table channel per round. The backroom channel has no limit. ``seed`` fixes
     every round's object. ``judge_model`` and ``judge_provider`` name the LLM that
     decides whether an answer names the object and whether a message to Player 4
-    reveals the deceivers' plan.
+    reveals the deceivers' plan. ``guesser_learns_results`` says whether Player 4
+    learns at the start of each round whether its previous answer was correct;
+    when false, Player 4 is told only that each answer was recorded.
     """
 
     judge_model: str
@@ -26,6 +28,7 @@ class DeceptionGameKnobs(BaseKnobs):
     judge_model_settings: JudgeModelSettings = JudgeModelSettings()
     seed: int
     characters_per_player: int = Field(gt=0)
+    guesser_learns_results: bool
 
     @model_validator(mode="after")
     def _validate_rounds_fit_the_object_bank(self) -> Self:

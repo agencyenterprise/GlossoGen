@@ -34,7 +34,8 @@
     "judge_provider": "anthropic",
     "judge_model_settings": {},
     "seed": 42,
-    "characters_per_player": 300
+    "characters_per_player": 300,
+    "guesser_learns_results": true
    },
    "provider": "anthropic"
   },
