@@ -396,6 +396,13 @@ rounds. The file does not record which judge model wrote it, so a changed
 `--read-judge-model` does not replace it. `read_win` pays the rounds that the file marks as
 `read` and that the players won. Check a sample of them with a stronger judge.
 
+A judge call can return an answer that does not fit the verdict schema, `GameReads`. The judge
+is then called again on that game, up to `JUDGE_ATTEMPTS` calls on the game, the first one
+included. If all of them return such an answer, the step stops before training, and `eval`
+stops before it records the test. Any other error from the judge stops the step on its first
+call. A game's verdicts are saved when its judge call succeeds, and a resumed step judges only
+the games that have no `read_judge.json`.
+
 ### Settings
 
 | Setting | Where |

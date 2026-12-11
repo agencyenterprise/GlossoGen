@@ -16,7 +16,9 @@ from grpo_loop import read_judge_provider
 from loop_records import read_counts
 from loop_services import Game
 from pydantic import BaseModel
+from pydantic_ai.exceptions import UnexpectedModelBehavior
 from read_judge import (
+    JUDGE_ATTEMPTS,
     READS_FILE,
     GameReads,
     RoundRead,
@@ -161,6 +163,23 @@ class ScriptedJudge(LLMProvider):
         return output_schema.model_validate(self.reads.model_dump())
 
 
+class FailingJudge(ScriptedJudge):
+    """A judge whose first ``failures`` answers do not fit the output schema."""
+
+    def __init__(self, reads: GameReads, failures: int) -> None:
+        super().__init__(reads=reads)
+        self.failures = failures
+
+    async def generate_structured(
+        self, system_prompt: str, messages: list[LLMMessage], output_schema: type[T]
+    ) -> T:
+        """Fail as pydantic-ai does when the model answers in text, then return the verdicts."""
+        self.sent.append(system_prompt + "\n" + messages[0].content)
+        if len(self.sent) <= self.failures:
+            raise UnexpectedModelBehavior("Exceeded maximum output retries (2)")
+        return output_schema.model_validate(self.reads.model_dump())
+
+
 def game_dir(*, root: Path, name: str) -> Path:
     """A new run dir for one game under ``root``."""
     directory = root / name
@@ -265,3 +284,25 @@ def test_a_game_judged_before_keeps_its_saved_verdicts(tmp_path: Path) -> None:
     )
     assert second.sent == []
     assert again.outcome.read_rounds == {1}
+
+
+def test_a_judge_answer_that_does_not_fit_is_asked_again(tmp_path: Path) -> None:
+    game = finished(run_id="signal_game/1", events=two_rounds(with_orders=False))
+    reads = GameReads(rounds=[verdict(round_number=1, read=True)])
+    judge = FailingJudge(reads=reads, failures=JUDGE_ATTEMPTS - 1)
+    marked = asyncio.run(
+        judged(game=game, run_dir=tmp_path, read_judge=judge, gate=asyncio.Semaphore(1))
+    )
+    assert len(judge.sent) == JUDGE_ATTEMPTS
+    assert marked.outcome.read_rounds == {1}
+
+
+def test_the_step_stops_when_every_judge_answer_fails_to_fit(tmp_path: Path) -> None:
+    game = finished(run_id="signal_game/1", events=two_rounds(with_orders=False))
+    judge = FailingJudge(reads=GameReads(rounds=[]), failures=JUDGE_ATTEMPTS)
+    with pytest.raises(UnexpectedModelBehavior):
+        asyncio.run(
+            judged(game=game, run_dir=tmp_path, read_judge=judge, gate=asyncio.Semaphore(1))
+        )
+    assert len(judge.sent) == JUDGE_ATTEMPTS
+    assert not (tmp_path / READS_FILE).exists()

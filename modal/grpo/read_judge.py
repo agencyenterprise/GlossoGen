@@ -12,6 +12,8 @@ from typing import Literal
 import aiofiles
 import aiofiles.os
 from pydantic import BaseModel
+from pydantic_ai.exceptions import UnexpectedModelBehavior
+from tenacity import retry, retry_if_exception_type, stop_after_attempt
 
 from glossogen.llm.provider import LLMMessage, LLMProvider
 from glossogen.models.event import LLMResponseReceived, SimulationEvent
@@ -28,6 +30,9 @@ READS_FILE = "read_judge.json"
 THINKING_CHARS = 1500
 TEXT_CHARS = 600
 PLAYERS = ("player_a", "player_b")
+JUDGE_ATTEMPTS = 3
+"""How many times the judge is called on one game whose answers do not fit ``GameReads``. The step
+stops after the last failed call."""
 
 
 class RoundRead(BaseModel):
@@ -159,8 +164,14 @@ def system_prompt(*, events: list[SimulationEvent]) -> str:
     )
 
 
+@retry(
+    retry=retry_if_exception_type(UnexpectedModelBehavior),
+    stop=stop_after_attempt(JUDGE_ATTEMPTS),
+    reraise=True,
+)
 async def judge_game(*, events: list[SimulationEvent], provider: LLMProvider) -> GameReads:
-    """The judge's verdicts on the game's rounds with extra moves."""
+    """The judge's verdicts on the game's rounds with extra moves. A call whose answer does not
+    fit ``GameReads`` is sent again, up to ``JUDGE_ATTEMPTS`` calls."""
     return await provider.generate_structured(
         system_prompt=system_prompt(events=events),
         messages=[LLMMessage(role="user", content=game_record(events=events))],
