@@ -754,7 +754,7 @@ At startup the server creates each extension by calling its class with no argume
 - a declaration sits under another version of the group, such as `glossogen.server_extension.v2`, or under the unversioned `glossogen.server_extension`
 - two declarations share a name
 - a declaration fails to import, names a class that is not a `ServerExtension`, or raises while it is created
-- an unauthenticated prefix covers a route the platform or the identity provider registered
+- an unauthenticated prefix covers a route or mount that no extension added: the platform's routes, the identity provider's, the OAuth and MCP endpoints, or the health check. The check runs once every route is registered.
 
 The OpenAPI export builds the app with an empty extension list, whatever is installed. The committed frontend types therefore describe the platform's routes and leave out each extension's routes. An extension's frontend page defines the TypeScript types for that extension's routes in its own code.
 

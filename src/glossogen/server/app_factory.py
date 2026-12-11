@@ -10,8 +10,9 @@ uvicorn imports.
 import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from typing import NamedTuple
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from glossogen.db.local_tenant import LOCAL_GROUP_ID
@@ -21,6 +22,7 @@ from glossogen.server.extensions.server_extension import ServerExtension, Server
 from glossogen.server.extensions.server_extension_routes import (
     extension_path_prefixes,
     include_extension_routers,
+    refuse_prefixes_opening_other_routes,
 )
 from glossogen.server.health_router import router as health_router
 from glossogen.server.identity.bootstrap import ensure_local_group
@@ -170,19 +172,25 @@ def _add_middleware(
     )
 
 
+class ExtensionRouting(NamedTuple):
+    """The routers included before the extensions', and the paths the extensions' routes serve."""
+
+    other_routers: tuple[APIRouter, ...]
+    extension_paths: frozenset[str]
+
+
 def _include_api_routers(
     app: FastAPI,
     identity_provider: IdentityProvider | None,
     server_extensions: tuple[ServerExtension, ...],
     context: ServerExtensionContext,
-) -> None:
+) -> ExtensionRouting:
     """Register the platform's API routers, then the provider's, then the extensions'.
 
     All registered before the MCP sub-app is mounted, because a mount matches every
     path beneath it and would otherwise shadow a router sharing its prefix. A
     provider's consent endpoint lives under ``/mcp``, so this ordering is what makes
-    it reachable. The extensions come last, so their unauthenticated prefixes are
-    checked against every route registered before them.
+    it reachable.
     """
     routers = (
         runs_router,
@@ -198,8 +206,34 @@ def _include_api_routers(
         routers = routers + identity_provider.routers()
     for router in routers:
         app.include_router(router)
-    include_extension_routers(
-        app=app, extensions=server_extensions, context=context, registered_routers=routers
+    return ExtensionRouting(
+        other_routers=routers,
+        extension_paths=include_extension_routers(
+            app=app, extensions=server_extensions, context=context
+        ),
+    )
+
+
+def _mount_mcp(
+    app: FastAPI,
+    runtime_config: ServerRuntimeConfig,
+    identity_provider: IdentityProvider | None,
+) -> tuple[APIRouter, ...]:
+    """Mount the MCP endpoint and its OAuth routes, and return the routers that adds.
+
+    Returns no router when ``OAUTH_ISSUER_URL`` is unset, which leaves MCP disabled.
+    """
+    if runtime_config.oauth_issuer_url is None:
+        logger.warning(
+            "OAUTH_ISSUER_URL not set, so the MCP server is disabled. "
+            "Set OAUTH_ISSUER_URL to enable the MCP endpoint at /mcp."
+        )
+        return ()
+    return mount_oauth_and_mcp(
+        app=app,
+        runs_dir=runtime_config.runs_dir,
+        oauth_issuer_url=runtime_config.oauth_issuer_url,
+        identity_provider=identity_provider,
     )
 
 
@@ -238,7 +272,7 @@ def create_app(
         server_extensions=server_extensions,
         allowed_origins=runtime_config.allowed_origins,
     )
-    _include_api_routers(
+    routing = _include_api_routers(
         app=app,
         identity_provider=identity_provider,
         server_extensions=server_extensions,
@@ -246,20 +280,17 @@ def create_app(
     )
     publish_scenario_schemas(app=app, extensions=collect_scenario_extensions())
 
-    if runtime_config.oauth_issuer_url is None:
-        logger.warning(
-            "OAUTH_ISSUER_URL not set, so the MCP server is disabled. "
-            "Set OAUTH_ISSUER_URL to enable the MCP endpoint at /mcp."
-        )
-    else:
-        mount_oauth_and_mcp(
-            app=app,
-            runs_dir=runtime_config.runs_dir,
-            oauth_issuer_url=runtime_config.oauth_issuer_url,
-            identity_provider=identity_provider,
-        )
+    mcp_routers = _mount_mcp(
+        app=app, runtime_config=runtime_config, identity_provider=identity_provider
+    )
 
     # Last, so the unauthenticated endpoints keep the position in the OpenAPI
     # path order they had when they were declared on the app directly.
     app.include_router(health_router)
+    refuse_prefixes_opening_other_routes(
+        routes=app.routes,
+        other_routers=routing.other_routers + mcp_routers + (health_router,),
+        extensions=server_extensions,
+        extension_paths=routing.extension_paths,
+    )
     return app

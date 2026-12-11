@@ -81,6 +81,14 @@ class GroupRouteOpeningExtension(FakeServerExtension):
         return ("/api/g/",)
 
 
+class HealthRouteOpeningExtension(FakeServerExtension):
+    """Declares a prefix covering the health check, which is registered after the extensions."""
+
+    def unauthenticated_path_prefixes(self) -> tuple[str, ...]:
+        """Return a prefix covering the health route."""
+        return ("/api/he",)
+
+
 class ExtensionFailingToBuild(FakeServerExtension):
     """Raises while it is built, as an extension missing its configuration would."""
 

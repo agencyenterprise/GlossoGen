@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi import FastAPI
+from starlette.routing import Mount, Route
 
 from glossogen.db.local_tenant import LOCAL_GROUP_ID
 from glossogen.server.app_factory import create_app
@@ -19,6 +20,9 @@ from glossogen.server.extensions.server_extension_loader import (
     SERVER_EXTENSION_ENTRY_POINT_GROUP,
     ServerExtensionNotLoadable,
     load_server_extensions,
+)
+from glossogen.server.extensions.server_extension_routes import (
+    refuse_prefixes_opening_other_routes,
 )
 from glossogen.server.feature_flags import FeatureFlags
 from glossogen.server.server_runtime_config import ServerRuntimeConfig
@@ -30,6 +34,7 @@ from tests.fakes.server_extension import (
     SECOND_EXTENSION_PATH,
     FakeServerExtension,
     GroupRouteOpeningExtension,
+    HealthRouteOpeningExtension,
     SecondFakeServerExtension,
 )
 
@@ -193,3 +198,30 @@ async def test_a_path_outside_the_declared_prefixes_still_needs_a_credential(
 def test_a_prefix_covering_a_platform_route_refuses_to_start(tmp_path: Path) -> None:
     with pytest.raises(ServerExtensionNotLoadable, match="covers routes it does not own"):
         build_app(tmp_path=tmp_path, server_extensions=(GroupRouteOpeningExtension(),))
+
+
+def test_a_prefix_covering_a_route_registered_after_the_extensions_refuses_to_start(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ServerExtensionNotLoadable, match="/api/health"):
+        build_app(tmp_path=tmp_path, server_extensions=(HealthRouteOpeningExtension(),))
+
+
+async def unused_endpoint() -> None:
+    """Stands in for an endpoint in a route list that is only inspected."""
+
+
+@pytest.mark.parametrize("prefix", ["/mc", "/mcp", "/mcp/runs"])
+def test_a_prefix_covering_part_of_a_mount_is_refused(prefix: str) -> None:
+    class MountOpeningExtension(FakeServerExtension):
+        def unauthenticated_path_prefixes(self) -> tuple[str, ...]:
+            return (prefix,)
+
+    routes = [Mount("/mcp", routes=[]), Route("/api/public/x", endpoint=unused_endpoint)]
+    with pytest.raises(ServerExtensionNotLoadable, match="/mcp"):
+        refuse_prefixes_opening_other_routes(
+            routes=routes,
+            other_routers=(),
+            extensions=(MountOpeningExtension(),),
+            extension_paths=frozenset({"/api/public/x"}),
+        )

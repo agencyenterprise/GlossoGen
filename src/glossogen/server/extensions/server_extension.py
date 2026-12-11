@@ -41,8 +41,8 @@ class ServerExtension(ABC):
 
         A request whose path starts with one of these skips the identity check
         entirely, in single-tenant and in multi-tenant mode. The server refuses to
-        start when a prefix covers a route the platform or the identity provider
-        registered, so a prefix can open only the extension's own routes.
+        start when a prefix covers a route or mount that no extension added, so a
+        prefix can open only the extensions' own routes.
         """
 
     @abstractmethod

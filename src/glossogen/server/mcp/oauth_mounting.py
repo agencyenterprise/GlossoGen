@@ -8,7 +8,7 @@ session manager the application's lifespan starts.
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
@@ -116,12 +116,13 @@ def mount_oauth_and_mcp(
     runs_dir: Path,
     oauth_issuer_url: str,
     identity_provider: IdentityProvider | None,
-) -> None:
+) -> tuple[APIRouter, ...]:
     """Mount the MCP endpoint with OAuth, recording both on ``app.state``.
 
     Sets ``app.state.oauth_storage``, ``app.state.oauth_provider`` and
     ``app.state.mcp_session_manager``. The provider reads the local group's UUID
-    through a lazy getter because the lifespan resolves it after this runs.
+    through a lazy getter because the lifespan resolves it after this runs. Returns
+    the routers it included in ``app``.
     """
     logger.info("OAuth enabled (issuer=%s)", oauth_issuer_url)
     storage = _build_oauth_storage(app=app)
@@ -143,3 +144,4 @@ def mount_oauth_and_mcp(
         issuer_url=mcp_issuer_url,
     )
     _add_oauth_discovery_routes(app=app, mcp_issuer_url=mcp_issuer_url)
+    return (whoami_router, consent_request_router)
