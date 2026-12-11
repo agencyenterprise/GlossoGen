@@ -12,11 +12,11 @@
   "intern_takeover_round": null,
   "judge_model": "claude-haiku-5-5",
   "judge_provider": "anthropic",
-  "max_round_duration_seconds": 300,
+  "max_round_duration_seconds": 600,
   "model_overrides": {},
   "postmortem_after_swap": true,
   "postmortem_disabled_at_start": false,
-  "postmortem_duration_seconds": 120,
+  "postmortem_duration_seconds": 240,
   "postmortem_enabled": true,
   "replace_agent_default_channel_visibility": {
     "postmortem": false,
@@ -27,6 +27,5 @@
   "round_time_budget_seconds": 300,
   "seed": 42,
   "swap_round": null,
-  "two_teams": false,
-  "judge_model_settings": {}
+  "two_teams": false
 }

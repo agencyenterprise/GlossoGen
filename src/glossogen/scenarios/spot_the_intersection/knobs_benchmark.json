@@ -25,7 +25,7 @@
   "canvas_charge": "painted_pixels",
   "canvas_width": 16,
   "canvas_height": 16,
-  "simulated_opponent_ratio": [0.85, 0.95],
+  "simulated_opponent_ratio": [0.75, 0.85],
   "model_overrides": {},
   "replace_agent_default_channel_visibility": {
     "postmortem": false,
