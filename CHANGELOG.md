@@ -16,7 +16,8 @@ the commit log.
   With `--read-judge-model` and `--read-judge-provider`, `train` and `eval` have an LLM
   judge read each finished game for its read rounds (`modal/grpo/read_judge.py`), and
   `steps.jsonl` and `eval.jsonl` count them. `--reward read_win` scores a won round
-  only when the judge marked it as a read. See
+  only when the judge marked it as a read. The verdicts are saved in each game's
+  `read_judge.json`, and a resumed step reuses them. See
   [Training a model with RL](docs/rl-training.md#rewards).
 - **A spindle step checks the trainer's logprobs against the sampler's before it
   updates.** It saves both for each answer token in `token_logprobs.npz`, stops when

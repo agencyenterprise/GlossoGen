@@ -9,6 +9,8 @@ the other player took them to mean that item, and went to it.
 from pathlib import Path
 from typing import Literal
 
+import aiofiles
+import aiofiles.os
 from pydantic import BaseModel
 
 from glossogen.llm.provider import LLMMessage, LLMProvider
@@ -22,6 +24,7 @@ from glossogen.template_renderer import TemplateRenderer
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 SYSTEM_TEMPLATE = "read_judge_system.jinja"
+READS_FILE = "read_judge.json"
 THINKING_CHARS = 1500
 TEXT_CHARS = 600
 PLAYERS = ("player_a", "player_b")
@@ -163,6 +166,29 @@ async def judge_game(*, events: list[SimulationEvent], provider: LLMProvider) ->
         messages=[LLMMessage(role="user", content=game_record(events=events))],
         output_schema=GameReads,
     )
+
+
+async def saved_reads(*, run_dir: Path) -> GameReads | None:
+    """The verdicts saved in the game's run dir, or None when the judge has not read the game."""
+    path = run_dir / READS_FILE
+    if not await aiofiles.os.path.exists(path):
+        return None
+    async with aiofiles.open(path) as handle:
+        return GameReads.model_validate_json(await handle.read())
+
+
+async def game_reads(
+    *, run_dir: Path, events: list[SimulationEvent], provider: LLMProvider
+) -> GameReads:
+    """The verdicts saved in the game's run dir; otherwise the judge's verdicts, saved there, so
+    that a resumed step pays the same rounds."""
+    saved = await saved_reads(run_dir=run_dir)
+    if saved is not None:
+        return saved
+    reads = await judge_game(events=events, provider=provider)
+    async with aiofiles.open(run_dir / READS_FILE, mode="w") as handle:
+        await handle.write(reads.model_dump_json(indent=2))
+    return reads
 
 
 def read_rounds(*, events: list[SimulationEvent], reads: GameReads) -> frozenset[int]:

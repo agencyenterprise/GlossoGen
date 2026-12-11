@@ -1,27 +1,32 @@
-"""Modal app that runs a ``grpo_loop.py`` command in a CPU container. Once started, the command
-does not need the machine that started it.
+"""Modal app that runs ``grpo_loop.py`` commands in CPU containers.
 
-``GRPO_LOOP_APP_NAME`` names the app. Set it in the shell that deploys the app and starts a
-command. The app's volume has the same name and holds the loop's ``runs/``, ``records/`` and
-``logs/``. The secret ``<GRPO_LOOP_APP_NAME>-keys`` holds the API keys that the command reads,
-such as ``TINKER_API_KEY`` and the read judge's ``ANTHROPIC_API_KEY``.
+``run_loop`` is the app's one function, and each started command is one call of it. A call does
+not depend on the machine that started it. It runs until the command exits or TIMEOUT_SECONDS
+passes. The function sets no retries: start the same command again to resume from the loop's
+records.
 
-The image holds this repository, without the paths in IGNORED, with its locked dependencies on
-Python PYTHON. ``run_loop`` runs ``grpo_loop.py`` with the given arguments from the repository
-root, writes its output to ``logs/<log name>.log`` on the volume, and commits the volume every
-COMMIT_SECONDS and when the command exits. A call ends after TIMEOUT_SECONDS and nothing restarts
-it. Start the same command again to resume from the loop's records. The image is built at deploy
-time, so deploy again to run a later edit.
+``GRPO_LOOP_APP_NAME`` names the app. Set it in the shell that deploys the app and starts calls.
+The app's volume has the same name, is mounted at /data, and holds the loop's ``runs/``,
+``records/`` and ``logs/``. The secret ``<GRPO_LOOP_APP_NAME>-keys`` holds the API keys that the
+command reads, such as ``TINKER_API_KEY`` and the read judge's ``ANTHROPIC_API_KEY``.
 
-Deploy the app, then start a command. A started command runs on Modal until it exits, whatever
-happens to the machine that started it:
+The image holds a copy of this repository without the paths in IGNORED, and installs the locked
+dependencies for the Python version in PYTHON. A call writes the command's output to
+``logs/<log name>.log`` on the volume, and commits the volume every COMMIT_SECONDS and when the
+command exits.
+
+The image is built at deploy time, so deploy again to run code changed after the last deploy.
+Deploy only while no call runs: in one deploy made while a call ran, Modal ran that call again
+on the new code, and the call failed because the ``run_loop`` signature had changed.
+
+Deploy the app, then start a call:
 
     GRPO_LOOP_APP_NAME=<app name> uv run --no-sync modal deploy modal/grpo/loop_runner_app.py
     GRPO_LOOP_APP_NAME=<app name> uv run --no-sync python modal/grpo/loop_runner_app.py \\
         --log-name <name> --arguments "train --backend spindle ..."
 
-With ``--after <call id>``, the started command first waits for that call and runs only if it
-returned 0. The wait counts towards the call's TIMEOUT_SECONDS.
+With ``--after <call id>``, the started call first waits for that call and runs its command only
+if that call's command exited 0. The wait counts towards TIMEOUT_SECONDS.
 
 Pass ``--runs-dir /data/runs --records-dir /data/records`` in the arguments, and a game config by
 its path in the repository. Copy the results with ``modal volume get <app name> runs ...``.
@@ -81,13 +86,12 @@ def commit_until(*, done: threading.Event) -> None:
         volume.commit()
 
 
-def earlier_exit_code(*, call_id: str, log: TextIO) -> int:
-    """Wait for the call ``call_id`` to end and return the exit code that it returned."""
-    log.write(f"waiting for call {call_id}\n")
-    log.flush()
+def earlier_exit_code(*, call_id: str) -> int:
+    """Wait for the call ``call_id`` to end, reload the volume so that its writes show, and return
+    the exit code that it returned."""
+    print(f"waiting for call {call_id}", flush=True)
     code = modal.FunctionCall.from_id(call_id).get()
-    log.write(f"call {call_id} returned {code}\n")
-    log.flush()
+    volume.reload()
     return code
 
 
@@ -122,20 +126,23 @@ def run_command(*, arguments: list[str], log: TextIO) -> int:
     timeout=TIMEOUT_SECONDS,
     cpu=4.0,
     memory=8192,
+    nonpreemptible=True,
 )
 def run_loop(arguments: list[str], log_name: str, after: str | None) -> int:
     """Run ``grpo_loop.py`` with ``arguments``, its output in ``logs/<log_name>.log``, and return
     its exit code. With ``after``, first wait for that call, and run nothing unless it returned 0.
     """
+    code = 0
+    if after is not None:
+        code = earlier_exit_code(call_id=after)
     log_path = DATA / "logs" / f"{log_name}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     done = threading.Event()
     committer = threading.Thread(target=commit_until, kwargs={"done": done}, daemon=True)
     committer.start()
     with log_path.open("a") as log:
-        code = 0
         if after is not None:
-            code = earlier_exit_code(call_id=after, log=log)
+            log.write(f"call {after} returned {code}\n")
         if code == 0:
             code = run_command(arguments=arguments, log=log)
         else:
