@@ -76,6 +76,7 @@ def build_app(tmp_path: Path, identity_provider: IdentityProvider | None) -> Fas
     """Build an app with MCP disabled, so no OAuth machinery is involved."""
     app = create_app(
         identity_provider=identity_provider,
+        server_extensions=(),
         runtime_config=ServerRuntimeConfig(
             runs_dir=tmp_path / "runs",
             oauth_issuer_url=None,

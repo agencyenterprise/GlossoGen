@@ -707,7 +707,7 @@ REST routes are prefixed `/api/g/{group_slug}/...`. Frontend pages live under `/
 
 Pure ASGI (not `BaseHTTPMiddleware`, so SSE streams pass through unbuffered), in `server/identity/` with the provider contract and its loader. Per request:
 
-1. Unauthenticated paths (`/api/health`, `/api/server-config`, `/.well-known/oauth-*`, `/mcp/...`, plus whatever prefixes the provider declares) skip the check.
+1. Unauthenticated paths (`/api/health`, `/api/server-config`, `/.well-known/oauth-*`, `/mcp/...`, plus whatever prefixes the provider and the [server extensions](#server-extensions) declare) skip the check.
 2. Local mode: attach the synthetic local `Identity`.
 3. Multi-tenant mode: extract the bearer (header, or `?token=` for SSE) and hand it to `provider.resolve_identity`. On a 401 rejection, fall back to verifying it as an MCP OAuth access token — that's how a CLI token authenticates `/api/g/<slug>/runs/import` calls. A 403 is not retried, because re-reading a recognised credential cannot change that answer.
 4. Parse the slug from the URL via `_GROUP_SLUG_PATTERN = ^/(?:api|mcp)/g/([a-zA-Z0-9_-]+)` and resolve it to a `groups` row *before* calling the provider, so a provider never queries that table itself. An OAuth token must match the row's id.
@@ -738,6 +738,25 @@ Keeping `groups` in step with an external directory is the provider's job: it co
 - A request resolves its run with `resolve_run_or_404(request, scenario, run_dir_name)`, a DB lookup keyed on `(group_id, scenario, run_dir_name)` before anything on disk is opened. Every place that creates a run on disk (fork, replace-agent, cross-run, fork-at-round, import, the CLI) registers it with `register_new_run`.
 - The runs list queries Postgres for the group's runs, then enriches each row from the on-disk summary cache, or by scanning the JSONL on a miss.
 - A run's `labels.json` is the source of truth for its labels, and `runs.labels` is a mirror the label union and label filtering read instead of opening one file per run. Rows never mirrored (`labels IS NULL`) are backfilled at startup. Orchestrator scripts write the file without going through the server, so drift is repaired wherever the server reads the file anyway: the listed page's rows and a run's detail.
+
+#### Server extensions
+
+A server extension is a Python package, installed in the server's environment, that adds routes to the server. The platform ships none, and any number may be installed. Each declares a `ServerExtension` subclass under the entry-point group `glossogen.server_extension.v1`. The contract and its loader are in `server/extensions/`. The extension implements three methods:
+
+| Method | Returns |
+|---|---|
+| `extension_name()` | A short name for the startup logs |
+| `unauthenticated_path_prefixes()` | The path prefixes of its routes that skip the identity check |
+| `routers(context)` | The routers it adds. `context` is a `ServerExtensionContext`, which holds the server's runs directory |
+
+At startup the server creates each extension by calling its class with no arguments, and logs `Server extension loaded:` with its name. It includes the extension's routers after the platform's and the identity provider's. The server refuses to start when:
+
+- a declaration sits under another version of the group, such as `glossogen.server_extension.v2`, or under the unversioned `glossogen.server_extension`
+- two declarations share a name
+- a declaration fails to import, names a class that is not a `ServerExtension`, or raises while it is created
+- an unauthenticated prefix covers a route the platform or the identity provider registered
+
+The OpenAPI export builds the app with an empty extension list, whatever is installed. The committed frontend types therefore describe the platform's routes and leave out each extension's routes. An extension's frontend page defines the TypeScript types for that extension's routes in its own code.
 
 #### CLI tenancy surface
 

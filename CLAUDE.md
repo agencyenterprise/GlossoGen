@@ -45,7 +45,7 @@ make check-frontend    # frontend CI mode (prettier --check, no auto-fix)
 - `src/glossogen/label_descriptions/` — a group's label glossary, on the filesystem or in Postgres
 - `src/glossogen/atif_export/` / `thread_export/` — exporting agents as ATIF trajectories, and one agent's thread as a provider-native request
 - `src/glossogen/telemetry/` — Langfuse tracing of a run's LLM calls
-- `src/glossogen/server/` — the FastAPI app: identity middleware, routers, the MCP server
+- `src/glossogen/server/` — the FastAPI app: identity middleware, routers, the MCP server, and the `glossogen.server_extension.v1` hook through which an installed package adds routes
 - `src/glossogen/db/` — Postgres layer (raw SQL, psycopg3 async, alembic migrations)
 - `src/glossogen/prod_sync/` — pushing runs and syncing metadata to a remote server, and the OAuth client behind `glossogen login`
 - `src/glossogen/cli/` — one module per subcommand, each with `add_<command>_parser` beside `handle_<command>`

@@ -49,6 +49,7 @@ from glossogen.scenario_contract.protocol_explanation_config import ProtocolExpl
 from glossogen.scenario_contract.protocol_probe_config import ProtocolProbeConfig
 from glossogen.scenario_contract.scenario_tool import SCENARIO_TOOL_TIMEOUT_SECONDS, ScenarioTool
 from glossogen.scenario_contract.scenario_world import ScenarioWorld
+from glossogen.scenario_contract.team_metric_name import team_metric_name
 
 logger = logging.getLogger(__name__)
 
@@ -101,9 +102,7 @@ class PrimaryChannel(NamedTuple):
 
     def metric_name(self, base: str) -> str:
         """Return the per-channel metric name (``base`` or ``base_{team_id}``)."""
-        if self.team_id is None:
-            return base
-        return f"{base}_{self.team_id}"
+        return team_metric_name(base=base, team_id=self.team_id)
 
 
 class ScenarioEventLog(Protocol):

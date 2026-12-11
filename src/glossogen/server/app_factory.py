@@ -1,9 +1,10 @@
 """Construction of the FastAPI application.
 
 ``create_app`` takes its configuration as arguments rather than reading module
-globals, so a test can build an app around a different identity configuration and
-so the ordering of construction is explicit. ``glossogen.server.app`` calls it
-once at module scope to produce the instance uvicorn imports.
+globals, so a test can build an app around a different identity provider or set of
+server extensions, and so the ordering of construction is explicit.
+``glossogen.server.app`` calls it once at module scope to produce the instance
+uvicorn imports.
 """
 
 import logging
@@ -16,6 +17,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from glossogen.db.local_tenant import LOCAL_GROUP_ID
 from glossogen.db.pool import close_pool, create_pool, get_database_url
 from glossogen.server.error_logging_handlers import register_error_logging_handlers
+from glossogen.server.extensions.server_extension import ServerExtension, ServerExtensionContext
+from glossogen.server.extensions.server_extension_routes import (
+    extension_path_prefixes,
+    include_extension_routers,
+)
 from glossogen.server.health_router import router as health_router
 from glossogen.server.identity.bootstrap import ensure_local_group
 from glossogen.server.identity.identity_provider import IdentityProvider
@@ -141,6 +147,7 @@ def _build_lifespan(identity_provider: IdentityProvider | None) -> Lifespan:
 def _add_middleware(
     app: FastAPI,
     identity_provider: IdentityProvider | None,
+    server_extensions: tuple[ServerExtension, ...],
     allowed_origins: tuple[str, ...],
 ) -> None:
     """Attach the identity and CORS middleware, in that order.
@@ -149,7 +156,11 @@ def _add_middleware(
     last to make it outermost. That is what puts CORS headers on the identity
     middleware's own 401s, which a browser needs in order to read them.
     """
-    app.add_middleware(IdentityMiddleware, identity_provider=identity_provider)
+    app.add_middleware(
+        IdentityMiddleware,
+        identity_provider=identity_provider,
+        extension_path_prefixes=extension_path_prefixes(extensions=server_extensions),
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(allowed_origins),
@@ -159,30 +170,42 @@ def _add_middleware(
     )
 
 
-def _include_api_routers(app: FastAPI, identity_provider: IdentityProvider | None) -> None:
-    """Register the platform's API routers, then whatever the provider contributes.
+def _include_api_routers(
+    app: FastAPI,
+    identity_provider: IdentityProvider | None,
+    server_extensions: tuple[ServerExtension, ...],
+    context: ServerExtensionContext,
+) -> None:
+    """Register the platform's API routers, then the provider's, then the extensions'.
 
     All registered before the MCP sub-app is mounted, because a mount matches every
     path beneath it and would otherwise shadow a router sharing its prefix. A
     provider's consent endpoint lives under ``/mcp``, so this ordering is what makes
-    it reachable.
+    it reachable. The extensions come last, so their unauthenticated prefixes are
+    checked against every route registered before them.
     """
-    app.include_router(runs_router)
-    app.include_router(pdf_export_router)
-    app.include_router(bundle_router)
-    app.include_router(multi_export_router)
-    app.include_router(analysis_router)
-    app.include_router(dashboard_router)
-    app.include_router(label_description_router)
-    app.include_router(scenarios_router)
-    if identity_provider is None:
-        return
-    for router in identity_provider.routers():
+    routers = (
+        runs_router,
+        pdf_export_router,
+        bundle_router,
+        multi_export_router,
+        analysis_router,
+        dashboard_router,
+        label_description_router,
+        scenarios_router,
+    )
+    if identity_provider is not None:
+        routers = routers + identity_provider.routers()
+    for router in routers:
         app.include_router(router)
+    include_extension_routers(
+        app=app, extensions=server_extensions, context=context, registered_routers=routers
+    )
 
 
 def create_app(
     identity_provider: IdentityProvider | None,
+    server_extensions: tuple[ServerExtension, ...],
     runtime_config: ServerRuntimeConfig,
 ) -> FastAPI:
     """Build the FastAPI application.
@@ -212,9 +235,15 @@ def create_app(
     _add_middleware(
         app=app,
         identity_provider=identity_provider,
+        server_extensions=server_extensions,
         allowed_origins=runtime_config.allowed_origins,
     )
-    _include_api_routers(app=app, identity_provider=identity_provider)
+    _include_api_routers(
+        app=app,
+        identity_provider=identity_provider,
+        server_extensions=server_extensions,
+        context=ServerExtensionContext(runs_dir=runtime_config.runs_dir),
+    )
     publish_scenario_schemas(app=app, extensions=collect_scenario_extensions())
 
     if runtime_config.oauth_issuer_url is None:
