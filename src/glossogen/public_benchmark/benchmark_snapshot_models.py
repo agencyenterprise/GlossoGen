@@ -35,16 +35,23 @@ class PublishedRun(BaseModel):
 class ModelResult(BaseModel):
     """One model's runs in one setting, and the values averaged over them.
 
+    ``model`` and ``provider`` are what the runs recorded. ``display_name`` and
+    ``maker`` come from the model catalog's display-name table; a model missing
+    from it has its id as ``display_name`` and no ``maker``.
+
     ``round_success`` is the mean over the runs of the fraction of judged rounds
-    solved. ``mean_chars_per_message`` and ``mean_chars_per_round`` are the means over
-    the runs of each run's ``mean_chars_per_message`` and ``mean_chars_per_round``
-    scores. ``chars_per_solved_round`` is the mean of the characters sent per
-    round over every round the team solved, in any of the runs; it is ``None`` when
-    the team solved no round.
+    solved. ``mean_chars_per_round`` is the mean over the runs of each run's
+    ``mean_chars_per_round`` score. ``mean_chars_per_message`` is the mean of the
+    ``mean_chars_per_message`` scores of the runs that have one, since a run whose
+    channel carried no message has none. ``chars_per_solved_round`` is the mean of
+    the characters sent per round over every round the team solved, in any of the
+    runs; it is ``None`` when the team solved no round.
     """
 
     model: str
     provider: str
+    display_name: str
+    maker: str | None
     thinking: ThinkingLevel | None
     runs: list[PublishedRun]
     round_success: float | None
@@ -58,9 +65,11 @@ class BenchmarkSetting(BaseModel):
 
     ``setting_knobs`` lists the knobs whose values differ between this scenario's
     settings in the snapshot, so it is empty when the scenario has one setting.
+    ``title`` names the scenario and those knobs in words.
     """
 
     scenario_name: str
+    title: str
     setting_knobs: list[SettingKnob]
     models: list[ModelResult]
 

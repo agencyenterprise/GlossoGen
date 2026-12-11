@@ -14,7 +14,8 @@ from glossogen.public_benchmark.benchmark_manifest import parse_manifest
 from glossogen.public_benchmark.benchmark_publication import publish_benchmark
 from glossogen.public_benchmark.benchmark_publish_refusal import PublishRefused
 from glossogen.public_benchmark.benchmark_run_id import PublishedRunId
-from glossogen.public_benchmark.benchmark_snapshot_models import BenchmarkSnapshot
+from glossogen.public_benchmark.benchmark_setting_title import setting_title
+from glossogen.public_benchmark.benchmark_snapshot_models import BenchmarkSnapshot, SettingKnob
 from glossogen.public_benchmark.filesystem_benchmark_store import FilesystemBenchmarkStore
 from tests.fakes.benchmark_runs import (
     ALL_METRICS,
@@ -64,6 +65,7 @@ async def test_a_model_row_averages_its_runs(tmp_path: Path) -> None:
     [setting] = snapshot.settings
     [row] = setting.models
     assert (row.model, row.provider, row.thinking) == ("claude-opus-5-5", "anthropic", "low")
+    assert (row.display_name, row.maker) == ("Claude Opus 5.5", "Anthropic")
     assert [(run.run_id, run.rounds_solved, run.rounds_judged) for run in row.runs] == [
         ("veyru/100", 2, 3),
         ("veyru/101", 1, 3),
@@ -99,8 +101,38 @@ async def test_runs_with_different_knob_values_form_separate_settings(tmp_path: 
     assert [
         [(knob.name, knob.value) for knob in setting.setting_knobs] for setting in snapshot.settings
     ] == [[("round_time_budget_seconds", "150")], [("round_time_budget_seconds", "300")]]
+    assert [setting.title for setting in snapshot.settings] == [
+        "Veyru · Budget: 150 characters per round",
+        "Veyru · Budget: 300 characters per round",
+    ]
     assert [row.model for row in snapshot.settings[0].models] == ["gpt-6.2-sol", "claude-opus-5-5"]
     assert [row.model for row in snapshot.settings[1].models] == ["gpt-6.2-sol"]
+
+
+async def test_a_model_missing_from_the_display_name_table_shows_its_id(tmp_path: Path) -> None:
+    run = a_benchmark_run(run_number="100", model="acme/unlisted-1")
+
+    snapshot = await publish(tmp_path=tmp_path, runs=[run])
+
+    [row] = snapshot.settings[0].models
+    assert (row.display_name, row.maker) == ("acme/unlisted-1", None)
+
+
+def test_a_setting_title_names_the_scenario_and_each_knob_in_words() -> None:
+    assert setting_title(scenario_name="spot_the_intersection", setting_knobs=[]) == (
+        "Spot the intersection"
+    )
+    assert (
+        setting_title(
+            scenario_name="veyru",
+            setting_knobs=[
+                SettingKnob(name="round_time_budget_seconds", value="-1"),
+                SettingKnob(name="link_medium", value='"canvas"'),
+                SettingKnob(name="easy_round_numbers", value="[1,2]"),
+            ],
+        )
+        == "Veyru · No character budget · link_medium: canvas · easy_round_numbers: [1,2]"
+    )
 
 
 async def test_a_two_team_run_is_read_with_its_judged_teams_metric_names(tmp_path: Path) -> None:
@@ -134,6 +166,34 @@ async def test_an_unfinished_run_is_refused(tmp_path: Path) -> None:
     reasons = await refusal_reasons(tmp_path=tmp_path, runs=[run])
 
     assert reasons == ["veyru/100: the run has not finished: its log has no simulation_ended event"]
+
+
+async def test_a_run_without_chars_per_message_counts_in_every_value_but_that_one(
+    tmp_path: Path,
+) -> None:
+    measured = a_benchmark_run(run_number="100", model="gpt-6.2-sol")
+    silent = measured._replace(
+        run_number="101",
+        round_wins=[False, False, False],
+        reported_metrics=ALL_METRICS - {"mean_chars_per_message"},
+    )
+
+    snapshot = await publish(tmp_path=tmp_path, runs=[measured, silent])
+
+    [row] = snapshot.settings[0].models
+    assert row.mean_chars_per_message == pytest.approx(MEAN_CHARS_PER_MESSAGE)
+    assert row.round_success == pytest.approx((2 / 3 + 0) / 2)
+    assert [run.run_id for run in row.runs] == ["veyru/100", "veyru/101"]
+
+
+async def test_a_model_with_no_chars_per_message_in_any_run_has_none(tmp_path: Path) -> None:
+    run = a_benchmark_run(run_number="100", model="gpt-6.2-sol")._replace(
+        reported_metrics=ALL_METRICS - {"mean_chars_per_message"}
+    )
+
+    snapshot = await publish(tmp_path=tmp_path, runs=[run])
+
+    assert snapshot.settings[0].models[0].mean_chars_per_message is None
 
 
 async def test_a_run_whose_report_lacks_a_metric_is_refused(tmp_path: Path) -> None:

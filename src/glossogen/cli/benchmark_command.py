@@ -98,9 +98,9 @@ def _print_summary(snapshot: BenchmarkSnapshot) -> None:
     """Print each setting with its models and run counts, so the publisher can check them."""
     print(f"{snapshot.title}, glossogen commit {snapshot.glossogen_commit}")
     for setting in snapshot.settings:
-        knobs = ", ".join(f"{knob.name}={knob.value}" for knob in setting.setting_knobs)
-        print(f"{setting.scenario_name} {knobs}".rstrip())
+        print(setting.title)
         for model in setting.models:
             print(
-                f"  {model.provider}:{model.model} thinking={model.thinking} runs={len(model.runs)}"
+                f"  {model.display_name} ({model.maker}) as {model.provider}:{model.model}"
+                f" thinking={model.thinking} runs={len(model.runs)}"
             )

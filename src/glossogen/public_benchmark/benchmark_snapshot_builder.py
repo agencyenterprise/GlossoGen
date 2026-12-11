@@ -15,6 +15,7 @@ import orjson
 
 from glossogen.public_benchmark.benchmark_publish_refusal import PublishRefused
 from glossogen.public_benchmark.benchmark_run_values import ValuedRun, model_result
+from glossogen.public_benchmark.benchmark_setting_title import setting_title
 from glossogen.public_benchmark.benchmark_snapshot_models import (
     BenchmarkSetting,
     BenchmarkSnapshot,
@@ -41,14 +42,7 @@ def build_snapshot(
         first = setting_runs[0]
         configs_by_scenario.setdefault(first.run_id.scenario_name, []).append(first.scenario_config)
     settings = [
-        BenchmarkSetting(
-            scenario_name=setting_runs[0].run_id.scenario_name,
-            setting_knobs=_setting_knobs(
-                config=setting_runs[0].scenario_config,
-                sibling_configs=configs_by_scenario[setting_runs[0].run_id.scenario_name],
-            ),
-            models=_model_rows(runs=setting_runs),
-        )
+        _setting(runs=setting_runs, configs_by_scenario=configs_by_scenario)
         for setting_runs in runs_by_setting.values()
     ]
     return BenchmarkSnapshot(
@@ -81,6 +75,22 @@ def recorded_commit(runs: list[RecordedBenchmarkRun]) -> str:
     if reasons:
         raise PublishRefused(reasons=reasons)
     return next(iter(commits))
+
+
+def _setting(
+    runs: list[RecordedBenchmarkRun], configs_by_scenario: dict[str, list[dict[str, Any]]]
+) -> BenchmarkSetting:
+    """Return the setting that ``runs`` share, with its title and one row per model."""
+    scenario_name = runs[0].run_id.scenario_name
+    setting_knobs = _setting_knobs(
+        config=runs[0].scenario_config, sibling_configs=configs_by_scenario[scenario_name]
+    )
+    return BenchmarkSetting(
+        scenario_name=scenario_name,
+        title=setting_title(scenario_name=scenario_name, setting_knobs=setting_knobs),
+        setting_knobs=setting_knobs,
+        models=_model_rows(runs=runs),
+    )
 
 
 def _model_rows(runs: list[RecordedBenchmarkRun]) -> list[ModelResult]:

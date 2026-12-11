@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { ArrowLeft, Loader2, XCircle } from "lucide-react";
-import { formatDayHeader, humanize, withThinking } from "@/features/runs/format";
+import { formatDayHeader } from "@/features/runs/format";
 import { GITHUB_URL } from "@/features/landing/landing-page";
+import { rankRows, reasoningWords, sharedThinking } from "./benchmark-ranking";
 import {
   useBenchmarkSnapshot,
   type BenchmarkSetting,
@@ -11,8 +12,11 @@ import {
   type ModelResult,
 } from "./use-benchmark";
 
-/** A model as the tables tell models apart: provider, name and reasoning effort. */
-type ModelIdentity = Pick<ModelResult, "model" | "provider" | "thinking">;
+/** A model as the tables tell models apart (provider, id and reasoning effort), and its names. */
+type ModelIdentity = Pick<
+  ModelResult,
+  "model" | "provider" | "thinking" | "display_name" | "maker"
+>;
 
 function modelKey(model: ModelIdentity): string {
   return `${model.provider}:${model.model}:${String(model.thinking)}`;
@@ -28,6 +32,8 @@ function allModels(snapshot: BenchmarkSnapshot): ModelIdentity[] {
           model: model.model,
           provider: model.provider,
           thinking: model.thinking,
+          display_name: model.display_name,
+          maker: model.maker,
         });
       }
     }
@@ -47,14 +53,6 @@ function formatChars(value: number | null): string {
     return "";
   }
   return Math.round(value).toLocaleString("en-US");
-}
-
-function settingHeading(setting: BenchmarkSetting): string {
-  const knobs = setting.setting_knobs.map(knob => `${knob.name} = ${knob.value}`).join(", ");
-  if (knobs === "") {
-    return humanize(setting.scenario_name);
-  }
-  return `${humanize(setting.scenario_name)} · ${knobs}`;
 }
 
 const HEADER_CELL = "px-3 py-2 text-left text-[12px] font-medium text-muted-foreground";
@@ -80,15 +78,39 @@ function RunLinks({ result }: { result: ModelResult | null }) {
   );
 }
 
-function SettingTable({ setting, models }: { setting: BenchmarkSetting; models: ModelIdentity[] }) {
+function ModelCell({ model, showThinking }: { model: ModelIdentity; showThinking: boolean }) {
+  return (
+    <span title={`${model.model} via ${model.provider}`}>
+      <span className="font-medium">{model.display_name}</span>
+      <span className="ml-2 text-[12px] text-muted-foreground">
+        {model.maker ?? model.provider}
+        {showThinking ? ` · ${reasoningWords(model.thinking)}` : null}
+      </span>
+    </span>
+  );
+}
+
+function SettingTable({
+  setting,
+  models,
+  showThinking,
+}: {
+  setting: BenchmarkSetting;
+  models: ModelIdentity[];
+  showThinking: boolean;
+}) {
   const resultsByKey = new Map(setting.models.map(result => [modelKey(result), result]));
+  const rows = rankRows(
+    models.map(model => ({ model, result: resultsByKey.get(modelKey(model)) ?? null }))
+  );
   return (
     <section className="mt-10">
-      <h2 className="text-lg font-semibold tracking-tight">{settingHeading(setting)}</h2>
+      <h2 className="text-lg font-semibold tracking-tight">{setting.title}</h2>
       <div className="mt-3 overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-muted/40">
             <tr>
+              <th className={`${HEADER_CELL} w-10 text-right`}>Rank</th>
               <th className={HEADER_CELL}>Model</th>
               <th className={`${HEADER_CELL} text-right`}>Round success</th>
               <th className={`${HEADER_CELL} text-right`}>Chars per message</th>
@@ -98,13 +120,12 @@ function SettingTable({ setting, models }: { setting: BenchmarkSetting; models: 
             </tr>
           </thead>
           <tbody>
-            {models.map(model => {
-              const result = resultsByKey.get(modelKey(model)) ?? null;
+            {rows.map(({ model, result, rank }) => {
               return (
                 <tr key={modelKey(model)} className="border-b border-border last:border-b-0">
+                  <td className={`${NUMBER_CELL} text-muted-foreground`}>{rank ?? ""}</td>
                   <td className="px-3 py-2">
-                    <span className="font-medium">{withThinking(model.model, model.thinking)}</span>
-                    <span className="ml-2 text-[12px] text-muted-foreground">{model.provider}</span>
+                    <ModelCell model={model} showThinking={showThinking} />
                   </td>
                   <td className={NUMBER_CELL}>{formatShare(result?.round_success ?? null)}</td>
                   <td className={NUMBER_CELL}>
@@ -179,11 +200,14 @@ function ColumnGuide() {
 
 function SnapshotView({ snapshot }: { snapshot: BenchmarkSnapshot }) {
   const models = allModels(snapshot);
+  const thinking = sharedThinking(models.map(model => model.thinking));
   return (
     <>
       <h1 className="text-3xl font-bold tracking-tight">{snapshot.title}</h1>
       <p className="mt-3 max-w-3xl text-[15px] leading-relaxed text-muted-foreground">
-        Each table compares models on one scenario setting. A row averages one model&apos;s runs.
+        Each table compares models on one scenario setting. A row averages one model&apos;s runs,
+        and rows are ranked by round success, then by fewer characters per solved round.
+        {thinking === undefined ? null : ` Every model ran with ${reasoningWords(thinking)}.`}{" "}
         Published {formatDayHeader(snapshot.published_at)} from GlossoGen commit{" "}
         <a
           href={`${GITHUB_URL}/commit/${snapshot.glossogen_commit}`}
@@ -197,7 +221,12 @@ function SnapshotView({ snapshot }: { snapshot: BenchmarkSnapshot }) {
       </p>
       <ColumnGuide />
       {snapshot.settings.map(setting => (
-        <SettingTable key={settingHeading(setting)} setting={setting} models={models} />
+        <SettingTable
+          key={setting.title}
+          setting={setting}
+          models={models}
+          showThinking={thinking === undefined}
+        />
       ))}
     </>
   );

@@ -26,6 +26,11 @@ from glossogen.server.pdf.router import router as pdf_export_router
 from glossogen.server.public_benchmark.public_benchmark_router import (
     router as public_benchmark_router,
 )
+from glossogen.server.public_benchmark.published_benchmark_cache import (
+    MAX_CACHED_RUNS,
+    SNAPSHOT_TTL_SECONDS,
+    PublishedBenchmarkCache,
+)
 from glossogen.server.runs.analysis_record_cache import (
     RECORD_CACHE_MAX_RUNS,
     RECORD_CACHE_TTL_SECONDS,
@@ -209,8 +214,12 @@ def create_app(
         max_runs=RECORD_CACHE_MAX_RUNS,
     )
     app.state.feature_flags = runtime_config.feature_flags
-    app.state.public_benchmark_store = benchmark_store_for(
-        bucket=runtime_config.benchmark_bucket, runs_dir=runtime_config.runs_dir
+    app.state.public_benchmark_cache = PublishedBenchmarkCache(
+        store=benchmark_store_for(
+            bucket=runtime_config.benchmark_bucket, runs_dir=runtime_config.runs_dir
+        ),
+        snapshot_ttl_seconds=SNAPSHOT_TTL_SECONDS,
+        max_runs=MAX_CACHED_RUNS,
     )
     # Assigned before the lifespan can read them, whether or not MCP is mounted.
     app.state.oauth_storage = None

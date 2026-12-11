@@ -79,14 +79,20 @@ A setting is a group of runs from one scenario whose recorded knob values are al
 | The run finished | The event log ends with `simulation_ended`, with the reason `scenario_complete` |
 | All agents played one model | All `agent_registered` events name one model, provider and reasoning effort. The log has no `agent_swapped_mid_run` |
 | The scenario judged one team | The log has at least one `round_result_recorded` event. All of them name one team, such as `team_a`, or all name no team, as in a single-team scenario like `veyru` |
-| The run is scored | The report holds `round_success`, `mean_chars_per_message` and `mean_chars_per_round`. When the judged team has a name, the three metric names end with it, such as `round_success_team_a` |
+| The run is scored | The report holds `round_success` and `mean_chars_per_round`. When the judged team has a name, the metric names end with it, such as `round_success_team_a`. The report may also hold `mean_chars_per_message`. A report without `mean_chars_per_message` still passes, because that metric records nothing for a team that sent no message |
 | The runs share one commit | Each `simulation_started` event records the same commit, and no uncommitted changes under `src/` |
 
 The command lists each failed check and exits with an error. When no check fails, the command uploads each run's event log, and then the snapshot. The snapshot is the file that holds the page's tables. The command then prints each setting with its models and run counts.
 
-A run that differs from the others in any knob, `seed` included, forms its own setting. The page titles each setting with the knobs whose values differ between the scenario's settings, such as `round_time_budget_seconds = 150`.
+A run that differs from the others in any knob, `seed` included, forms its own setting. Each setting's table has a title, which starts with the scenario's name in sentence case, such as `Veyru` or `Spot the intersection`. When the scenario has more than one setting in the snapshot, the title adds each knob whose value differs between those settings. The title shows `round_time_budget_seconds` as `Budget: <value> characters per round`, such as `Veyru · Budget: 150 characters per round`. It shows the value -1 as `No character budget`. It shows any other knob as `name: value`.
 
-The page orders the settings by their first run in the manifest. Within a setting, it orders the models by their first run in the manifest. The page then lists the models of the first setting, followed by any new models of the next setting, and so on. Every table uses that order.
+The page places the settings in the order that the manifest first lists one of their runs. Every table lists each model of the snapshot. [Ranking](#ranking) says how a table orders its models.
+
+### Model names
+
+The page shows each model's name and its maker, the company that makes the model, such as `Claude Sonnet 5.5` and `Anthropic`. The provider is the API that the runs called, such as `openrouter`, and can differ from the maker. The name and the maker come from the display-name table in `src/glossogen/model_catalog/model_display_names.py`. The model id is the model name that the runs recorded, such as `claude-sonnet-5-5`. A model missing from the table shows its model id in place of a name, and its provider in place of a maker.
+
+**Add a new model to the display-name table before you publish its runs.** Publishing copies the name and maker into the snapshot, so a change to the table reaches the page at the next publish. The snapshot also keeps the model id and the provider. The page shows them when the pointer rests on a model's name.
 
 Publishing again replaces the snapshot. The store is the folder or bucket that holds the snapshot and the event logs. Event logs from an earlier snapshot stay in the store, but the server serves a run only when the current snapshot lists it.
 
@@ -119,21 +125,28 @@ The deployed server reads the benchmark from an S3-compatible bucket, such as a 
 2. Set the variables in the table on the backend service, and redeploy it. The server stops at startup when only some of them are set.
 3. On the machine with the runs, set the same variables in the shell and run `glossogen benchmark publish`. The command prints `Published to bucket <name> at <endpoint>`.
 
-The server reads the bucket on every request, so a new snapshot appears on the page without a redeploy.
+A new snapshot reaches the page without a redeploy. [What the page shows](#what-the-page-shows) says how soon.
 
 ## What the page shows
 
-The page has one table per setting. Each table has one row per model, provider and reasoning effort. A model with no runs in a setting gets an empty row in that setting's table.
+The page has one table per setting. Each table has one row per model, provider and reasoning effort. A model with no runs in a setting gets an empty row in that setting's table. A row's reasoning effort is the `agent_model_settings.thinking` value of its runs. When all rows in all tables have the same reasoning effort, the page states it once above the tables, such as `Every model ran with low reasoning`. Otherwise each row names its own reasoning effort. A row whose runs set no `thinking` value shows `default reasoning`.
 
 A solved round is a round that the scenario recorded as a success. In `spot_the_intersection`, a round is solved when each of Team A's viewers submits the right object. The simulated Team B uses fewer characters than Team A in every round, so Team B beats Team A in every round. The page still counts a round as solved when Team A found the right object.
 
 | Column | How it is computed | What it leaves out |
 |---|---|---|
+| Rank | The model's place in its table. [Ranking](#ranking) says how the page sets it | How many runs each average covers |
 | Round success | The share of judged rounds that the team solved in each run, averaged over the model's runs | How close an unsolved round came |
-| Chars per message | Each run's `mean_chars_per_message`, averaged over the runs | What the messages said |
+| Chars per message | Each run's `mean_chars_per_message`, averaged over the runs that have one | What the messages said, and the runs whose team sent no message |
 | Chars per round | Each run's `mean_chars_per_round`, averaged over the runs. A round with no message counts as 0 characters | Whether the team solved the round |
 | Chars per solved round | The characters sent per round, over the solved rounds of all the model's runs pooled together. A run with more solved rounds adds more rounds to the mean | Unsolved rounds. The cell is empty when the model solved no round |
-| Runs | Each run, with the rounds that it solved out of the rounds judged | |
+| Runs (rounds solved) | Each run, with the rounds that it solved out of the rounds judged | |
+
+### Ranking
+
+Each table ranks its models by round success, highest first. Models with equal round success are ordered by chars per solved round, lowest first. Models that tie on both values share a rank, and the next rank skips the tied places: two models at rank 1 are followed by rank 3. Models that solved no round all have a round success of 0 and no chars per solved round, so they share the last rank. A model with no runs in the setting has no round success there. It comes after them, with no rank.
+
+The rank compares the averages without adjusting them. It does not weigh how many runs each average covers. The Runs column shows that count.
 
 The page reads two routes, and neither needs a credential:
 
@@ -141,6 +154,10 @@ The page reads two routes, and neither needs a credential:
 |---|---|
 | `GET /api/public/benchmark` | The snapshot, or 404 before anything is published |
 | `GET /api/public/benchmark/runs/{scenario}/{run_number}` | One run, read from its stored event log. 404 for a run that the snapshot does not list |
+
+The server keeps the snapshot in memory for 30 seconds after it reads it. A request made 30 seconds or more after a publish gets the new snapshot, without a restart or a redeploy. A page that is already open keeps the snapshot that it loaded until the reader reloads it.
+
+On the first request for a run, the server reads the run's event log and keeps the result in memory. It keeps a limited number of runs, and drops the least recently requested run first. When the server reads a snapshot with a new publication time, it empties that memory.
 
 A run page shows what the event log holds: the messages, the agents and the round results. It has no evaluation panel and shows no cost.
 

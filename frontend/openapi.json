@@ -3584,6 +3584,10 @@
             "type": "string",
             "title": "Scenario Name"
           },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
           "setting_knobs": {
             "items": {
               "$ref": "#/components/schemas/SettingKnob"
@@ -3602,11 +3606,12 @@
         "type": "object",
         "required": [
           "scenario_name",
+          "title",
           "setting_knobs",
           "models"
         ],
         "title": "BenchmarkSetting",
-        "description": "One scenario at one set of knob values, and every model that played it.\n\n``setting_knobs`` lists the knobs whose values differ between this scenario's\nsettings in the snapshot, so it is empty when the scenario has one setting."
+        "description": "One scenario at one set of knob values, and every model that played it.\n\n``setting_knobs`` lists the knobs whose values differ between this scenario's\nsettings in the snapshot, so it is empty when the scenario has one setting.\n``title`` names the scenario and those knobs in words."
       },
       "BenchmarkSnapshot": {
         "properties": {
@@ -6297,6 +6302,21 @@
             "type": "string",
             "title": "Provider"
           },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "maker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maker"
+          },
           "thinking": {
             "anyOf": [
               {
@@ -6375,6 +6395,8 @@
         "required": [
           "model",
           "provider",
+          "display_name",
+          "maker",
           "thinking",
           "runs",
           "round_success",
@@ -6383,7 +6405,7 @@
           "chars_per_solved_round"
         ],
         "title": "ModelResult",
-        "description": "One model's runs in one setting, and the values averaged over them.\n\n``round_success`` is the mean over the runs of the fraction of judged rounds\nsolved. ``mean_chars_per_message`` and ``mean_chars_per_round`` are the means over\nthe runs of each run's ``mean_chars_per_message`` and ``mean_chars_per_round``\nscores. ``chars_per_solved_round`` is the mean of the characters sent per\nround over every round the team solved, in any of the runs; it is ``None`` when\nthe team solved no round."
+        "description": "One model's runs in one setting, and the values averaged over them.\n\n``model`` and ``provider`` are what the runs recorded. ``display_name`` and\n``maker`` come from the model catalog's display-name table; a model missing\nfrom it has its id as ``display_name`` and no ``maker``.\n\n``round_success`` is the mean over the runs of the fraction of judged rounds\nsolved. ``mean_chars_per_round`` is the mean over the runs of each run's\n``mean_chars_per_round`` score. ``mean_chars_per_message`` is the mean of the\n``mean_chars_per_message`` scores of the runs that have one, since a run whose\nchannel carried no message has none. ``chars_per_solved_round`` is the mean of\nthe characters sent per round over every round the team solved, in any of the\nruns; it is ``None`` when the team solved no round."
       },
       "MoveABoxActionSpan": {
         "properties": {
