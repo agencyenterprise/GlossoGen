@@ -390,6 +390,19 @@ Check a sample of the rounds that it pays with a stronger judge.
 
 With the judge flags, `train` and `eval` also count the read rounds under any reward.
 
+The judge's verdicts on a game are saved in `read_judge.json` in the game's run dir, one per
+judged round. A game with that file is not judged again, so a step that resumes pays the same
+rounds. The file does not record which judge model wrote it, so a changed
+`--read-judge-model` does not replace it. `read_win` pays the rounds that the file marks as
+`read` and that the players won. Check a sample of them with a stronger judge.
+
+A judge call can return an answer that does not fit the verdict schema, `GameReads`. The judge
+is then called again on that game, up to `JUDGE_ATTEMPTS` calls on the game, the first one
+included. If all of them return such an answer, the step stops before training, and `eval`
+stops before it records the test. Any other error from the judge stops the step on its first
+call. A game's verdicts are saved when its judge call succeeds, and a resumed step judges only
+the games that have no `read_judge.json`.
+
 ### Settings
 
 | Setting | Where |
@@ -598,6 +611,114 @@ Spindle's OpenAI route passes on a fixed list of request fields and drops every 
 `test_spindle_requests.py` holds a copy of that list from Spindle's source. It checks that the
 config's requests use only fields on the list. It does not notice a later change to Spindle's
 list.
+
+Spindle starts a sampler replica, which serves the model, on the first chat request after the
+server has been idle. In one measurement, with the model's weights already on the server, a
+replica took 13 minutes from start to its first answer. Spindle's `inference/sampling.py` sets
+`OPENAI_RETRY_TIMEOUT_SECONDS` to 900. In one test, a request sent while no replica was ready
+failed with HTTP 500 after 900 seconds. Before a `train` or `eval`, send chat requests until
+one gets an answer.
+
+The sampler app is the Modal app that holds the sampler replicas. Spindle's cleaner, a scheduled
+function on the Spindle server, stops a sampler app that no request has used for
+`pool_idle_timeout_s` seconds, 300 by default (Spindle's `configuration.py`). The cleaner skips
+the sampler app of a LoRA model whose training session is still open (`_cleanup_lora_pools` in
+Spindle's `providers/modal/app.py`). A `train` command holds an open session while it trains, so
+the cleaner does not stop the sampler app during the update.
+
+In one step on B300 GPUs, a sampler replica kept running for 2 hours after the step's last game.
+No chat request reached it in that time. The trainer waited for GPUs over the same 2 hours. It
+got them about 1 minute after the sampler app was stopped by hand with `modal app stop`. This
+was seen in one step.
+
+Once a step's last game has ended, stop the sampler app with `modal app stop <app name>`.
+`modal app list` shows its name, which ends in `-lora-<name>`. `<name>` is the `name` in the
+deploy config. The next chat request makes Spindle deploy the sampler app again. The new replica
+then needs its start-up time, 13 minutes in the measurement above, before it answers.
+
+### Run the loop on Modal
+
+The runner is a Modal app, `loop_runner_app.py`, with one function, `run_loop`. Each call of
+`run_loop` runs one `grpo_loop.py` command, such as `init`, `train` or `eval`, in a CPU container.
+You deploy the runner once, then start calls on it from a shell. A call keeps running when the
+machine that started it sleeps, goes offline or shuts down. It stops when the command exits, when
+you cancel it, or when Modal ends it after `TIMEOUT_SECONDS`, currently 24 hours.
+
+The commands that the runner has run use `--backend spindle`. Their container reaches the
+Spindle server through the server's URL. No command with `--backend modal`, the backend that
+uses `grpo_app.py`, has run on the runner.
+
+| Need | How |
+| --- | --- |
+| A name for the runner | `GRPO_LOOP_APP_NAME`, set in the shell that deploys the runner and starts calls. The deploy creates a volume with that name when the workspace has none. Each call mounts the volume at `/data` |
+| The API keys that `grpo_loop.py` reads | a Modal secret named `<app name>-keys`, created before `modal deploy`. It holds `TINKER_API_KEY`, and `ANTHROPIC_API_KEY` for the read judge |
+| The Spindle server's URL | `TINKER_BASE_URL`, exported in the shell that starts calls, as in [Run it on Spindle](#run-it-on-spindle). The container does not see that shell's variables, so the shell puts the URL into `--arguments` |
+
+```bash
+export GRPO_LOOP_APP_NAME=<app name>
+uv run --no-sync modal secret create $GRPO_LOOP_APP_NAME-keys \
+  TINKER_API_KEY=... ANTHROPIC_API_KEY=...
+
+uv run --no-sync modal deploy modal/grpo/loop_runner_app.py
+
+SPINDLE="--backend spindle --spindle-url $TINKER_BASE_URL --spindle-model zai-org/GLM-5.3-Flash
+  --spindle-api-key-env TINKER_API_KEY --run glm-read-win --records-dir /data/records"
+
+uv run --no-sync python modal/grpo/loop_runner_app.py --log-name glm-read-win-init \
+  --arguments "init $SPINDLE"
+
+uv run --no-sync python modal/grpo/loop_runner_app.py --log-name glm-read-win-0 \
+  --after <the id that the init line printed> \
+  --arguments "train $SPINDLE --runs-dir /data/runs \
+    --game-config modal/grpo/signal_game_shapes_glm.json --concurrency 8 --reward read_win \
+    --read-judge-model claude-haiku-5-5 --read-judge-provider anthropic \
+    --last-step 0 --first-seed 1009 --seeds-per-step 16 --games-per-seed 6"
+
+uv run --no-sync modal volume get $GRPO_LOOP_APP_NAME logs/glm-read-win-0.log .
+uv run --no-sync modal volume get $GRPO_LOOP_APP_NAME runs runs/rl_training
+```
+
+Each `python modal/grpo/loop_runner_app.py` command starts one call and prints
+`started <call id>`. `--log-name` names the call's log on the volume, and `--arguments` holds the
+whole `grpo_loop.py` command line. The example creates the run `glm-read-win`, then trains its
+step 0 (`--last-step 0`) on seeds 1009 to 1024 with the `read_win` reward.
+
+`modal deploy` builds the runner's image from a copy of the working tree, uncommitted edits
+included. The copy leaves out `.git`, `runs`, `frontend`, `.env` and the other paths in the
+`IGNORED` list of `loop_runner_app.py`. The image installs the locked dependencies.
+`--game-config` takes a path relative to the repository root. `--runs-dir` and `--records-dir`
+take paths on the volume, under `/data`.
+
+Deploy only while no call runs. Code that you edit after a deploy runs only after the next
+deploy. In one deploy made while a call ran, Modal ran that call again on the new code, and the
+call failed because the parameters of `run_loop` had changed. `run_loop` is non-preemptible,
+which means that Modal does not stop a call to free its machine for other work. A 24-hour step
+therefore runs on one machine from start to end.
+
+A call appends the output of `grpo_loop.py` to `logs/<log name>.log` on the volume. Every 2
+minutes, and when `grpo_loop.py` exits, the call saves the volume's changes, which Modal calls a
+commit. A file that the loop writes, the log included, reaches the volume about 2 minutes after
+the write, plus the time the commit takes. The runner makes no final commit when a call is
+cancelled or reaches the time limit, so such a call can lose its last 2 minutes of files.
+
+To go on after a call ended early, start the same command again. `train` then resumes from the
+records in `--records-dir`, as [Resuming after a stop](#resuming-after-a-stop) describes, and
+the call appends to the same log.
+
+To cancel a call, run `modal.FunctionCall.from_id("<call id>").cancel()` with
+`uv run --no-sync python` from the repository root.
+
+`--after <call id>` makes a call start its command only after an earlier call has ended. The
+call reloads the volume after the earlier call ends, so that it sees the earlier call's files.
+It then acts on how the earlier call ended:
+
+| The earlier call | This call |
+| --- | --- |
+| its command exited 0 | runs its own command |
+| its command exited with another code | writes `not run: call <id> returned <code>` to its log and returns that code |
+| was cancelled or reached the time limit | fails before it writes to its log |
+
+The wait counts towards the call's own time limit.
 
 ### How the spindle backend differs
 

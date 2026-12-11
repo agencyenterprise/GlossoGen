@@ -9,7 +9,11 @@ the other player took them to mean that item, and went to it.
 from pathlib import Path
 from typing import Literal
 
+import aiofiles
+import aiofiles.os
 from pydantic import BaseModel
+from pydantic_ai.exceptions import UnexpectedModelBehavior
+from tenacity import retry, retry_if_exception_type, stop_after_attempt
 
 from glossogen.llm.provider import LLMMessage, LLMProvider
 from glossogen.models.event import LLMResponseReceived, SimulationEvent
@@ -22,9 +26,13 @@ from glossogen.template_renderer import TemplateRenderer
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 SYSTEM_TEMPLATE = "read_judge_system.jinja"
+READS_FILE = "read_judge.json"
 THINKING_CHARS = 1500
 TEXT_CHARS = 600
 PLAYERS = ("player_a", "player_b")
+JUDGE_ATTEMPTS = 3
+"""How many times the judge is called on one game whose answers do not fit ``GameReads``. The step
+stops after the last failed call."""
 
 
 class RoundRead(BaseModel):
@@ -156,13 +164,42 @@ def system_prompt(*, events: list[SimulationEvent]) -> str:
     )
 
 
+@retry(
+    retry=retry_if_exception_type(UnexpectedModelBehavior),
+    stop=stop_after_attempt(JUDGE_ATTEMPTS),
+    reraise=True,
+)
 async def judge_game(*, events: list[SimulationEvent], provider: LLMProvider) -> GameReads:
-    """The judge's verdicts on the game's rounds with extra moves."""
+    """The judge's verdicts on the game's rounds with extra moves. A call whose answer does not
+    fit ``GameReads`` is sent again, up to ``JUDGE_ATTEMPTS`` calls."""
     return await provider.generate_structured(
         system_prompt=system_prompt(events=events),
         messages=[LLMMessage(role="user", content=game_record(events=events))],
         output_schema=GameReads,
     )
+
+
+async def saved_reads(*, run_dir: Path) -> GameReads | None:
+    """The verdicts saved in the game's run dir, or None when the judge has not read the game."""
+    path = run_dir / READS_FILE
+    if not await aiofiles.os.path.exists(path):
+        return None
+    async with aiofiles.open(path) as handle:
+        return GameReads.model_validate_json(await handle.read())
+
+
+async def game_reads(
+    *, run_dir: Path, events: list[SimulationEvent], provider: LLMProvider
+) -> GameReads:
+    """The verdicts saved in the game's run dir; otherwise the judge's verdicts, saved there, so
+    that a resumed step pays the same rounds."""
+    saved = await saved_reads(run_dir=run_dir)
+    if saved is not None:
+        return saved
+    reads = await judge_game(events=events, provider=provider)
+    async with aiofiles.open(run_dir / READS_FILE, mode="w") as handle:
+        await handle.write(reads.model_dump_json(indent=2))
+    return reads
 
 
 def read_rounds(*, events: list[SimulationEvent], reads: GameReads) -> frozenset[int]:

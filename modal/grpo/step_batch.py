@@ -9,12 +9,13 @@ the trained seats of each finished game (token_sequences.py).
 import asyncio
 from collections import defaultdict
 from collections.abc import Callable
+from pathlib import Path
 from typing import NamedTuple
 
 from grpo_records import TrainingSequence
 from loop_services import SCENARIO, Game, LoopSettings
 from partner import Partner, trained_seats
-from read_judge import judge_game, read_rounds
+from read_judge import game_reads, read_rounds
 from signal_game_rewards import GameOutcome, PlayerRound, Reward, game_outcome, player_score
 from token_sequences import game_sequences
 
@@ -72,17 +73,26 @@ async def finished_games(
     gate = asyncio.Semaphore(READ_JUDGE_CONCURRENCY)
     return list(
         await asyncio.gather(
-            *[judged(game=game, read_judge=read_judge, gate=gate) for game in finished]
+            *[
+                judged(
+                    game=game,
+                    run_dir=settings.runs_dir / game.game.run_id,
+                    read_judge=read_judge,
+                    gate=gate,
+                )
+                for game in finished
+            ]
         )
     )
 
 
 async def judged(
-    *, game: FinishedGame, read_judge: LLMProvider, gate: asyncio.Semaphore
+    *, game: FinishedGame, run_dir: Path, read_judge: LLMProvider, gate: asyncio.Semaphore
 ) -> FinishedGame:
-    """The game with the rounds that ``read_judge`` marked as reads in its outcome."""
+    """The game with the rounds that ``read_judge`` marked as reads in its outcome. The verdicts
+    are saved in the game's run dir, and a game judged before keeps its saved verdicts."""
     async with gate:
-        reads = await judge_game(events=game.events, provider=read_judge)
+        reads = await game_reads(run_dir=run_dir, events=game.events, provider=read_judge)
     marked = read_rounds(events=game.events, reads=reads)
     return game._replace(outcome=game.outcome._replace(read_rounds=marked))
 

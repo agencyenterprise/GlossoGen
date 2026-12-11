@@ -25,6 +25,7 @@ each backend and the results of our runs.
 | `spindle_backend.py` | The `spindle` backend: a Spindle server's OpenAI route for the games, and its Tinker trainer |
 | `spindle_batch.py` | A step's batch as Tinker data for the `importance_sampling` loss, the logprob check and ratio cap before the update, and the step's metrics |
 | `spindle_records.py` | A spindle run's settings and each adapter's `tinker://` paths, in the run's folder of the records dir |
+| `loop_runner_app.py` | A Modal app that runs one `grpo_loop.py` command in a CPU container and keeps the command's runs, records and log on a Modal volume |
 | `game_sets.py` | A step's or a test's games: their seed configs, logs and labels, played a few at a time |
 | `game_ledger.py` | The games that ended, which a resumed step reuses, and the games that were playing when the loop stopped |
 | `step_batch.py` | A step's finished games, their advantages, and the training batch |
@@ -33,7 +34,7 @@ each backend and the results of our runs.
 | `adapter_names.py` | The model name under which the modal policy server plays an adapter, and the adapter's path on the volume |
 | `base_model_partner.json` | A partner file that puts the base model in `player_b` |
 | `signal_game_rewards.py` | The signal_game rewards, `win`, `first_item` and `read_win` |
-| `read_judge.py` | The LLM judge that marks each round in which one player read the other's code, and the game record it reads; its instructions are `prompts/read_judge_system.jinja` |
+| `read_judge.py` | The LLM judge that marks each round in which one player read the other's code, the game record it reads, and its verdicts saved in each game's run dir; its instructions are `prompts/read_judge_system.jinja` |
 | `first_item_baselines.py` | The random-square and start-square baselines of `first_item`, per step |
 | `token_sequences.py` | Training sequences from the token ids that a game logged |
 | `signal_game_shapes.json` | The game config for Qwen3.8-27B on vLLM: shapes on a 3×3 grid, 10 rounds, `record_token_ids` on, `self_hosted_strict_tools` off |
@@ -46,7 +47,7 @@ each backend and the results of our runs.
 | `test_spindle_batch.py` | Tests of the spindle backend's datums, loss scaling, step metrics, logprob check, ratio cap and token file |
 | `test_spindle_steps.py` | Whole steps on the spindle backend over a fake Tinker server: the next step plays the new sampler path, an `eval` in a new process, a resumed run, `init` from another run, and the command-line flags |
 | `test_spindle_requests.py` | The request fields that a GLM player sends under `signal_game_shapes_glm.json`, against a scripted SGLang server |
-| `test_read_judge.py` | Tests of the read judge's game record and verdicts, the `read_win` reward and the read counts, with a scripted judge |
+| `test_read_judge.py` | Tests of the read judge's game record and verdicts, the saved verdicts, the `read_win` reward and the read counts, with a scripted judge |
 | `design_notes.md` | Designs of features that the loop does not have: a trained adapter for each seat, and a new game in each free slot |
 
 The repository's test suite does not run these tests. Run the loop's tests with:

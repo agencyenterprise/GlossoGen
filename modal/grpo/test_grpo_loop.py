@@ -263,6 +263,7 @@ def test_the_modules_that_run_on_modal_parse_as_python_3_12() -> None:
         "grpo_records.py",
         "adapter_loader.py",
         "trained_adapters.py",
+        "loop_runner_app.py",
     )
     for name in modal_modules:
         source = (Path(__file__).parent / name).read_text()

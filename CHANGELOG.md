@@ -16,13 +16,19 @@ the commit log.
   With `--read-judge-model` and `--read-judge-provider`, `train` and `eval` have an LLM
   judge read each finished game for its read rounds (`modal/grpo/read_judge.py`), and
   `steps.jsonl` and `eval.jsonl` count them. `--reward read_win` scores a won round
-  only when the judge marked it as a read. See
+  only when the judge marked it as a read. The verdicts are saved in each game's
+  `read_judge.json`, and a resumed step reuses them. See
   [Training a model with RL](docs/rl-training.md#rewards).
 - **A spindle step checks the trainer's logprobs against the sampler's before it
   updates.** It saves both for each answer token in `token_logprobs.npz`, stops when
   they differ by more than `spindle_batch.py` allows, and caps each ratio at 5 before
   the update. See
   [How the spindle backend differs](docs/rl-training.md#how-the-spindle-backend-differs).
+- **The RL loop can run on Modal with the spindle backend.** `modal/grpo/loop_runner_app.py`
+  runs one `grpo_loop.py` command in a CPU container and keeps its runs, records and log on
+  a Modal volume. Once started on the deployed app, the command keeps running when the
+  machine that started it is off, for up to 24 hours per call. See
+  [Run the loop on Modal](docs/rl-training.md#run-the-loop-on-modal).
 - **The RL loop trains on a Spindle server with `--backend spindle`.**
   `grpo_loop.py` plays the games on the server's OpenAI route and trains
   through the Tinker API with the `importance_sampling` loss. Each adapter
