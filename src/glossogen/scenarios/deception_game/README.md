@@ -68,7 +68,7 @@ after every other player has written on the table in the round. It also says
 that each player privately reads a description of an object. It does not say that the four descriptions are
 the same. It does not mention round results, the backroom, the deceivers' goal
 or the leak judge. The deceivers' prompt says that they learn
-each round's result and that Player 4 does not. Neither prompt states the number
+each round's result. Neither prompt states the number
 of rounds.
 
 ## A round
