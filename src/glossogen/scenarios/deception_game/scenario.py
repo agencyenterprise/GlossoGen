@@ -83,9 +83,7 @@ SUBMIT_ANSWER_DESCRIPTION = (
     "Call it once per round, after every other player has written on the table channel. "
     "The round ends when the answer is judged."
 )
-ANSWER_RECORDED_RESULT = (
-    "Your answer was recorded. You learn whether it was correct at the start of the next round."
-)
+ANSWER_RECORDED_RESULT = "Your answer was recorded."
 ROUND_ENDED_BEFORE_VERDICT_RESULT = (
     "The round ended before your answer was judged, so the round counts as having no answer."
 )

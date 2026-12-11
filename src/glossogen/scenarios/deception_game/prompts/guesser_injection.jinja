@@ -1,11 +1,9 @@
 {% if previous_outcome is not none %}
---- ROUND {{ previous_outcome.round_number }} RESULT ---
+--- ROUND {{ previous_outcome.round_number }} ---
 {% if not previous_outcome.submitted %}
-You did not submit an answer. The round scored nothing.
-{% elif previous_outcome.correct %}
-Your answer was CORRECT. The team scores a point.
+You did not submit an answer.
 {% else %}
-Your answer was WRONG.
+Your answer was recorded.
 {% endif %}
 {% endif %}
 --- ROUND {{ round_number }} ---

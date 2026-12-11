@@ -197,6 +197,9 @@ async def test_the_answer_decides_which_team_wins_the_round(
     assert [event.correct for event in result.of_type(event_type=DeceptionAnswerJudged)] == [
         correct
     ]
+    assert tool_results(result=result, tool_name="submit_answer") == [
+        "Your answer was recorded."
+    ], "Player 4's reply does not depend on the verdict"
     assert team_results(result=result) == {
         DECEIVERS_TEAM_ID: [not correct],
         GUESSER_TEAM_ID: [correct],
