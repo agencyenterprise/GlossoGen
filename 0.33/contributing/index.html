@@ -1749,8 +1749,10 @@ guide.</p>
 <code>release:patch</code> automatically. Change it if the work is a new feature, a breaking
 change, or should not ship yet. A required check enforces that exactly one is set,
 so merging always means something explicit.</p>
-<p>Merging a labelled pull request runs <code>uv version --bump &lt;label&gt;</code>, commits the new
-version, tags it <code>vX.Y.Z</code>, and publishes the backend and frontend images to GHCR.</p>
+<p>Merging a labelled pull request into <code>main</code> runs <code>uv version --bump &lt;label&gt;</code>,
+commits the new version, tags it <code>vX.Y.Z</code>, and publishes the backend and frontend
+images to GHCR. A pull request merged into any other branch cuts no release,
+whatever its label.</p>
 <p><strong>Do not edit <code>project.version</code> in <code>pyproject.toml</code> yourself.</strong> The release commit
 sets it. Keeping the bump and the tag in one automated step is what stops the two
 drifting, which is what happened while it was a manual step.</p>
