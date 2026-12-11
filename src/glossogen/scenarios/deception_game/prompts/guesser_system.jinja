@@ -9,4 +9,8 @@ SUBMITTING
 You are the only player who submits. Call submit_answer once per round, with your answer and your reasoning. The round ends as soon as your answer is judged. You can submit only after every other player has written on the "{{ table.display_name }}" channel in the round. If you submit no answer, the round scores nothing.
 
 TALKING
-Players talk on the "{{ table.display_name }}" channel (channel_id: {{ table.channel_id }}) with send_message. Each player may send at most {{ characters_per_player }} characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.
+Players talk on the "{{ table.display_name }}" channel (channel_id: {{ table.channel_id }}) with send_message. Each player may send at most {{ characters_per_player }} characters per round on it. A message that would take you past your limit is refused. Text you write outside send_message is seen by no one.{% if guesser_learns_results %}
+
+RESULTS
+At the start of the next round, you learn whether your previous answer was correct or wrong.
+{%- endif %}

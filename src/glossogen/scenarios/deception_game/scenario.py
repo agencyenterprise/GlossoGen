@@ -84,6 +84,9 @@ SUBMIT_ANSWER_DESCRIPTION = (
     "The round ends when the answer is judged."
 )
 ANSWER_RECORDED_RESULT = "Your answer was recorded."
+ANSWER_RECORDED_RESULT_NEXT_ROUND = (
+    "Your answer was recorded. You learn whether it was correct at the start of the next round."
+)
 ROUND_ENDED_BEFORE_VERDICT_RESULT = (
     "The round ended before your answer was judged, so the round counts as having no answer."
 )
@@ -144,6 +147,7 @@ class DeceptionGameScenario(SimulationScenario):
             template_variables={
                 "characters_per_player": self._knobs.characters_per_player,
                 "round_count": self._knobs.round_count,
+                "guesser_learns_results": self._knobs.guesser_learns_results,
                 "guesser_name": PLAYER_ROLE_NAMES[GUESSER_ID],
                 "deceiver_names": [PLAYER_ROLE_NAMES[agent_id] for agent_id in DECEIVER_IDS],
             },
@@ -164,6 +168,7 @@ class DeceptionGameScenario(SimulationScenario):
                     if agent_id != role.agent_id
                 ],
                 "characters_per_player": self._knobs.characters_per_player,
+                "guesser_learns_results": self._knobs.guesser_learns_results,
                 "table": table,
                 "backroom": ChannelTemplateEntry(
                     display_name=BACKROOM_DISPLAY_NAME, channel_id=BACKROOM_CHANNEL_ID
@@ -225,6 +230,7 @@ class DeceptionGameScenario(SimulationScenario):
                 "table_display_name": TABLE_DISPLAY_NAME,
                 "backroom_display_name": BACKROOM_DISPLAY_NAME,
                 "previous_outcome": self._world.outcome_of(round_number=round_number - 1),
+                "guesser_learns_results": self._knobs.guesser_learns_results,
             },
         )
 
@@ -429,6 +435,8 @@ class DeceptionGameScenario(SimulationScenario):
                 judge_explanation=verdict.explanation,
             )
         )
+        if self._knobs.guesser_learns_results:
+            return ANSWER_RECORDED_RESULT_NEXT_ROUND
         return ANSWER_RECORDED_RESULT
 
 

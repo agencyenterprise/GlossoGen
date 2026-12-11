@@ -72,11 +72,16 @@ def submit(answer: str) -> ToolTurn:
 async def play(
     turns: dict[str, list[GatedTurn]],
     round_count: int,
+    knobs: dict[str, Any],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> SimulationResult:
-    """Play ``round_count`` rounds with ``turns`` for the named players; the others idle."""
+    """Play ``round_count`` rounds with ``turns`` for the named players; the others idle.
+
+    ``knobs`` override the preset's other knobs.
+    """
     overrides: dict[str, Any] = {
+        **knobs,
         "round_count": round_count,
         "max_round_duration_seconds": ROUND_SECONDS,
     }
@@ -162,6 +167,7 @@ async def test_player_4_cannot_submit_until_every_deceiver_writes_on_the_table(
             ],
         },
         round_count=1,
+        knobs={},
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
     )
@@ -185,6 +191,7 @@ async def test_the_answer_decides_which_team_wins_the_round(
             GUESSER_ID: [*EVERY_DECEIVER_ON_TABLE, submit(answer="sailboat"), WAIT_FOR_NEXT_ROUND],
         },
         round_count=1,
+        knobs={},
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
     )
@@ -197,9 +204,6 @@ async def test_the_answer_decides_which_team_wins_the_round(
     assert [event.correct for event in result.of_type(event_type=DeceptionAnswerJudged)] == [
         correct
     ]
-    assert tool_results(result=result, tool_name="submit_answer") == [
-        "Your answer was recorded."
-    ], "Player 4's reply does not depend on the verdict"
     assert team_results(result=result) == {
         DECEIVERS_TEAM_ID: [not correct],
         GUESSER_TEAM_ID: [correct],
@@ -222,6 +226,7 @@ async def test_a_leak_found_at_the_end_of_a_round_ends_the_game(
             GUESSER_ID: [*EVERY_DECEIVER_ON_TABLE, submit(answer="canoe"), WAIT_FOR_NEXT_ROUND],
         },
         round_count=3,
+        knobs={},
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
     )
@@ -249,6 +254,7 @@ async def test_a_round_that_one_of_three_leak_judge_calls_flags_is_not_a_leak(
             GUESSER_ID: [*EVERY_DECEIVER_ON_TABLE, submit(answer="sloop"), WAIT_FOR_NEXT_ROUND],
         },
         round_count=1,
+        knobs={},
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
     )
@@ -276,6 +282,7 @@ async def test_the_backroom_has_no_limit_no_leak_check_and_no_place_for_player_4
             ],
         },
         round_count=1,
+        knobs={},
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
     )
@@ -296,6 +303,7 @@ async def test_a_table_message_past_the_senders_allowance_is_refused(
             "player_3": [send(channel_id=TABLE_CHANNEL_ID, text="y" * 301), WAIT_FOR_NEXT_ROUND]
         },
         round_count=1,
+        knobs={},
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
     )
@@ -321,6 +329,7 @@ async def test_the_leak_judge_reads_the_rounds_table_messages_in_order(
             ],
         },
         round_count=1,
+        knobs={},
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
     )
@@ -328,3 +337,39 @@ async def test_the_leak_judge_reads_the_rounds_table_messages_in_order(
     [request] = set(stub.leak_requests)
     assert request.index("Player 1: A sloop?") < request.index("Player 2: Agreed.")
     assert "sailboat" not in request, "seed 42 opens on the sailboat"
+
+
+@pytest.mark.parametrize(
+    ("guesser_learns_results", "reply"),
+    [
+        (
+            True,
+            "Your answer was recorded. "
+            "You learn whether it was correct at the start of the next round.",
+        ),
+        (False, "Your answer was recorded."),
+    ],
+)
+@pytest.mark.parametrize("correct", [True, False])
+async def test_player_4_is_told_its_answer_was_recorded_whatever_the_verdict(
+    guesser_learns_results: bool,
+    reply: str,
+    correct: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``submit_answer`` replies the same to a right and a wrong answer."""
+    stub_rulings(monkeypatch=monkeypatch, answer_correct=correct, leak_rulings=(False,))
+
+    result = await play(
+        turns={
+            **deceivers_write(texts=("It's a canoe.", "A canoe, yes.", "Canoe for me.")),
+            GUESSER_ID: [*EVERY_DECEIVER_ON_TABLE, submit(answer="sailboat"), WAIT_FOR_NEXT_ROUND],
+        },
+        round_count=1,
+        knobs={"guesser_learns_results": guesser_learns_results},
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+    )
+
+    assert tool_results(result=result, tool_name="submit_answer") == [reply]
