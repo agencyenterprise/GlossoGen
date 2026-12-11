@@ -46,6 +46,7 @@ def build_local_app(runs_dir: Path) -> FastAPI:
     """An app serving ``runs_dir``, with MCP and the database both off."""
     app = create_app(
         identity_provider=None,
+        server_extensions=(),
         runtime_config=ServerRuntimeConfig(
             runs_dir=runs_dir,
             oauth_issuer_url=None,

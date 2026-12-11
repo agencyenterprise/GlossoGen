@@ -18,6 +18,7 @@ from glossogen.scenario_contract.scenario_sources import (
 )
 from glossogen.server.access_log_redaction import redact_credentials_in_access_log
 from glossogen.server.app_factory import create_app
+from glossogen.server.extensions.server_extension_loader import load_server_extensions
 from glossogen.server.identity.identity_provider_loader import load_identity_provider
 from glossogen.server.server_runtime_config import load_server_runtime_config
 
@@ -26,5 +27,6 @@ redact_credentials_in_access_log()
 load_configured_scenario_catalog_unless_loaded()
 app = create_app(
     identity_provider=load_identity_provider(),
+    server_extensions=load_server_extensions(),
     runtime_config=load_server_runtime_config(),
 )
