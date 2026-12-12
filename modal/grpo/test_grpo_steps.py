@@ -15,12 +15,12 @@ from typing import Any, NamedTuple
 import pytest
 from adapter_loader import AdapterRequest, LoadedAdapters
 from game_ledger import ABANDONED_LABEL
-from grpo_loop import EvalPlan, StepPlan, evaluate, train
+from grpo_loop import EvalPlan, StepPlan, evaluate, parser, start_from, train
 from grpo_records import BASE_MODEL
 from loop_fakes import SAMPLED_LOGPROB, FakeBackend, FakeVllm, ScriptedGameLauncher
 from loop_records import EvalRecord
-from loop_services import GameSpec, Loop, LoopSettings
-from partner import Partner
+from loop_services import Game, GameSpec, Loop, LoopSettings, StartFrom
+from partner import Partner, PartnerAdapter
 from signal_game_rewards import Reward
 from token_sequences import recorded_responses
 
@@ -75,7 +75,6 @@ def loop_on_fakes(
     """A loop whose services are fakes, with its folders under ``tmp_path``."""
     load_configured_scenario_catalog_unless_loaded()
     settings = LoopSettings(
-        app_name="app",
         run_name=RUN,
         runs_dir=tmp_path / "runs",
         records_dir=tmp_path / "records",
@@ -90,10 +89,10 @@ def loop_on_fakes(
         fail_after_saving=fail_after_saving,
     )
     launcher = ScriptedGameLauncher(
-        settings=settings, backend=backend, monkeypatch=monkeypatch, interrupt=interrupt
+        settings=settings, server=backend, monkeypatch=monkeypatch, interrupt=interrupt
     )
     return LoopUnderTest(
-        loop=Loop(settings=settings, backend=backend, launcher=launcher),
+        loop=Loop(settings=settings, backend=backend, launcher=launcher, read_judge=None),
         backend=backend,
         launcher=launcher,
     )
@@ -103,7 +102,7 @@ def resumed(*, tested: LoopUnderTest, monkeypatch: pytest.MonkeyPatch) -> LoopUn
     """The same run in a new loop process: the same folders, app and policy server."""
     launcher = ScriptedGameLauncher(
         settings=tested.loop.settings,
-        backend=tested.backend,
+        server=tested.backend,
         monkeypatch=monkeypatch,
         interrupt=never_interrupt,
     )
@@ -249,6 +248,7 @@ async def test_a_frozen_partner_trains_only_the_other_seat(
             model=BASE_MODEL, provider=Provider.SELF_HOSTED, model_settings=None
         ),
         base_url=None,
+        adapter=None,
     )
     tested = loop_on_fakes(
         tmp_path=tmp_path,
@@ -275,6 +275,36 @@ async def test_a_frozen_partner_trains_only_the_other_seat(
         assert f"partner={BASE_MODEL}" in read_run_labels(run_dir=run_dir)
     assert answers["player_b"] > 0
     assert line["answers"] == answers["player_a"]
+
+
+async def test_an_adapter_partner_stays_loaded_beside_the_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = PartnerAdapter(run="coded", step=10)
+    partner = Partner(
+        seat="player_a",
+        model_override=AgentModelOverride(
+            model=adapter.model_name(), provider=Provider.SELF_HOSTED, model_settings=None
+        ),
+        base_url=None,
+        adapter=adapter,
+    )
+    tested = loop_on_fakes(
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        partner=partner,
+        kl_at={},
+        fail_after_saving=set(),
+        interrupt=never_interrupt,
+    )
+
+    await train(loop=tested.loop, plan=plan(partner=partner, overlap=True), last_step=1)
+
+    assert [line["trained_seats"] for line in step_lines(tested=tested)] == [
+        ["player_b"],
+        ["player_b"],
+    ]
+    assert "coded-step10" in tested.backend.vllm.loaded
 
 
 async def test_a_run_stopped_while_a_game_played_resumes_and_trains_each_game_once(
@@ -410,6 +440,33 @@ async def test_train_tests_every_second_adapter_as_the_eval_command_does(
     assert len(eval_lines(tested=tested)) == 2
 
 
+class FailingLauncher:
+    """Fails every game before it gets a run id, as a game without its provider's key does."""
+
+    async def play(self, *, spec: GameSpec) -> Game:
+        """Raise as the launcher does for a game that exits before printing its run id."""
+        raise RuntimeError(f"{spec.log_path.name}: exited 1 before a run id")
+
+
+async def test_a_test_whose_games_fail_exits_and_records_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tested = loop_on_fakes(
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        partner=None,
+        kl_at={},
+        fail_after_saving=set(),
+        interrupt=never_interrupt,
+    )
+    failing = tested.loop._replace(launcher=FailingLauncher())
+
+    with pytest.raises(SystemExit, match="0 of 2 games finished"):
+        await evaluate(loop=failing, step=0, games_per_seed=1, seeds=[45, 46], partner=None)
+
+    assert not (tested.loop.settings.records_dir / RUN / "eval.jsonl").exists()
+
+
 async def test_a_test_that_a_stop_cut_off_runs_when_training_resumes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -445,3 +502,51 @@ async def test_a_test_that_a_stop_cut_off_runs_when_training_resumes(
         game.seed for game in again.launcher.played if game.adapter == 2 and game.seed < 1000
     ]
     assert retested == [46]
+
+
+def test_init_records_the_run_step_and_optimizer_choice_it_starts_from() -> None:
+    arguments = parser().parse_args(
+        args=[
+            "init",
+            "--backend",
+            "modal",
+            "--app",
+            "app",
+            "--run",
+            "new-run",
+            "--start-from-run",
+            "old-run",
+            "--start-from-step",
+            "72",
+            "--start-from-optimizer",
+            "fresh",
+        ]
+    )
+    assert start_from(arguments=arguments) == StartFrom(run="old-run", step=72, optimizer="fresh")
+
+
+def test_init_refuses_a_start_without_the_optimizer_choice() -> None:
+    arguments = parser().parse_args(
+        args=[
+            "init",
+            "--backend",
+            "modal",
+            "--app",
+            "app",
+            "--run",
+            "new-run",
+            "--start-from-run",
+            "old-run",
+            "--start-from-step",
+            "72",
+        ]
+    )
+    with pytest.raises(SystemExit, match="go together"):
+        start_from(arguments=arguments)
+
+
+def test_init_without_a_start_starts_from_the_untrained_adapter() -> None:
+    arguments = parser().parse_args(
+        args=["init", "--backend", "modal", "--app", "app", "--run", "new-run"]
+    )
+    assert start_from(arguments=arguments) is None

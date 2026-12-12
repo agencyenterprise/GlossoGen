@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from glossogen.scenarios.signal_game.ids import AGENT_IDS, PLAYER_A, PLAYER_B
 from glossogen.scenarios.signal_game.scenario import SignalGameScenario
 
-CODE_LEVELS = ["code", "code_and_roles", "code_roles_and_example"]
+CODE_LEVELS = ["code", "code_and_roles", "code_and_one_item", "code_roles_and_example"]
 
 
 def _config(protocol_help: str | None, item_knobs: dict[str, int]) -> dict[str, object]:
@@ -72,11 +72,20 @@ def test_both_players_get_the_same_numbers_although_their_lists_differ() -> None
 @pytest.mark.parametrize("protocol_help", CODE_LEVELS)
 def test_only_the_role_levels_say_who_sends(protocol_help: str) -> None:
     prompts = _system_prompts(protocol_help=protocol_help, item_knobs=SHAPES_3X3)
-    with_roles = protocol_help != "code"
+    with_roles = protocol_help in ("code_and_roles", "code_roles_and_example")
     assert ("You send first, and your partner answers." in prompts[PLAYER_A]) == with_roles
     assert ("Your partner sends first, and you answer." in prompts[PLAYER_B]) == with_roles
     assert "You send first" not in prompts[PLAYER_B]
     assert "Your partner sends first" not in prompts[PLAYER_A]
+
+
+def test_the_one_item_level_has_player_a_send_one_item_and_player_b_read_it() -> None:
+    prompts = _system_prompts(protocol_help="code_and_one_item", item_knobs=SHAPES_3X3)
+    assert "Send it once." in prompts[PLAYER_A]
+    assert "do not wait for an answer" in prompts[PLAYER_A]
+    assert "Your partner sends, and you read." in prompts[PLAYER_B]
+    assert "Send it once." not in prompts[PLAYER_B]
+    assert "Your partner sends, and you read." not in prompts[PLAYER_A]
 
 
 def test_the_example_spells_its_coloured_shapes_in_the_code() -> None:

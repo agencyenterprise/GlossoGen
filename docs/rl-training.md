@@ -7,6 +7,9 @@ of its own grid and moves to another. The two places in a game are its seats, pl
 player_b. A ten-step run took 3.6 to 4.4 hours on Modal, and testing
 it took 1 to 1.5 hours more.
 
+The same loop can train a larger model, such as GLM-5.3-Flash, on a Spindle server, as
+[Training on a Spindle server](#training-on-a-spindle-server) describes.
+
 | Step | Command | Time in our runs |
 | --- | --- | --- |
 | [1. Deploy the app](#1-deploy-the-app) | `modal deploy` | under a minute |
@@ -27,6 +30,7 @@ it took 1 to 1.5 hours more.
 | GPUs on Modal: a B200 or an H200 for the trainer, an H200 or an H100 for the policy server | your workspace's GPU access |
 
 signal_game has no LLM judge, so the games need no provider key other than the self-hosted one.
+These needs are those of the `modal` backend, which the commands below use.
 
 ## Run it
 
@@ -54,7 +58,8 @@ another version, wait until no `train` or `eval` that uses the app is running.
 ### 2. Create the run
 
 ```bash
-uv run --no-sync python modal/grpo/grpo_loop.py init --app $GRPO_APP_NAME --run first-item
+uv run --no-sync python modal/grpo/grpo_loop.py init \
+  --backend modal --app $GRPO_APP_NAME --run first-item
 ```
 
 A run is one training job, and `--run` names it. `init` saves adapter 0 on the app's volume. An
@@ -64,11 +69,22 @@ Adapter k is the adapter after k training steps. Adapter 0 leaves the model's ou
 Add `--partner modal/grpo/base_model_partner.json` to `init` to train one seat while the base
 model plays the other. [A frozen partner](#a-frozen-partner) explains partners.
 
+Add `--start-from-run R --start-from-step K --start-from-optimizer copy` to `init` to start from
+run R's adapter K instead of an untrained adapter. Adapter 0 of the new run is then a copy of that
+adapter. With `copy` it also gets that adapter's optimizer state. With `fresh` the optimizer
+starts empty, as in a run from an untrained adapter.
+
+AdamW keeps a running average of each weight's past gradients and divides each update by it. A
+copied optimizer state therefore carries the scale of run R's gradients into the new run. When run
+R's gradients were much larger, as in supervised training, the first GRPO updates come out
+smaller. Run R has to be on the same app's volume. The new run's `settings.json` records run R,
+step K and the optimizer choice under `start_from`.
+
 ### 3. Train for ten steps
 
 ```bash
 uv run --no-sync python modal/grpo/grpo_loop.py train \
-  --app $GRPO_APP_NAME --run first-item \
+  --backend modal --app $GRPO_APP_NAME --run first-item \
   --runs-dir runs/rl_training --records-dir ~/grpo-records \
   --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
   --reward first_item --last-step 9 \
@@ -77,15 +93,16 @@ uv run --no-sync python modal/grpo/grpo_loop.py train \
 
 | Flags | What they set |
 | --- | --- |
-| `--app`, `--run` | the app of step 1 and the run of step 2 |
+| `--backend`, `--app`, `--run` | the backend, `modal` here, the app of step 1 and the run of step 2 |
 | `--runs-dir`, `--records-dir` | where GlossoGen writes each game's event log, and where the loop writes its [records](#records) |
 | `--game-config`, `--concurrency` | the signal_game config, and how many games play at once |
-| `--reward` | `first_item` or `win`, from [Rewards](#rewards) |
+| `--reward` | `first_item`, `win` or `read_win`, from [Rewards](#rewards) |
 | `--last-step` | the last step to run. `train` starts with the step after the last one that `steps.jsonl` records, step 0 in a new run |
 | `--first-seed` | the first seed of step 0. Step k plays the `--seeds-per-step` seeds after the ones of step k - 1. When a run starts from an adapter trained on some seeds, set `--first-seed` past the last of them |
 | `--seeds-per-step`, `--games-per-seed` | each step plays 6 games on each of 4 seeds, 24 games in all |
 | `--overlap` | optional: each step's games play while the trainer trains the step before, as [Overlapping play and training](#overlapping-play-and-training) explains |
 | `--eval-every`, `--eval-seeds`, `--eval-games-per-seed` | optional, all three together: test each adapter k above 0 for which k is a multiple of `--eval-every`, as section 4 explains |
+| `--read-judge-model`, `--read-judge-provider` | optional, both together, on `train` and `eval`: the LLM that reads each finished game for its read rounds, as [Rewards](#rewards) explains. `--reward read_win` needs them |
 
 The loop, `grpo_loop.py`, runs on your machine, so keep the machine awake until `train` ends. In
 our runs, each of steps 0 to 9 took 13 to 41 minutes. The first step also waits for the policy
@@ -106,7 +123,7 @@ answer tokens that the trainer used. `kl` is the mean [KL term](#the-loss), and 
 ```bash
 for step in 10 0; do
   uv run --no-sync python modal/grpo/grpo_loop.py eval \
-    --app $GRPO_APP_NAME --run first-item \
+    --backend modal --app $GRPO_APP_NAME --run first-item \
     --runs-dir runs/rl_training --records-dir ~/grpo-records \
     --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
     --step $step --games-per-seed 6 --seeds $(seq 45 56)
@@ -124,6 +141,11 @@ eval step 0: 72/72 games finished, won 84/720 rounds, first item 256/1440 player
 
 When `eval.jsonl` already holds a line for the same adapter, partner, seeds and games per seed,
 `eval` plays no games. It prints `eval.jsonl already holds this test` instead.
+
+When fewer than 75% of a test's planned games finish, `eval` writes no line and exits with an
+error. Each failed game's log under the records dir says why. Running the same command again plays
+the games that failed before they got a run id. A game that got a run id and did not finish stays
+in the run's game ledger, and the next `eval` reuses it. The games that finished are kept.
 
 `train` can also run these tests itself. Add these three flags to the `train` command of section 3:
 
@@ -154,7 +176,7 @@ If your run did not learn, train it for 20 more steps and test adapter 30:
 
 ```bash
 uv run --no-sync python modal/grpo/grpo_loop.py train \
-  --app $GRPO_APP_NAME --run first-item \
+  --backend modal --app $GRPO_APP_NAME --run first-item \
   --runs-dir runs/rl_training --records-dir ~/grpo-records \
   --game-config modal/grpo/signal_game_shapes.json --concurrency 12 \
   --reward first_item --last-step 29 \
@@ -233,7 +255,8 @@ Once the trainer has saved adapter k+1, the policy server loads it while step k+
 still playing adapter k. Each load request lists the adapters to keep, and the server unloads each
 other adapter that it loaded. The request that loads adapter k+1 keeps adapter k. The loop's next
 load request keeps only adapter k+1, and the server then unloads adapter k. vLLM runs at most 2
-adapters in one batch (`--max-loras 2`). With `--overlap`, the server holds at most 2 adapters.
+adapters in one batch (`--max-loras 2`). With `--overlap`, the server holds at most 2 of the
+run's adapters. A partner with an adapter adds a third, which every load request keeps.
 
 With `--overlap`, a step takes about as long as the longer of its games and the training of the step
 before. We timed 64 steps of the 8 runs under [The cmp-loop runs](#the-cmp-loop-runs), from the
@@ -266,13 +289,14 @@ seat's answers. Each seat's advantage is computed as in a run without a partner.
 the partner from there, so every step of a run plays the same partner. `eval --partner FILE` tests
 an adapter against a partner. `eval` without `--partner` tests the adapter in both seats.
 
-A partner file is a JSON object with three keys:
+A partner file is a JSON object with these keys:
 
 | Key | What it holds |
 | --- | --- |
 | `seat` | the seat that the partner plays, `player_a` or `player_b` |
 | `model_override` | the seat's entry in the game config's `model_overrides`: `model`, `provider` and `model_settings` |
 | `base_url` | the `/v1` URL of a self-hosted partner on a server of its own; null for every other partner |
+| `adapter` | `{"run": R, "step": K}` for adapter K of run R on the same app's volume; null for every other partner |
 
 [base_model_partner.json](../modal/grpo/base_model_partner.json) puts the base model in
 `player_b`. The policy server serves the base model under its name, `Qwen/Qwen3.8-27B`, next to
@@ -281,6 +305,12 @@ own, and its `base_url`. A partner on another provider, such as `anthropic`, nee
 provider's key in your environment. It also needs `model_settings` in its `model_override`.
 Without `model_settings`, the partner sends the game config's `agent_model_settings`. Those
 include `extra_body` options for vLLM: `chat_template_kwargs`, `min_p` and `top_k`.
+
+A partner with an `adapter` plays on the policy server under the adapter's model name, `R-stepK`.
+Its `model_override` has to name that model with the `self-hosted` provider, and its `base_url`
+has to be null. The loop loads that adapter before each of the policy's adapters and keeps it
+loaded. To give the partner's seat a `protocol_help` level that the policy's seat does not get,
+set `seat_protocol_help` in the game config. The signal_game README describes the levels.
 
 The game config passed to the loop must leave `model_overrides` empty. The loop writes the
 partner's entry into each seed's config.
@@ -331,6 +361,7 @@ accepts:
 | --- | --- |
 | `win` | the round was won: both players ended on the same item |
 | `first_item` | the player ended on the alphabetically first item of its own grid |
+| `read_win` | the round was won, and the read judge marked it as a read round |
 
 A player scores on `first_item` regardless of what its partner does. Each item is a colour and a
 shape, such as `blue star`. The game config uses the colours red, blue and green, and the shapes
@@ -341,6 +372,36 @@ not score.
 
 Start with `first_item`. In 2 of the 4 runs under [Our runs](#our-runs), its count rose within ten
 steps. `win` has not been tested with this loop.
+
+The read judge, [read_judge.py](../modal/grpo/read_judge.py), is an LLM that reads one finished
+game at a time. It reads a text record of the game: each round's grids, moves and result, and for
+each round in which a player made moves beyond the shortest path to its final square, the
+players' moves, text and thinking in order. Its instructions are
+`modal/grpo/prompts/read_judge_system.jinja`. It judges each of those rounds. A round is a read
+round when one player's moves stood for an item or part of one, the other player took them to
+mean that item, and went to it. Both players score on a read round that they won.
+
+We checked the judge with `claude-haiku-5-5` on `anthropic`, one call per game, on 48 games of
+untrained GLM-5.3-Flash. Two Opus judges had found 28 read rounds in those games. In two passes,
+the judge found 27 and 26 of the 28, and marked 1 and 0 rounds that the Opus judges did not.
+The two passes gave the same verdict on 281 of the 285 rounds that they judged. The judge reads
+the players' thinking, so a trained player that writes a decode it did not use can score.
+Check a sample of the rounds that it pays with a stronger judge.
+
+With the judge flags, `train` and `eval` also count the read rounds under any reward.
+
+The judge's verdicts on a game are saved in `read_judge.json` in the game's run dir, one per
+judged round. A game with that file is not judged again, so a step that resumes pays the same
+rounds. The file does not record which judge model wrote it, so a changed
+`--read-judge-model` does not replace it. `read_win` pays the rounds that the file marks as
+`read` and that the players won. Check a sample of them with a stronger judge.
+
+A judge call can return an answer that does not fit the verdict schema, `GameReads`. The judge
+is then called again on that game, up to `JUDGE_ATTEMPTS` calls on the game, the first one
+included. If all of them return such an answer, the step stops before training, and `eval`
+stops before it records the test. Any other error from the judge stops the step on its first
+call. A game's verdicts are saved when its judge call succeeds, and a resumed step judges only
+the games that have no `read_judge.json`.
 
 ### Settings
 
@@ -362,8 +423,8 @@ Each game's event log lands in `--runs-dir`, under `signal_game/`. A training ga
 
 | Path | What it holds |
 | --- | --- |
-| `steps.jsonl` | one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, and the trainer's metrics |
-| `eval.jsonl` | one line per test: the adapter, the partner, the seeds and games per seed, the rounds won and the first-item count of each game, grouped by seed, the first-item count of each seat, and the totals |
+| `steps.jsonl` | one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, the trainer's metrics, in `saved_adapter` the address of the adapter that the step saved, and in `read_rounds` and `read_won` the read rounds and the won ones among them, null without a read judge |
+| `eval.jsonl` | one line per test: the adapter, the partner, the seeds and games per seed, the rounds won and the first-item count of each game, grouped by seed, the first-item count of each seat, the totals, and the read counts as in `steps.jsonl`, with `read_won_by_seed` for each game |
 | `configs/` | each seed's game config. A run keeps its configs: the loop refuses a game config that would change one |
 | `game_logs/` | the terminal output of each `glossogen run`, named `<label>_step<k>_seed<seed>_game<n>.log`, and in `abandoned/` the logs of games that were playing when the loop stopped |
 | `games.jsonl` | one line per game whose `glossogen run` exited: its step or test, seed, game number, adapter, run id and exit code |
@@ -463,6 +524,7 @@ and training goes on past that step. Resume such a run only if you want it to tr
 
 `train` reads the run's partner from `runs/<run>/settings.json` on the volume. It refuses a run
 whose file has no `partner` key. To go on without a partner, add `"partner": null` to that file.
+A `partner` in `settings.json` without an `adapter` key needs `"adapter": null` added to it.
 Every step after the stop then trains with the [importance weight](#the-loss) w. The loop writes a
 seed's game config when the run has no config for that seed yet. Each step plays its own seeds, so
 with `signal_game_shapes.json` the steps after the stop play with strict tools off. A step that
@@ -481,15 +543,258 @@ finished. It then plays the games again.
 To train on another scenario, write a module like `signal_game_rewards.py`. It reads a game's
 events and gives each agent a score in each round. The loop imports `Reward`, `PlayerRound`,
 `GameOutcome`, `game_outcome` and `player_score` from that module. It reads the `GameOutcome`
-fields `finished`, `players`, `rounds`, `won_rounds`, `first_item_finishes`, `moves` and
-`player_rounds_without_move`. Your module has to provide these fields, or the loop has to
+fields `finished`, `players`, `rounds`, `won_rounds`, `first_item_finishes`, `moves`,
+`player_rounds_without_move` and `read_rounds`. Your module has to provide these fields, or the loop has to
 change. Set `SCENARIO` in `loop_services.py` to the scenario's name, and pass its config as
 `--game-config`. In a run with a partner, the policy plays the agents in the other seats.
 
+## Training on a Spindle server
+
+Set `--backend spindle` to train a model that a Spindle server serves, such as GLM-5.3-Flash.
+Spindle is Modal's open-source server for the Tinker training API. Its trainer trains a LoRA
+adapter on its own GPUs. Its SGLang sampler serves the base model and each saved adapter to the
+games.
+
+Both backends play the same seeds and compute the rewards and the advantages the same way. The
+[table below](#how-the-spindle-backend-differs) lists what differs.
+
+### What the spindle backend needs
+
+| Need | How |
+| --- | --- |
+| A Spindle server that serves the model | Spindle's README. `spindle deploy` prints the server's URL |
+| SGLang's reasoning parser and tool-call parser for the model, set in the deploy config | SGLang's recipe for GLM-5.3-Flash names `glm45` as its reasoning parser and `glm47` as its tool-call parser |
+| A deploy config that allows a LoRA rank of 16 or more | `SETTINGS` in `spindle_backend.py` sets the rank of a new run to 16 |
+| The server's API key, exported in the shell that runs the loop | The loop does not read `.env`. It reads the environment variable that `--spindle-api-key-env` names |
+
+The loop does not deploy or stop the Spindle server. Stop the server with `spindle stop` once no
+`train` or `eval` uses it.
+
+### Run it on Spindle
+
+```bash
+export TINKER_BASE_URL=<the URL that spindle deploy printed>
+export TINKER_API_KEY=<the server's API key>
+SPINDLE=(--backend spindle --spindle-url $TINKER_BASE_URL
+  --spindle-model zai-org/GLM-5.3-Flash --spindle-api-key-env TINKER_API_KEY)
+
+uv run --no-sync python modal/grpo/grpo_loop.py init "${SPINDLE[@]}" \
+  --run glm-first-item --records-dir ~/grpo-records
+
+uv run --no-sync python modal/grpo/grpo_loop.py train "${SPINDLE[@]}" \
+  --run glm-first-item --runs-dir runs/rl_training --records-dir ~/grpo-records \
+  --game-config modal/grpo/signal_game_shapes_glm.json --concurrency 8 \
+  --reward first_item --last-step 9 \
+  --first-seed 1000 --seeds-per-step 4 --games-per-seed 6
+
+uv run --no-sync python modal/grpo/grpo_loop.py eval "${SPINDLE[@]}" \
+  --run glm-first-item --runs-dir runs/rl_training --records-dir ~/grpo-records \
+  --game-config modal/grpo/signal_game_shapes_glm.json --concurrency 8 \
+  --step 10 --games-per-seed 6 --seeds $(seq 45 56)
+```
+
+| Flag | What it sets |
+| --- | --- |
+| `--spindle-url` | the server's base URL. The games send their chat requests to `<url>/oai/api/v1` |
+| `--spindle-model` | the base model, as the server lists it. The loop stops if the server does not list it. It also stops if `init` created the run for another model |
+| `--spindle-api-key-env` | the name of the environment variable that holds the server's API key. The loop sets `SELF_HOSTED_API_KEY` to that key in each game's environment |
+| `--records-dir` on `init` | the records dir of `train` and `eval`. The spindle backend keeps the run's settings and adapters there |
+
+A signal_game has two players, so each game has at most 2 requests waiting for an answer. Set
+`--concurrency` to at most half the number of requests that the sampler serves at once. The
+deploy config sets that number.
+
+`signal_game_shapes_glm.json` is the game config for GLM-5.3-Flash. It sends `reasoning_effort`
+`high` and `max_tokens` 16384.
+
+Spindle's OpenAI route passes on a fixed list of request fields and drops every other field.
+`test_spindle_requests.py` holds a copy of that list from Spindle's source. It checks that the
+config's requests use only fields on the list. It does not notice a later change to Spindle's
+list.
+
+Spindle starts a sampler replica, which serves the model, on the first chat request after the
+server has been idle. In one measurement, with the model's weights already on the server, a
+replica took 13 minutes from start to its first answer. Spindle's `inference/sampling.py` sets
+`OPENAI_RETRY_TIMEOUT_SECONDS` to 900. In one test, a request sent while no replica was ready
+failed with HTTP 500 after 900 seconds. Before a `train` or `eval`, send chat requests until
+one gets an answer.
+
+The sampler app is the Modal app that holds the sampler replicas. Spindle's cleaner, a scheduled
+function on the Spindle server, stops a sampler app that no request has used for
+`pool_idle_timeout_s` seconds, 300 by default (Spindle's `configuration.py`). The cleaner skips
+the sampler app of a LoRA model whose training session is still open (`_cleanup_lora_pools` in
+Spindle's `providers/modal/app.py`). A `train` command holds an open session while it trains, so
+the cleaner does not stop the sampler app during the update.
+
+In one step on B300 GPUs, a sampler replica kept running for 2 hours after the step's last game.
+No chat request reached it in that time. The trainer waited for GPUs over the same 2 hours. It
+got them about 1 minute after the sampler app was stopped by hand with `modal app stop`. This
+was seen in one step.
+
+Once a step's last game has ended, stop the sampler app with `modal app stop <app name>`.
+`modal app list` shows its name, which ends in `-lora-<name>`. `<name>` is the `name` in the
+deploy config. The next chat request makes Spindle deploy the sampler app again. The new replica
+then needs its start-up time, 13 minutes in the measurement above, before it answers.
+
+### Run the loop on Modal
+
+The runner is a Modal app, `loop_runner_app.py`, with one function, `run_loop`. Each call of
+`run_loop` runs one `grpo_loop.py` command, such as `init`, `train` or `eval`, in a CPU container.
+You deploy the runner once, then start calls on it from a shell. A call keeps running when the
+machine that started it sleeps, goes offline or shuts down. It stops when the command exits, when
+you cancel it, or when Modal ends it after `TIMEOUT_SECONDS`, currently 24 hours.
+
+The commands that the runner has run use `--backend spindle`. Their container reaches the
+Spindle server through the server's URL. No command with `--backend modal`, the backend that
+uses `grpo_app.py`, has run on the runner.
+
+| Need | How |
+| --- | --- |
+| A name for the runner | `GRPO_LOOP_APP_NAME`, set in the shell that deploys the runner and starts calls. The deploy creates a volume with that name when the workspace has none. Each call mounts the volume at `/data` |
+| The API keys that `grpo_loop.py` reads | a Modal secret named `<app name>-keys`, created before `modal deploy`. It holds `TINKER_API_KEY`, and `ANTHROPIC_API_KEY` for the read judge |
+| The Spindle server's URL | `TINKER_BASE_URL`, exported in the shell that starts calls, as in [Run it on Spindle](#run-it-on-spindle). The container does not see that shell's variables, so the shell puts the URL into `--arguments` |
+
+```bash
+export GRPO_LOOP_APP_NAME=<app name>
+uv run --no-sync modal secret create $GRPO_LOOP_APP_NAME-keys \
+  TINKER_API_KEY=... ANTHROPIC_API_KEY=...
+
+uv run --no-sync modal deploy modal/grpo/loop_runner_app.py
+
+SPINDLE="--backend spindle --spindle-url $TINKER_BASE_URL --spindle-model zai-org/GLM-5.3-Flash
+  --spindle-api-key-env TINKER_API_KEY --run glm-read-win --records-dir /data/records"
+
+uv run --no-sync python modal/grpo/loop_runner_app.py --log-name glm-read-win-init \
+  --arguments "init $SPINDLE"
+
+uv run --no-sync python modal/grpo/loop_runner_app.py --log-name glm-read-win-0 \
+  --after <the id that the init line printed> \
+  --arguments "train $SPINDLE --runs-dir /data/runs \
+    --game-config modal/grpo/signal_game_shapes_glm.json --concurrency 8 --reward read_win \
+    --read-judge-model claude-haiku-5-5 --read-judge-provider anthropic \
+    --last-step 0 --first-seed 1009 --seeds-per-step 16 --games-per-seed 6"
+
+uv run --no-sync modal volume get $GRPO_LOOP_APP_NAME logs/glm-read-win-0.log .
+uv run --no-sync modal volume get $GRPO_LOOP_APP_NAME runs runs/rl_training
+```
+
+Each `python modal/grpo/loop_runner_app.py` command starts one call and prints
+`started <call id>`. `--log-name` names the call's log on the volume, and `--arguments` holds the
+whole `grpo_loop.py` command line. The example creates the run `glm-read-win`, then trains its
+step 0 (`--last-step 0`) on seeds 1009 to 1024 with the `read_win` reward.
+
+`modal deploy` builds the runner's image from a copy of the working tree, uncommitted edits
+included. The copy leaves out `.git`, `runs`, `frontend`, `.env` and the other paths in the
+`IGNORED` list of `loop_runner_app.py`. The image installs the locked dependencies.
+`--game-config` takes a path relative to the repository root. `--runs-dir` and `--records-dir`
+take paths on the volume, under `/data`.
+
+Deploy only while no call runs. Code that you edit after a deploy runs only after the next
+deploy. In one deploy made while a call ran, Modal ran that call again on the new code, and the
+call failed because the parameters of `run_loop` had changed. `run_loop` is non-preemptible,
+which means that Modal does not stop a call to free its machine for other work. A 24-hour step
+therefore runs on one machine from start to end.
+
+A call appends the output of `grpo_loop.py` to `logs/<log name>.log` on the volume. Every 2
+minutes, and when `grpo_loop.py` exits, the call saves the volume's changes, which Modal calls a
+commit. A file that the loop writes, the log included, reaches the volume about 2 minutes after
+the write, plus the time the commit takes. The runner makes no final commit when a call is
+cancelled or reaches the time limit, so such a call can lose its last 2 minutes of files.
+
+To go on after a call ended early, start the same command again. `train` then resumes from the
+records in `--records-dir`, as [Resuming after a stop](#resuming-after-a-stop) describes, and
+the call appends to the same log.
+
+To cancel a call, run `modal.FunctionCall.from_id("<call id>").cancel()` with
+`uv run --no-sync python` from the repository root.
+
+`--after <call id>` makes a call start its command only after an earlier call has ended. The
+call reloads the volume after the earlier call ends, so that it sees the earlier call's files.
+It then acts on how the earlier call ended:
+
+| The earlier call | This call |
+| --- | --- |
+| its command exited 0 | runs its own command |
+| its command exited with another code | writes `not run: call <id> returned <code>` to its log and returns that code |
+| was cancelled or reached the time limit | fails before it writes to its log |
+
+The wait counts towards the call's own time limit.
+
+### How the spindle backend differs
+
+In this table, a Tinker training run is Tinker's name for one training client's adapter and its
+saved checkpoints. It is not the loop's `--run`.
+
+| | `modal` | `spindle` |
+| --- | --- | --- |
+| Adapter k's model name in the games | `<run>-step<k>` | adapter k's `tinker://<Tinker training run>/sampler_weights/step_<k>` path |
+| The run's settings and adapter records | the app's volume, under `runs/<run>/` | the records dir, under `<run>/` |
+| Training settings | `SETTINGS` in `grpo_app.py` | `SETTINGS` in `spindle_backend.py`. `init` saves them in the run's `settings.json`. Later commands read the saved values, so an edit to `SETTINGS` does not change an existing run |
+| Loss | the policy term with w capped at 5, plus 0.02 × k3 | Tinker's `importance_sampling` loss, −w × advantage, with no k3 term. The loss caps no w, so the backend raises each sampler logprob that would give a w above 5, which caps w at 5 |
+| Optimizer | `torch.optim.AdamW` with its default beta1, beta2 and eps, and no weight decay | Tinker's Adam with the same beta1 (0.9), beta2 (0.999) and eps (1e-8), set in `spindle_backend.py` in place of Tinker's own defaults, and no weight decay |
+| Training sequences sent | every sequence | the sequences with at least one answer token whose advantage is not 0 |
+| `kl` in `steps.jsonl` | the mean k3 against the base model | the mean k3 against the logprobs that the sampler logged |
+| `ratio_capped_share` in `steps.jsonl` | the share of answer tokens whose ratio was above the cap of 5 | the share whose ratio, with the sampler logprob as logged, was above the cap of 5 |
+| `peak_memory_gb` in `steps.jsonl` | the trainer's peak GPU memory | null |
+| A partner with an `adapter` | plays on the policy server | refused |
+
+w, the policy term and k3 are the ones that [The loss](#the-loss) describes.
+`importance_sampling` sums over tokens. The backend divides each advantage by the number of
+answer tokens in the batch before it sends the batch, so the loss is a mean over answer tokens.
+
+A training sequence whose answer tokens all have advantage 0 adds no gradient, so the backend
+does not send it. A step in which no answer token has a nonzero advantage stops with an error.
+
+On the spindle backend, `kl` compares the trainer's logprobs before the optimizer step with the
+logprobs that the sampler logged. Without `--overlap`, the same adapter plays and trains, so `kl`
+shows only the numeric gap between the sampler and the trainer. With `--overlap`, `kl` also
+includes one step of change to the adapter.
+
+Nothing on this backend measures the distance from the base model. The loop stops after a step whose `kl` is above 0.3, as on the modal backend.
+
+`kl`, `ratio_mean`, `ratio_max` and `ratio_capped_share` are computed over the answer tokens of
+the sequences that the backend sent. They leave out the sequences that it did not send.
+
+`init` creates a new LoRA adapter on the trainer, or loads one from `--start-from-run`, and saves
+it as adapter 0. Step 0's games play that adapter. The run that `--start-from-run` names has to
+be a spindle run in the same records dir.
+
+A `train` that resumes in a new process loads the newest adapter's saved state into a new Tinker
+training client, with the optimizer state. Tinker starts a new Tinker training run for that
+client. The sampler paths of the adapters saved after the resume therefore name a different
+Tinker training run from the earlier ones.
+
+A spindle step starts with a forward pass on the batch, with no gradient. It saves each answer
+token's trainer and sampler logprob in `token_logprobs.npz`, and prints how they differ on the
+answer tokens with a nonzero advantage: the mean, median, 99.9th percentile and largest absolute
+difference, and the mean of trainer minus sampler. The step stops with an error, before any
+update, when the mean absolute difference is above 0.2 or the mean difference is beyond 0.05
+either way. The limits are in `spindle_batch.py`. Otherwise the backend raises each answer
+token's sampler logprob to at least the trainer's minus log 5, sends the batch, and takes the
+optimizer step. It then prints the adapter's sampler path.
+
+### Spindle records
+
+The spindle backend keeps these files in `<records dir>/<run>/`, next to the loop's records:
+
+| Path | What it holds |
+| --- | --- |
+| `settings.json` | the model, the training settings, the partner and the adapter that `init` started from |
+| `adapters/step_<k>/checkpoint.json` | adapter k's `sampler_path`, which the games name as their model, and its `state_path`, from which the next step trains |
+| `adapters/step_<k>/metrics.json` | the metrics of the step that saved adapter k, as `steps.jsonl` holds them |
+| `adapters/step_<k>/games.json` | the run ids of the games that the step trained on |
+| `adapters/step_<k>/spindle_step.json` | the server's metrics for each `forward_backward` call and for the optimizer step, the logprob comparison, and the number of datums and datum tokens sent |
+| `adapters/step_<k>/token_logprobs.npz` | for each answer token of the datums sent: the datum's index, the token's position, the sampler's and the trainer's logprob before the cap, and the advantage. A step that stopped on the logprob limits leaves this file too |
+
+`eval --step K` plays adapter K's sampler path from `checkpoint.json`. A step can find its
+adapter already saved when `train` resumes. If the saved adapter trained on the same games, the
+step returns the saved metrics. If it trained on other games, the backend refuses the step. The
+modal backend does the same.
+
 ## Our runs
 
-The commands above ran four times, as the runs `tutorial-check`, `first-item-rep1`,
-`first-item-rep2` and `first-item-rep3`. These four runs trained with a loss that had no
+The commands of [Run it](#run-it) ran four times on the modal backend, as the runs
+`tutorial-check`, `first-item-rep1`, `first-item-rep2` and `first-item-rep3`. These four runs trained with a loss that had no
 importance weight w. Their players' requests marked tools `strict`, and they ran without
 `--overlap` and without a partner. [The cmp-loop runs](#the-cmp-loop-runs) used w, strict tools
 off and `--overlap`. Two of the four runs here learned within ten steps:

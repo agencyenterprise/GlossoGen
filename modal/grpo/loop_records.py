@@ -7,6 +7,7 @@ from typing import NamedTuple
 
 from game_sets import PlayedGames
 from grpo_records import StepMetrics
+from loop_services import TrainedStep
 from partner import Partner, trained_seats
 from pydantic import BaseModel
 from step_batch import (
@@ -16,6 +17,7 @@ from step_batch import (
     first_item_by_seat,
     first_item_count,
     player_rounds,
+    read_won_count,
     rounds_won,
 )
 
@@ -26,7 +28,11 @@ class StepRecord(NamedTuple):
     ``adapter`` is the adapter that played the step's games. ``partner`` is the run's frozen
     partner, and ``trained_seats`` the seats whose answers trained. ``first_item_by_seat`` splits
     ``first_item`` by seat. ``play_seconds`` is how long the step's games took to play, and
-    ``train_seconds`` how long the trainer took on them.
+    ``train_seconds`` how long the trainer took on them. ``saved_adapter`` is the address of the
+    adapter that the step saved: its path on the modal app's volume, or its ``tinker://`` sampler
+    path on a Spindle server. ``read_rounds`` counts the rounds that the read judge marked as
+    reads, and ``read_won`` those of them that the players won; both are None when no judge read
+    the games.
     """
 
     step: int
@@ -51,7 +57,10 @@ class StepRecord(NamedTuple):
     play_seconds: float
     train_seconds: float
     trainer: StepMetrics
+    saved_adapter: str
     run_ids: list[str]
+    read_rounds: int | None
+    read_won: int | None
 
 
 class EvalRecord(NamedTuple):
@@ -60,7 +69,9 @@ class EvalRecord(NamedTuple):
     ``seeds`` and ``games_per_seed`` say which games the test played. ``won_by_seed`` and
     ``first_item_by_seed`` hold each finished game's rounds won and first-item finishes, in game
     order, grouped by seed. ``partner`` is the frozen partner that the adapter played with, and
-    ``first_item_by_seat`` splits ``first_item`` by seat.
+    ``first_item_by_seat`` splits ``first_item`` by seat. ``read_rounds``, ``read_won`` and
+    ``read_won_by_seed`` count the rounds that the read judge marked as reads, and the won ones
+    among them; they are None when no judge read the games.
     """
 
     step: int
@@ -74,15 +85,41 @@ class EvalRecord(NamedTuple):
     first_item: int
     first_item_by_seat: dict[str, int]
     player_rounds: int
+    read_rounds: int | None
+    read_won: int | None
+    read_won_by_seed: dict[str, list[int]] | None
+
+
+class ReadCounts(NamedTuple):
+    """The rounds that the read judge marked as reads in the finished games, and the won ones
+    among them; None when no judge read the games."""
+
+    read_rounds: int | None
+    read_won: int | None
+    read_won_by_seed: dict[str, list[int]] | None
+
+
+def read_counts(*, finished: list[FinishedGame]) -> ReadCounts:
+    """Count the read rounds of the finished games, which a judge read all of or none of."""
+    marked: list[frozenset[int]] = []
+    for game in finished:
+        if game.outcome.read_rounds is None:
+            return ReadCounts(read_rounds=None, read_won=None, read_won_by_seed=None)
+        marked.append(game.outcome.read_rounds)
+    return ReadCounts(
+        read_rounds=sum(len(rounds) for rounds in marked),
+        read_won=sum(read_won_count(game.outcome) for game in finished),
+        read_won_by_seed=counts_by_seed(finished=finished, count=read_won_count),
+    )
 
 
 class StepOutcome(NamedTuple):
-    """What a training step produced: its games, their batch, and the trainer's metrics."""
+    """What a training step produced: its games, their batch, and what the trainer gave."""
 
     played: PlayedGames
     finished: list[FinishedGame]
     built: Batch
-    metrics: StepMetrics
+    trained: TrainedStep
     train_seconds: float
 
 
@@ -92,6 +129,7 @@ def step_record(
     """The record of a training step from what it produced."""
     finished = outcome.finished
     rounds = player_rounds(finished=finished)
+    reads = read_counts(finished=finished)
     seats = tuple(sorted({seat for game in finished for seat in game.outcome.players}))
     return StepRecord(
         step=step,
@@ -117,8 +155,11 @@ def step_record(
         chain_breaks=outcome.built.chain_breaks,
         play_seconds=outcome.played.seconds,
         train_seconds=outcome.train_seconds,
-        trainer=outcome.metrics,
+        trainer=outcome.trained.metrics,
+        saved_adapter=outcome.trained.adapter,
         run_ids=sorted(game.run_id for game in outcome.played.games),
+        read_rounds=reads.read_rounds,
+        read_won=reads.read_won,
     )
 
 
@@ -131,6 +172,7 @@ def eval_record(
     finished: list[FinishedGame],
 ) -> EvalRecord:
     """The record of a test of adapter ``step`` from its finished games."""
+    reads = read_counts(finished=finished)
     return EvalRecord(
         step=step,
         partner=partner,
@@ -143,6 +185,9 @@ def eval_record(
         first_item=sum(first_item_count(game.outcome) for game in finished),
         first_item_by_seat=first_item_by_seat(finished=finished),
         player_rounds=player_rounds(finished=finished),
+        read_rounds=reads.read_rounds,
+        read_won=reads.read_won,
+        read_won_by_seed=reads.read_won_by_seed,
     )
 
 
@@ -207,22 +252,31 @@ def append_record(*, path: Path, record: tuple[object, ...]) -> None:
 
 def print_step(*, record: StepRecord) -> None:
     """Print one line that summarizes a training step."""
-    print(
-        f"step {record.step}: {record.finished}/{record.games} games finished, "
-        f"won {record.won}/{record.rounds} rounds, "
-        f"first item {record.first_item}/{record.player_rounds} player-rounds, "
-        f"{record.answers} answers ({record.answer_tokens} tokens), "
-        f"kl {record.trainer.kl:.5f}, grad norm {record.trainer.grad_norm:.4f}, "
+    parts = [
+        f"step {record.step}: {record.finished}/{record.games} games finished",
+        f"won {record.won}/{record.rounds} rounds",
+        f"first item {record.first_item}/{record.player_rounds} player-rounds",
+        *read_parts(read_rounds=record.read_rounds, read_won=record.read_won),
+        f"{record.answers} answers ({record.answer_tokens} tokens)",
+        f"kl {record.trainer.kl:.5f}, grad norm {record.trainer.grad_norm:.4f}",
         f"play {record.play_seconds:.0f}s, train {record.train_seconds:.0f}s",
-        flush=True,
-    )
+    ]
+    print(", ".join(parts), flush=True)
 
 
 def print_eval(*, record: EvalRecord, finished: int, games: int) -> None:
     """Print one line that summarizes a test of an adapter."""
-    print(
-        f"eval step {record.step}: {finished}/{games} games finished, "
-        f"won {record.won}/{record.rounds} rounds, "
+    parts = [
+        f"eval step {record.step}: {finished}/{games} games finished",
+        f"won {record.won}/{record.rounds} rounds",
         f"first item {record.first_item}/{record.player_rounds} player-rounds",
-        flush=True,
-    )
+        *read_parts(read_rounds=record.read_rounds, read_won=record.read_won),
+    ]
+    print(", ".join(parts), flush=True)
+
+
+def read_parts(*, read_rounds: int | None, read_won: int | None) -> list[str]:
+    """The read counts for a printed summary: none when no judge read the games."""
+    if read_rounds is None or read_won is None:
+        return []
+    return [f"read rounds {read_rounds} ({read_won} won)"]

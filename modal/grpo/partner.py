@@ -1,15 +1,19 @@
 """The frozen partner: a model that plays one seat of every game and does not train.
 
-A partner file is a JSON object with three keys:
+A partner file is a JSON object with these keys:
 
 - ``seat``: the agent id of the seat that the partner plays, such as ``player_b``;
 - ``model_override``: that seat's entry in GlossoGen's ``model_overrides`` knob, with
   ``model``, ``provider`` and ``model_settings``;
 - ``base_url``: the ``/v1`` URL of a self-hosted partner that the policy server does not serve,
+  and null for every other partner;
+- ``adapter``: the ``run`` and ``step`` of an adapter that a training run of the same app saved,
   and null for every other partner.
 
 A self-hosted partner named BASE_MODEL plays on the policy server, which serves the base model
-under that name beside the adapters. A partner with no provider is self-hosted, because the loop
+under that name beside the adapters. A partner with an adapter also plays on the policy server,
+under the adapter's model name, and the loop keeps its adapter loaded beside the policy's.
+A partner with no provider is self-hosted, because the loop
 plays every game under ``--provider self-hosted``. Without ``model_settings``, the partner sends
 the game config's ``agent_model_settings``, which hold vLLM's sampling options, so a partner on
 another provider names its own.
@@ -19,11 +23,29 @@ import re
 from pathlib import Path
 from typing import Self
 
+from adapter_names import adapter_path, model_name
 from grpo_records import BASE_MODEL
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from glossogen.model_catalog.provider_catalog import Provider
 from glossogen.scenario_contract.base_knobs import AgentModelOverride
+
+
+class PartnerAdapter(BaseModel):
+    """Adapter ``step`` of the training run ``run``, on the same app's volume."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    run: str
+    step: int = Field(ge=0)
+
+    def model_name(self) -> str:
+        """The model name under which the policy server plays this adapter."""
+        return model_name(run_name=self.run, step=self.step)
+
+    def path(self) -> str:
+        """Where the policy server reads this adapter."""
+        return adapter_path(run_name=self.run, step=self.step)
 
 
 class Partner(BaseModel):
@@ -34,19 +56,34 @@ class Partner(BaseModel):
     seat: str
     model_override: AgentModelOverride
     base_url: str | None
+    adapter: PartnerAdapter | None
 
     @model_validator(mode="after")
     def _self_hosted_partner_has_a_server(self) -> Self:
-        """A self-hosted partner other than the base model names its server, and no other does."""
-        on_policy_server = self.self_hosted() and self.model_override.model == BASE_MODEL
+        """A partner with an adapter is self-hosted and named after it. A self-hosted partner
+        that is neither the base model nor an adapter names its server, and no other does."""
+        if self.adapter is not None:
+            if not self.self_hosted():
+                raise ValueError("a partner with an adapter plays under the self-hosted provider")
+            if self.model_override.model != self.adapter.model_name():
+                raise ValueError(
+                    f"a partner with adapter {self.adapter.run} step {self.adapter.step} has the "
+                    f"model {self.adapter.model_name()}, not {self.model_override.model}"
+                )
+        on_policy_server = self.self_hosted() and (
+            self.model_override.model == BASE_MODEL or self.adapter is not None
+        )
         needs_url = self.self_hosted() and not on_policy_server
         if needs_url and self.base_url is None:
             raise ValueError(
                 f"the self-hosted partner {self.model_override.model} needs a base_url; "
-                f"only {BASE_MODEL} plays on the policy server"
+                f"only {BASE_MODEL} and adapters play on the policy server"
             )
         if not needs_url and self.base_url is not None:
-            raise ValueError("base_url is only for a self-hosted partner other than the base model")
+            raise ValueError(
+                "base_url is only for a self-hosted partner that is neither the base model nor "
+                "an adapter"
+            )
         return self
 
     def self_hosted(self) -> bool:

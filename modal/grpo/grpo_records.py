@@ -47,8 +47,9 @@ class StepMetrics(NamedTuple):
     ``policy_loss`` and ``kl`` are means over the batch's marked tokens. ``ratio_mean`` and
     ``ratio_max`` describe the importance ratio of the marked tokens before the cap, and
     ``ratio_capped_share`` is the share of them whose ratio was above the cap. The other fields
-    are counts of tokens, the gradient norm, the step's duration and its peak GPU memory.
-    ``clamped_tokens`` counts the tokens whose k3 was clamped.
+    are counts of tokens, the gradient norm, the step's duration and its peak GPU memory, None
+    where the trainer does not measure it. ``clamped_tokens`` counts the tokens whose k3 was
+    clamped. spindle_batch.py says how the spindle backend computes these fields.
     """
 
     policy_loss: float
@@ -62,4 +63,4 @@ class StepMetrics(NamedTuple):
     ratio_max: float
     ratio_capped_share: float
     seconds: float
-    peak_memory_gb: float
+    peak_memory_gb: float | None

@@ -16,6 +16,10 @@ To read your partner's moves, count its vertical bounces and then its horizontal
 HOW TO PLAY A ROUND WITH THE CODE
 {% if sender %}You send first, and your partner answers. Send every different coloured shape on your grid, one after another. Then wait for your partner's answer with read_notifications(). Your partner answers by sending one coloured shape that is on both grids. Move to a square on your grid that holds that coloured shape, and call end_round there.
 {% else %}Your partner sends first, and you answer. Your partner sends every different coloured shape on its grid, one after another. Read its moves with read_notifications(). As soon as you read a coloured shape that is also on your grid, send that coloured shape back. Then move to a square on your grid that holds it, and call end_round there.
+{% endif %}{% endif %}{% if protocol_help == "code_and_one_item" %}
+HOW TO PLAY A ROUND WITH THE CODE
+{% if sender %}You send, and your partner reads. At the start of the round, choose one coloured shape that is on your grid. Send it once. Then move to a square on your grid that holds it, and call end_round there. Do not send a second coloured shape, do not wait for an answer, and do not move to your partner's square.
+{% else %}Your partner sends, and you read. At the start of the round, your partner sends one coloured shape that is on its grid, and then ends on it. Read its moves with read_notifications(). Then move to a square on your grid that holds that coloured shape, and call end_round there.
 {% endif %}{% endif %}{% if protocol_help == "code_roles_and_example" %}
 EXAMPLE ROUND
 The sending player's grid holds {{ code_colours[-1] }} {{ code_shapes[0] }}s and {{ code_colours[0] }} {{ code_shapes[-1] }}s. It sends the {{ code_colours[-1] }} {{ code_shapes[0] }} as {{ code_colours | length }} vertical bounces and 1 horizontal bounce: {{ bounces(colour_number=code_colours | length, shape_number=1) }}. Then it sends the {{ code_colours[0] }} {{ code_shapes[-1] }} as 1 vertical bounce and {{ code_shapes | length }} horizontal bounces: {{ bounces(colour_number=1, shape_number=code_shapes | length) }}.
