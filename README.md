@@ -120,7 +120,7 @@
 | src/glossogen/evaluation/metrics/round\_ended/round\_ended\_timeout\_metric.py                         |       15 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/evaluation/metrics/round\_ended/trigger\_detection.py                                    |       28 |        0 |       20 |        2 |     96% |25-\>23, 57-\>55 |
 | src/glossogen/evaluation/metrics/round\_success\_after\_resume\_metric.py                              |      119 |       25 |       42 |        8 |     73% |93-98, 169, 175-195, 253, 268, 270, 279, 316-318 |
-| src/glossogen/evaluation/metrics/round\_success\_metric.py                                             |       34 |        0 |       10 |        0 |    100% |           |
+| src/glossogen/evaluation/metrics/round\_success\_metric.py                                             |       33 |        0 |        8 |        0 |    100% |           |
 | src/glossogen/evaluation/metrics/shorthand\_codes\_metric.py                                           |       33 |        1 |        8 |        1 |     95% |        84 |
 | src/glossogen/evaluation/metrics/slang\_emergence\_metric.py                                           |       30 |        1 |        6 |        1 |     94% |        76 |
 | src/glossogen/evaluation/prompts/\_\_init\_\_.py                                                       |        0 |        0 |        0 |        0 |    100% |           |
@@ -337,13 +337,14 @@
 | src/glossogen/scenario\_contract/registration.py                                                       |       47 |        3 |       12 |        3 |     90% |42, 92, 120 |
 | src/glossogen/scenario\_contract/run\_detail\_extension.py                                             |       24 |        0 |        8 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/run\_detail\_types.py                                                 |        7 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/scenario\_contract/scenario\_base.py                                                     |      249 |        7 |       36 |        5 |     96% |198, 319, 333, 361, 584, 815, 887 |
+| src/glossogen/scenario\_contract/scenario\_base.py                                                     |      248 |        7 |       34 |        5 |     96% |197, 318, 332, 360, 583, 814, 886 |
 | src/glossogen/scenario\_contract/scenario\_name.py                                                     |        4 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/scenario\_source\_kinds.py                                            |      224 |       22 |       82 |        5 |     91% |92-94, 126-128, 304-305, 321-323, 337, 356-358, 373, 382, 443-445, 529-530 |
 | src/glossogen/scenario\_contract/scenario\_sources.py                                                  |      109 |        5 |       40 |        2 |     95% |231, 307-309, 323 |
 | src/glossogen/scenario\_contract/scenario\_tool.py                                                     |        6 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenario\_contract/scenario\_world.py                                                    |       46 |        2 |        2 |        0 |     96% |   178-179 |
 | src/glossogen/scenario\_contract/scored\_channels.py                                                   |       13 |        0 |        6 |        0 |    100% |           |
+| src/glossogen/scenario\_contract/team\_metric\_name.py                                                 |        4 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/scenarios/\_\_init\_\_.py                                                                |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/container\_yard\_stacking/\_\_init\_\_.py                                      |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/container\_yard\_stacking/case\_event\_conversion.py                           |       17 |        0 |        4 |        0 |    100% |           |
@@ -584,29 +585,33 @@
 | src/glossogen/scenarios/warehouse\_robot\_recovery/world.py                                            |      109 |       18 |       34 |       13 |     78% |83, 103, 132-140, 150, 160, 177, 217, 219, 224, 230, 237-246, 248, 252-253, 266, 270 |
 | src/glossogen/server/\_\_init\_\_.py                                                                   |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/access\_log\_redaction.py                                                         |       35 |        4 |       14 |        4 |     84% |35, 38, 41, 78 |
-| src/glossogen/server/app.py                                                                            |       10 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/server/app\_factory.py                                                                   |      104 |       38 |       18 |        1 |     58% |55-64, 76-79, 88-101, 114-136, 226 |
+| src/glossogen/server/app.py                                                                            |       11 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/server/app\_factory.py                                                                   |      108 |       37 |       18 |        0 |     61% |61-70, 82-85, 94-107, 120-142 |
 | src/glossogen/server/error\_logging\_handlers.py                                                       |       15 |        1 |        4 |        1 |     89% |        25 |
+| src/glossogen/server/extensions/\_\_init\_\_.py                                                        |        0 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/server/extensions/server\_extension.py                                                   |        6 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/server/extensions/server\_extension\_loader.py                                           |       37 |        0 |        8 |        0 |    100% |           |
+| src/glossogen/server/extensions/server\_extension\_routes.py                                           |       23 |        0 |       10 |        0 |    100% |           |
 | src/glossogen/server/feature\_flags.py                                                                 |       12 |        1 |        2 |        1 |     86% |        24 |
 | src/glossogen/server/health\_router.py                                                                 |       12 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/identity/\_\_init\_\_.py                                                          |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/identity/bearer\_credential.py                                                    |       17 |        1 |        8 |        1 |     92% |        18 |
 | src/glossogen/server/identity/bootstrap.py                                                             |       12 |        5 |        0 |        0 |     58% |     24-37 |
 | src/glossogen/server/identity/identity\_api.py                                                         |        1 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/server/identity/identity\_entry\_points.py                                               |       39 |        2 |       14 |        1 |     94% |     87-95 |
+| src/glossogen/server/identity/identity\_entry\_points.py                                               |        6 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/identity/identity\_model.py                                                       |        4 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/identity/identity\_provider.py                                                    |       10 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/identity/identity\_provider\_loader.py                                            |       30 |        0 |        8 |        0 |    100% |           |
-| src/glossogen/server/identity/middleware.py                                                            |       94 |        8 |       34 |        3 |     91% |99-100, 104-105, 140, 209-211 |
+| src/glossogen/server/identity/middleware.py                                                            |       98 |        8 |       38 |        3 |     92% |115-116, 120-121, 157, 226-228 |
 | src/glossogen/server/identity/provider\_services.py                                                    |       24 |        0 |        8 |        0 |    100% |           |
 | src/glossogen/server/mcp/\_\_init\_\_.py                                                               |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/mcp/asgi\_context.py                                                              |       42 |        2 |       18 |        2 |     93% |44-45, 84-\>83 |
-| src/glossogen/server/mcp/browser.py                                                                    |      192 |        9 |       56 |        3 |     95% |115, 183, 196, 893-908 |
+| src/glossogen/server/mcp/browser.py                                                                    |      192 |        3 |       56 |        3 |     98% |115, 183, 196 |
 | src/glossogen/server/mcp/consent\_request\_router.py                                                   |       15 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/server/mcp/in\_memory\_oauth\_storage.py                                                 |       95 |       17 |       26 |        1 |     80% |128-129, 177-205 |
 | src/glossogen/server/mcp/mcp\_tool\_rejection.py                                                       |       14 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/mcp/models.py                                                                     |       31 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/server/mcp/oauth\_mounting.py                                                            |       50 |       26 |        6 |        0 |     43% |33, 36, 48, 58-60, 71-108, 126-145 |
+| src/glossogen/server/mcp/oauth\_mounting.py                                                            |       50 |        6 |        6 |        1 |     88% |33, 36, 48, 60, 94, 97 |
 | src/glossogen/server/mcp/oauth\_provider.py                                                            |      125 |        4 |       26 |        1 |     97% |185, 467-469 |
 | src/glossogen/server/mcp/oauth\_records.py                                                             |        8 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/mcp/oauth\_storage.py                                                             |      126 |       84 |       24 |        0 |     28% |44, 48, 56-57, 79-87, 95-96, 122-149, 153-154, 162-163, 180-202, 206-207, 211-212, 220-221, 243-265, 269-270, 274-275, 283-284, 306-322, 335-336, 350-364, 378-380 |
@@ -636,7 +641,7 @@
 | src/glossogen/server/runs/label\_mirror.py                                                             |       76 |        2 |       24 |        2 |     96% |  173, 177 |
 | src/glossogen/server/runs/listing.py                                                                   |      208 |        7 |       58 |        4 |     96% |105-107, 183-\>192, 421, 720-721, 726 |
 | src/glossogen/server/runs/lookup.py                                                                    |       47 |        0 |       14 |        0 |    100% |           |
-| src/glossogen/server/runs/models.py                                                                    |       74 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/server/runs/models.py                                                                    |       75 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/runs/multi\_export\_router.py                                                     |      103 |        0 |       20 |        0 |    100% |           |
 | src/glossogen/server/runs/reasoning\_entries.py                                                        |       19 |        0 |        8 |        0 |    100% |           |
 | src/glossogen/server/runs/router.py                                                                    |      259 |       17 |       40 |        3 |     93% |152, 556-574, 614-621, 654-655, 737-738 |
@@ -647,6 +652,7 @@
 | src/glossogen/server/scenarios/models.py                                                               |        8 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/scenarios/router.py                                                               |       39 |       12 |        6 |        0 |     69% |     80-98 |
 | src/glossogen/server/server\_runtime\_config.py                                                        |       17 |        1 |        4 |        1 |     90% |        28 |
+| src/glossogen/server/versioned\_entry\_points.py                                                       |       43 |        0 |       16 |        0 |    100% |           |
 | src/glossogen/telemetry/\_\_init\_\_.py                                                                |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/telemetry/telemetry\_bootstrap.py                                                        |       48 |       33 |        6 |        0 |     28% |47-87, 97-101, 109-112 |
 | src/glossogen/telemetry/telemetry\_round\_processor.py                                                 |       29 |       13 |        6 |        0 |     46% |34, 38-40, 50, 54-60, 70 |
@@ -664,7 +670,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **32908** | **3949** | **9426** | **1221** | **86%** |           |
+| **TOTAL**                                                                                              | **32996** | **3920** | **9448** | **1220** | **86%** |           |
 
 
 ## Setup coverage badge
