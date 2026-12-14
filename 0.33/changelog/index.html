@@ -1152,6 +1152,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../creating-a-server-extension/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Creating a server extension
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2115,6 +2143,14 @@ the commit log.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Server extensions.</strong> A separately installed package can add public API routes
+  to the server. It declares a <code>ServerExtension</code> subclass under the entry-point
+  group <code>glossogen.server_extension.v1</code>. The server serves the extension's routes
+  under <code>/api/public/&lt;name&gt;</code> with no credential, and adds none of its own routes
+  under <code>/api/public/</code>. <code>RunDetailFields</code> is the run detail without the run's cost,
+  evaluation report and derived runs, for an extension that serves runs. It still
+  holds the transcript, the reasoning and the scenario config. See
+  <a href="../creating-a-server-extension/">Creating a server extension</a>.</li>
 <li><strong><code>deception_game</code> scenario.</strong> Four players privately read the same description
   of an object each round. Player 4 submits an answer naming it, and an LLM judge
   marks the answer correct or wrong. Players 1 to 3 score when the answer is

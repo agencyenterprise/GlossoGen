@@ -1154,6 +1154,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../creating-a-server-extension/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Creating a server extension
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1622,6 +1650,10 @@ the MCP OAuth flow), and the Next.js frontend.</p>
   development and must not be exposed to a network. This is stated in
   <a href="../deployment/#authentication">Deployment</a>, and
   is not a finding.</li>
+<li><strong>Server extension routes are public.</strong> In multi-tenant mode, an installed
+  <a href="../creating-a-server-extension/">server extension</a> serves its routes under
+  <code>/api/public/&lt;name&gt;</code> with no credential. In single-tenant mode, every route is
+  open already. The platform ships no extension.</li>
 <li><strong>Simulations execute LLM-authored tool calls</strong> against scenario-defined tools
   by design.</li>
 <li><strong>Nothing in the platform caps spend.</strong> Three things start a process that spends

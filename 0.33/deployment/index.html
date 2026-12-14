@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://agencyenterprise.github.io/GlossoGen/0.33/deployment/">
       
       
-        <link rel="prev" href="../creating-an-identity-provider/">
+        <link rel="prev" href="../creating-a-server-extension/">
       
       
         <link rel="next" href="../local-inference-vllm-mlx/">
@@ -1154,6 +1154,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../creating-a-server-extension/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Creating a server extension
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1660,6 +1688,8 @@ belongs to exactly one group and is never shared across groups except through
 the export/import flow. The active group is the URL slug: <code>/g/team-a/runs/...</code>
 on the frontend hits <code>/api/g/team-a/runs/...</code> on the backend, and the request
 is accepted only if the caller's session covers <code>team-a</code>.</p>
+<p>In multi-tenant mode, an installed <a href="../creating-a-server-extension/">server extension</a>
+serves its routes under <code>/api/public/&lt;name&gt;</code> with no credential.</p>
 
 
 
@@ -1695,7 +1725,7 @@ is accepted only if the caller's session covers <code>team-a</code>.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../creating-an-identity-provider/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Creating an identity provider">
+          <a href="../creating-a-server-extension/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Creating a server extension">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -1705,7 +1735,7 @@ is accepted only if the caller's session covers <code>team-a</code>.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Creating an identity provider
+                Creating a server extension
               </div>
             </div>
           </a>
