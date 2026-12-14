@@ -204,6 +204,17 @@ def next_step(*, steps_path: Path) -> int:
     return len(steps)
 
 
+def recorded_seeds(*, steps_path: Path) -> set[int]:
+    """The seeds that the steps in ``steps.jsonl`` played, read from each record's
+    ``won_by_seed``; none when the file does not exist."""
+    if not steps_path.exists():
+        return set()
+    seeds: set[int] = set()
+    for line in steps_path.read_text().splitlines():
+        seeds.update(int(seed) for seed in json.loads(line)["won_by_seed"])
+    return seeds
+
+
 def eval_recorded(
     *,
     eval_path: Path,
