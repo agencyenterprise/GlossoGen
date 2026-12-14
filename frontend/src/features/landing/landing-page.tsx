@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ExternalLink, Gauge, MessagesSquare } from "lucide-react";
+import { ArrowRight, ChartColumn, ExternalLink, Gauge, MessagesSquare } from "lucide-react";
 import { CommsAnimation } from "./comms-animation";
 import { AgentLoopAnimation } from "./agent-loop-animation";
 import { EmergenceAnimation } from "./emergence-animation";
@@ -9,10 +9,16 @@ import { PlatformFlow } from "./platform-flow";
 const GITHUB_URL = "https://github.com/agencyenterprise/GlossoGen";
 
 /**
+ * Public model benchmark page. GlossoGen does not ship it: the emergentcomms.ai
+ * deployment adds it, so on another deployment the link leads to a 404.
+ */
+const BENCHMARK_PATH = "/benchmark";
+
+/**
  * Public landing page shown at the app root to first-time visitors.
  *
  * Introduces the platform and links into the guided, no-auth walkthrough of a
- * real run at /demo. ``appHref`` / ``appLabel`` drive the header call to action:
+ * real run at /demo, and from the header into the benchmark page. ``appHref`` / ``appLabel`` drive the header call to action:
  * "Dashboard" for a logged-in visitor (local mode), "Research team login"
  * otherwise (signed out in multi-tenant mode).
  */
@@ -25,6 +31,12 @@ export function LandingPage({ appHref, appLabel }: { appHref: string; appLabel: 
           GlossoGen
         </span>
         <div className="flex items-center gap-2">
+          <Link
+            href={BENCHMARK_PATH}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <ChartColumn className="h-4 w-4" /> Benchmark
+          </Link>
           <a
             href={GITHUB_URL}
             target="_blank"
