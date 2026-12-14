@@ -76,6 +76,10 @@ Some things are known, documented properties rather than vulnerabilities:
   development and must not be exposed to a network. This is stated in
   [Deployment](docs/deployment.md#authentication), and
   is not a finding.
+- **Server extension routes are public.** In multi-tenant mode, an installed
+  [server extension](docs/creating-a-server-extension.md) serves its routes under
+  `/api/public/<name>` with no credential. In single-tenant mode, every route is
+  open already. The platform ships no extension.
 - **Simulations execute LLM-authored tool calls** against scenario-defined tools
   by design.
 - **Nothing in the platform caps spend.** Three things start a process that spends

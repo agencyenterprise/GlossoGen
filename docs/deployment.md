@@ -98,3 +98,6 @@ belongs to exactly one group and is never shared across groups except through
 the export/import flow. The active group is the URL slug: `/g/team-a/runs/...`
 on the frontend hits `/api/g/team-a/runs/...` on the backend, and the request
 is accepted only if the caller's session covers `team-a`.
+
+In multi-tenant mode, an installed [server extension](creating-a-server-extension.md)
+serves its routes under `/api/public/<name>` with no credential.

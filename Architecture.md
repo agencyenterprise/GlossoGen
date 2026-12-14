@@ -741,23 +741,11 @@ Keeping `groups` in step with an external directory is the provider's job: it co
 
 #### Server extensions
 
-A server extension is a Python package, installed in the server's environment, that adds public routes to the server. The platform ships none, and any number may be installed. Each declares a `ServerExtension` subclass under the entry-point group `glossogen.server_extension.v1`. The contract and its loader are in `server/extensions/`. The extension implements two methods:
+A server extension is a Python package, installed in the server's environment, that adds public routes to the server. It declares a `ServerExtension` subclass under the entry-point group `glossogen.server_extension.v1`. The contract and its loader are in `server/extensions/`. [Creating a server extension](docs/creating-a-server-extension.md) describes the contract, where the routes are served and when the server refuses to start.
 
-| Method | Returns |
-|---|---|
-| `extension_name()` | The extension's name: lowercase letters and digits, joined by single hyphens |
-| `routers(context)` | The routers it adds. `context` is a `ServerExtensionContext`, which holds the server's runs directory |
+The platform reserves `/api/public/` for server extensions and registers none of its own routes there. It includes each extension's routers under `/api/public/<name>` and exempts that prefix from the identity check, so an extension does not declare which paths are public. Through this contract, no extension can make a platform route public.
 
-The platform reserves `/api/public/` for server extensions and registers none of its own routes there. It includes each extension's routers under `/api/public/<name>`, so a route the extension declares at `/runs` is served at `/api/public/<name>/runs`. The identity middleware lets every request under an installed extension's `/api/public/<name>` through with no credential. Requests anywhere else, including `/api/public/` paths that no installed extension owns, go through the identity check.
-
-At startup the server creates each extension by calling its class with no arguments, and logs `Server extension loaded:` with its name. The server refuses to start when:
-
-- a declaration sits under another version of the group, such as `glossogen.server_extension.v2`, or under the unversioned `glossogen.server_extension`
-- two declarations share an entry-point name, or two extensions return the same `extension_name()`
-- a name is not lowercase letters and digits joined by single hyphens
-- a declaration fails to import, names a class that is not a `ServerExtension`, or raises while it is created
-
-The OpenAPI export builds the app with an empty extension list, whatever is installed. The committed frontend types therefore describe the platform's routes and leave out each extension's routes. An extension's frontend page defines the TypeScript types for that extension's routes in its own code.
+The OpenAPI export builds the app with an empty extension list, whatever is installed. The committed frontend types therefore describe the platform's routes and leave out each extension's routes.
 
 #### CLI tenancy surface
 

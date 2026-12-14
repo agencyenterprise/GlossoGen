@@ -12,6 +12,14 @@ the commit log.
 ## Unreleased
 
 ### Added
+- **Server extensions.** A separately installed package can add public API routes
+  to the server. It declares a `ServerExtension` subclass under the entry-point
+  group `glossogen.server_extension.v1`. The server serves the extension's routes
+  under `/api/public/<name>` with no credential, and adds none of its own routes
+  under `/api/public/`. `RunDetailFields` is the run detail without the run's cost,
+  evaluation report and derived runs, for an extension that serves runs. It still
+  holds the transcript, the reasoning and the scenario config. See
+  [Creating a server extension](docs/creating-a-server-extension.md).
 - **`deception_game` scenario.** Four players privately read the same description
   of an object each round. Player 4 submits an answer naming it, and an LLM judge
   marks the answer correct or wrong. Players 1 to 3 score when the answer is
