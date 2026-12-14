@@ -9,26 +9,26 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
-    "anthropic>=2.17.0",
+    "anthropic>=2.20.0",
     "pydantic>=2.14.4",
     "aiofiles>=24.0.0",
     "orjson>=3.13.0",
     "jinja2>=3.1.0",
     "tenacity>=9.0.0",
-    "fastapi>=0.165.1",
+    "fastapi>=0.167.0",
     "uvicorn[standard]>=0.56.0",
     "mcp>=2.3.0",
     "pydantic-ai[groq,mistral,openrouter,xai]>=2.80.0,<3.0.0",
-    "openai>=3.63.0",
+    "openai>=3.66.0",
     "httpx>=0.29.0",
-    "huggingface_hub>=2.5.0",
+    "huggingface_hub>=2.7.0",
     "weasyprint>=70.0",
     "markdown>=3.11.4",
     "python-dotenv>=1.2.4",
     "cachetools>=8.0.5",
     "rapidfuzz>=3.14.7",
     "psycopg[binary]>=3.3.10",
-    "psycopg-pool>=3.3.3",
+    "psycopg-pool>=3.3.4",
     "alembic>=1.20.1",
     "langfuse>=5.3.0",
     "genai-prices>=0.3.0",
@@ -50,7 +50,7 @@ glossogen = "glossogen.cli.cli_entry:main"
 # evaluation/metric_core/optional_ml_backend.py.
 metrics-ml = [
     "torch>=2.15.0",
-    "transformers>=5.26.0",
+    "transformers>=5.27.0",
     "minicons>=0.3.39",
     "datasets>=5.2.0",
 ]
@@ -58,7 +58,7 @@ metrics-ml = [
 # (scenarios/veyru/evals/judge_accuracy_eval.py). Not needed to run
 # simulations or the server.
 evals = [
-    "inspect-ai>=0.3.294",
+    "inspect-ai>=0.3.297",
 ]
 # `glossogen.testing`, for testing a scenario or metric that ships in its own
 # package. pytest is in that API rather than only in its tests: `run_simulation`
@@ -77,10 +77,10 @@ testing = [
 
 [dependency-groups]
 dev = [
-    "black>=26.10.1",
+    "black>=26.12.0",
     "isort==9.0.2",
     "pyright>=1.1.414",
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
     "vulture>=2.14",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
