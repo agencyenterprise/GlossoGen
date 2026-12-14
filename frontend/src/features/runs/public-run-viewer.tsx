@@ -31,23 +31,56 @@ import { RoundTimelineModal } from "./round-timeline-modal";
 import { ScenarioDescriptionModal } from "./scenario-description-modal";
 
 type RunDetailResponse = components["schemas"]["RunDetailResponse"];
+type EvalReportResponse = components["schemas"]["EvalReportResponse"];
 
-/** The static-asset URL of the baked demo run bundle (see scripts/generate_demo_snapshot.py). */
-const DEMO_ZIP_URL = "/demo/run.zip";
+/**
+ * A run's detail without the fields that carry money: its cost, its evaluation
+ * report and the runs derived from it. The server builds such a response on
+ * ``RunDetailFields``.
+ */
+export type RunDetailWithoutMoney = Omit<
+  RunDetailResponse,
+  "total_cost_usd" | "evaluation" | "children"
+>;
+
 /** localStorage key remembering that the visitor already saw the tour. */
 const TOUR_SEEN_KEY = "glossogen_demo_tour_seen";
 /** The round whose timeline the tour opens to showcase the round panel. */
 const TOUR_TIMELINE_ROUND = 1;
 
+/** The group slug the viewer's child components see; public pages belong to no group. */
+const PUBLIC_GROUP_SLUG = "demo";
+
+/** Where the viewer's "back" link leads, and what it says. */
+export type PublicRunBackLink = { href: string; label: string };
+
 /**
- * Read-only run viewer for the public landing-page walkthrough.
+ * Read-only run viewer for pages that need no sign-in, such as the landing-page
+ * walkthrough.
  *
  * Composes the real run-viewer child components (sidebar, chat pane, evaluation
- * panel, agent drawer) fed by a frozen ``RunDetailResponse`` loaded from a
- * static asset: no authentication, no SSE, no mutations. Adds a dismissible
- * guided tour that spotlights each interface region.
+ * panel, agent drawer) fed by a ``RunDetailWithoutMoney``: no authentication, no
+ * SSE, no mutations. ``evaluation`` adds the
+ * evaluation panel and ``totalCostUsd`` the run's spend in its info panel; a
+ * page that has neither passes ``null``. ``withTour`` adds the walkthrough's
+ * dismissible guided tour, which describes the demo run. ``bundleUrl`` adds a
+ * download button for the run's bundle.
  */
-export function PublicRunViewer({ run }: { run: RunDetailResponse }) {
+export function PublicRunViewer({
+  run,
+  evaluation,
+  totalCostUsd,
+  backLink,
+  withTour,
+  bundleUrl,
+}: {
+  run: RunDetailWithoutMoney;
+  evaluation: EvalReportResponse | null;
+  totalCostUsd: number | null;
+  backLink: PublicRunBackLink;
+  withTour: boolean;
+  bundleUrl: string | null;
+}) {
   const [selectedChannel, setSelectedChannel] = useState<string | null>(null);
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
@@ -57,7 +90,7 @@ export function PublicRunViewer({ run }: { run: RunDetailResponse }) {
   const [configPreview, setConfigPreview] = useState<{ key: string; value: string } | null>(null);
   const [timelineRound, setTimelineRound] = useState<number | null>(null);
   const [tourOpen, setTourOpen] = useState(() => {
-    if (typeof window === "undefined") {
+    if (!withTour || typeof window === "undefined") {
       return false;
     }
     return window.localStorage.getItem(TOUR_SEEN_KEY) === null;
@@ -157,7 +190,6 @@ export function PublicRunViewer({ run }: { run: RunDetailResponse }) {
     }
   }, [handleSelectChannel]);
 
-  const evaluation = run.evaluation;
   const visibleLabels = run.labels.filter(label => !label.startsWith("eval:"));
   const firstAgentId = run.agents[0]?.agent_id ?? null;
 
@@ -282,23 +314,25 @@ export function PublicRunViewer({ run }: { run: RunDetailResponse }) {
   ];
 
   return (
-    <GroupProvider slug="demo">
+    <GroupProvider slug={PUBLIC_GROUP_SLUG}>
       <div className="flex h-dvh min-h-0 w-full flex-col px-4 py-4 lg:px-8 2xl:px-12">
         {/* Demo chrome */}
         <div className="mb-2 flex shrink-0 items-center justify-between">
           <Link
-            href="/"
+            href={backLink.href}
             className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to home
+            <ArrowLeft className="h-3.5 w-3.5" /> {backLink.label}
           </Link>
-          <button
-            type="button"
-            onClick={() => setTourOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <Play className="h-3.5 w-3.5" /> Take the tour
-          </button>
+          {withTour ? (
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Play className="h-3.5 w-3.5" /> Take the tour
+            </button>
+          ) : null}
         </div>
 
         {/* Top matter: header, knobs, and labels, spotlighted together in the tour */}
@@ -328,7 +362,7 @@ export function PublicRunViewer({ run }: { run: RunDetailResponse }) {
                 eventCount={null}
                 agentCount={run.agents.length}
                 agents={run.agents}
-                totalCostUsd={run.total_cost_usd}
+                totalCostUsd={totalCostUsd}
                 tokenUsage={run.agent_token_usage}
                 durationSeconds={run.duration_seconds}
                 align="right"
@@ -391,16 +425,18 @@ export function PublicRunViewer({ run }: { run: RunDetailResponse }) {
           <div ref={chatRef} className="flex min-h-0 flex-col *:min-h-0 *:flex-1">
             <ChatPane
               exportSlot={
-                <Tooltip label="Download run bundle" wrap={false}>
-                  <a
-                    href={DEMO_ZIP_URL}
-                    download={`${run.run_id.replace("/", "-")}.zip`}
-                    aria-label="Download run bundle"
-                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    <Package className="h-3.5 w-3.5" />
-                  </a>
-                </Tooltip>
+                bundleUrl === null ? null : (
+                  <Tooltip label="Download run bundle" wrap={false}>
+                    <a
+                      href={bundleUrl}
+                      download={`${run.run_id.replace("/", "-")}.zip`}
+                      aria-label="Download run bundle"
+                      className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      <Package className="h-3.5 w-3.5" />
+                    </a>
+                  </Tooltip>
+                )
               }
               messages={displayEntries}
               agents={run.agents}

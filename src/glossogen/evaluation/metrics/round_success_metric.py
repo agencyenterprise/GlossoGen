@@ -18,6 +18,7 @@ from glossogen.scenario_contract.measurement import Measurement, RoundObservatio
 from glossogen.scenario_contract.metric_protocol import Metric
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenario_contract.scenario_base import ScenarioBase
+from glossogen.scenario_contract.team_metric_name import team_metric_name
 
 logger = logging.getLogger(__name__)
 
@@ -69,10 +70,7 @@ def _build_measurement(team_id: str | None, results: list[RoundResultRecorded]) 
     total = len(results)
     won = sum(1 for r in results if r.success)
     score = won / total if total > 0 else 0.0
-    if team_id is None:
-        metric_name = "round_success"
-    else:
-        metric_name = f"round_success_{team_id}"
+    metric_name = team_metric_name(base=RoundSuccessMetric.name, team_id=team_id)
     per_round = [
         RoundObservation(
             round_number=result.round_number,

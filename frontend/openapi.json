@@ -7644,10 +7644,6 @@
             "type": "integer",
             "title": "Total Messages"
           },
-          "total_cost_usd": {
-            "type": "number",
-            "title": "Total Cost Usd"
-          },
           "agent_token_usage": {
             "$ref": "#/components/schemas/AgentTokenUsageResponse"
           },
@@ -7732,16 +7728,6 @@
             "type": "array",
             "title": "Closing Exchanges"
           },
-          "evaluation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EvalReportResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "protocol_agreement": {
             "anyOf": [
               {
@@ -7799,13 +7785,6 @@
                 "type": "null"
               }
             ]
-          },
-          "children": {
-            "items": {
-              "$ref": "#/components/schemas/DerivedRunReference"
-            },
-            "type": "array",
-            "title": "Children"
           },
           "labels": {
             "items": {
@@ -7901,6 +7880,27 @@
               }
             ],
             "title": "Scenario Extras"
+          },
+          "total_cost_usd": {
+            "type": "number",
+            "title": "Total Cost Usd"
+          },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalReportResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/DerivedRunReference"
+            },
+            "type": "array",
+            "title": "Children"
           }
         },
         "type": "object",
@@ -7911,7 +7911,6 @@
           "scenario_config",
           "timestamp",
           "total_messages",
-          "total_cost_usd",
           "agent_token_usage",
           "duration_seconds",
           "status",
@@ -7926,7 +7925,6 @@
           "tool_use",
           "run_cycle_failures",
           "closing_exchanges",
-          "evaluation",
           "protocol_agreement",
           "evaluation_in_progress",
           "has_eval_log_file",
@@ -7934,17 +7932,19 @@
           "replace_agent_source",
           "cross_run_replace_agent_source",
           "fork_at_round_source",
-          "children",
           "labels",
           "note",
           "round_endings",
           "round_results",
           "round_injections",
           "unrecognized_events",
-          "scenario_extras"
+          "scenario_extras",
+          "total_cost_usd",
+          "evaluation",
+          "children"
         ],
         "title": "RunDetailResponse",
-        "description": "Full detail of a simulation run including agents, messages, and evaluation."
+        "description": "Full detail of a simulation run, with its cost, its evaluation report and its derived runs."
       },
       "RunListResponse": {
         "properties": {
