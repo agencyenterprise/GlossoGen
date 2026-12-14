@@ -8,9 +8,9 @@ fighting over one piece of session state.
 
 Three outcomes:
 
-* **Unauthenticated paths** (health, OAuth discovery, and whatever prefixes the
-  installed provider and the installed server extensions declare) pass through with
-  no Identity attached.
+* **Unauthenticated paths** (health, OAuth discovery, whatever prefixes the
+  installed provider declares, and each installed server extension's
+  ``/api/public/<name>``) pass through with no Identity attached.
 * **No provider installed** is single-tenant mode: every request gets the synthetic
   local Identity regardless of URL.
 * **A provider installed** means verify the credential, resolve the URL's slug to a
@@ -55,15 +55,21 @@ _UNAUTHENTICATED_EXACT = frozenset(
 )
 
 
-def _is_unauthenticated_path(path: str, plugin_prefixes: tuple[str, ...]) -> bool:
+def _is_unauthenticated_path(
+    path: str, provider_prefixes: tuple[str, ...], extension_path_prefixes: tuple[str, ...]
+) -> bool:
     """Return True for paths that bypass the identity check entirely.
 
-    ``plugin_prefixes`` are those the identity provider and the server extensions declare.
+    An extension's prefix covers the path equal to it and the paths below it, so
+    ``/api/public/a`` does not cover ``/api/public/ab``.
     """
     if path in _UNAUTHENTICATED_EXACT:
         return True
-    for prefix in _UNAUTHENTICATED_PREFIXES + plugin_prefixes:
+    for prefix in _UNAUTHENTICATED_PREFIXES + provider_prefixes:
         if path.startswith(prefix):
+            return True
+    for prefix in extension_path_prefixes:
+        if path == prefix or path.startswith(prefix + "/"):
             return True
     return False
 
@@ -98,11 +104,11 @@ class IdentityMiddleware:
     ) -> None:
         self.app = app
         self.identity_provider = identity_provider
+        self.extension_path_prefixes = extension_path_prefixes
         if identity_provider is None:
-            provider_prefixes: tuple[str, ...] = ()
+            self.provider_prefixes: tuple[str, ...] = ()
         else:
-            provider_prefixes = identity_provider.unauthenticated_path_prefixes()
-        self.plugin_prefixes = provider_prefixes + extension_path_prefixes
+            self.provider_prefixes = identity_provider.unauthenticated_path_prefixes()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -116,7 +122,8 @@ class IdentityMiddleware:
 
         if _is_unauthenticated_path(
             path=request.url.path,
-            plugin_prefixes=self.plugin_prefixes,
+            provider_prefixes=self.provider_prefixes,
+            extension_path_prefixes=self.extension_path_prefixes,
         ):
             await self.app(scope, receive, send)
             return

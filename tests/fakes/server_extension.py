@@ -1,6 +1,6 @@
 """Server extensions standing in for ones an installed distribution would declare.
 
-Each one serves a route under its own unauthenticated prefix. The first reports the
+Each one serves a route under its own ``/api/public/<name>``. The first reports the
 runs directory it was handed, which is how a test sees the startup context arrive.
 """
 
@@ -9,10 +9,9 @@ from pydantic import BaseModel
 
 from glossogen.server.extensions.server_extension import ServerExtension, ServerExtensionContext
 
-FAKE_EXTENSION_PREFIX = "/api/fake-extension/"
-FAKE_EXTENSION_PATH = "/api/fake-extension/runs-dir"
-SECOND_EXTENSION_PREFIX = "/api/second-extension/"
-SECOND_EXTENSION_PATH = "/api/second-extension/name"
+FAKE_EXTENSION_ROUTE = "/runs-dir"
+FAKE_EXTENSION_PATH = "/api/public/fake/runs-dir"
+SECOND_EXTENSION_PATH = "/api/public/second/name"
 
 
 class RunsDirResponse(BaseModel):
@@ -31,18 +30,14 @@ class FakeServerExtension(ServerExtension):
     """Serves ``FAKE_EXTENSION_PATH``, which reports the context's runs directory."""
 
     def extension_name(self) -> str:
-        """Return the extension's short name."""
+        """Return the extension's name."""
         return "fake"
-
-    def unauthenticated_path_prefixes(self) -> tuple[str, ...]:
-        """Return the prefix covering the extension's route."""
-        return (FAKE_EXTENSION_PREFIX,)
 
     def routers(self, context: ServerExtensionContext) -> tuple[APIRouter, ...]:
         """Return a router whose route reports ``context.runs_dir``."""
         router = APIRouter()
 
-        @router.get(FAKE_EXTENSION_PATH, response_model=RunsDirResponse)
+        @router.get(FAKE_EXTENSION_ROUTE, response_model=RunsDirResponse)
         async def runs_dir() -> RunsDirResponse:  # pyright: ignore[reportUnusedFunction]
             return RunsDirResponse(runs_dir=str(context.runs_dir))
 
@@ -53,12 +48,8 @@ class SecondFakeServerExtension(ServerExtension):
     """Serves ``SECOND_EXTENSION_PATH``, which reports the extension's name."""
 
     def extension_name(self) -> str:
-        """Return the extension's short name."""
+        """Return the extension's name."""
         return "second"
-
-    def unauthenticated_path_prefixes(self) -> tuple[str, ...]:
-        """Return the prefix covering the extension's route."""
-        return (SECOND_EXTENSION_PREFIX,)
 
     def routers(
         self, context: ServerExtensionContext  # noqa: ARG002 — contract-required
@@ -66,27 +57,11 @@ class SecondFakeServerExtension(ServerExtension):
         """Return a router whose route reports the extension's name."""
         router = APIRouter()
 
-        @router.get(SECOND_EXTENSION_PATH, response_model=ExtensionNameResponse)
+        @router.get("/name", response_model=ExtensionNameResponse)
         async def name() -> ExtensionNameResponse:  # pyright: ignore[reportUnusedFunction]
             return ExtensionNameResponse(name=self.extension_name())
 
         return (router,)
-
-
-class GroupRouteOpeningExtension(FakeServerExtension):
-    """Declares a prefix covering every group route, which the server must refuse."""
-
-    def unauthenticated_path_prefixes(self) -> tuple[str, ...]:
-        """Return a prefix covering the platform's group routes."""
-        return ("/api/g/",)
-
-
-class HealthRouteOpeningExtension(FakeServerExtension):
-    """Declares a prefix covering the health check, which is registered after the extensions."""
-
-    def unauthenticated_path_prefixes(self) -> tuple[str, ...]:
-        """Return a prefix covering the health route."""
-        return ("/api/he",)
 
 
 class ExtensionFailingToBuild(FakeServerExtension):

@@ -707,7 +707,7 @@ REST routes are prefixed `/api/g/{group_slug}/...`. Frontend pages live under `/
 
 Pure ASGI (not `BaseHTTPMiddleware`, so SSE streams pass through unbuffered), in `server/identity/` with the provider contract and its loader. Per request:
 
-1. Unauthenticated paths (`/api/health`, `/api/server-config`, `/.well-known/oauth-*`, `/mcp/...`, plus whatever prefixes the provider and the [server extensions](#server-extensions) declare) skip the check.
+1. Unauthenticated paths (`/api/health`, `/api/server-config`, `/.well-known/oauth-*`, `/mcp/...`, whatever prefixes the provider declares, and each installed [server extension](#server-extensions)'s `/api/public/<name>`) skip the check.
 2. Local mode: attach the synthetic local `Identity`.
 3. Multi-tenant mode: extract the bearer (header, or `?token=` for SSE) and hand it to `provider.resolve_identity`. On a 401 rejection, fall back to verifying it as an MCP OAuth access token — that's how a CLI token authenticates `/api/g/<slug>/runs/import` calls. A 403 is not retried, because re-reading a recognised credential cannot change that answer.
 4. Parse the slug from the URL via `_GROUP_SLUG_PATTERN = ^/(?:api|mcp)/g/([a-zA-Z0-9_-]+)` and resolve it to a `groups` row *before* calling the provider, so a provider never queries that table itself. An OAuth token must match the row's id.
@@ -741,20 +741,21 @@ Keeping `groups` in step with an external directory is the provider's job: it co
 
 #### Server extensions
 
-A server extension is a Python package, installed in the server's environment, that adds routes to the server. The platform ships none, and any number may be installed. Each declares a `ServerExtension` subclass under the entry-point group `glossogen.server_extension.v1`. The contract and its loader are in `server/extensions/`. The extension implements three methods:
+A server extension is a Python package, installed in the server's environment, that adds public routes to the server. The platform ships none, and any number may be installed. Each declares a `ServerExtension` subclass under the entry-point group `glossogen.server_extension.v1`. The contract and its loader are in `server/extensions/`. The extension implements two methods:
 
 | Method | Returns |
 |---|---|
-| `extension_name()` | A short name for the startup logs |
-| `unauthenticated_path_prefixes()` | The path prefixes of its routes that skip the identity check |
+| `extension_name()` | The extension's name: lowercase letters and digits, joined by single hyphens |
 | `routers(context)` | The routers it adds. `context` is a `ServerExtensionContext`, which holds the server's runs directory |
 
-At startup the server creates each extension by calling its class with no arguments, and logs `Server extension loaded:` with its name. It includes the extension's routers after the platform's and the identity provider's. The server refuses to start when:
+The platform reserves `/api/public/` for server extensions and registers none of its own routes there. It includes each extension's routers under `/api/public/<name>`, so a route the extension declares at `/runs` is served at `/api/public/<name>/runs`. The identity middleware lets every request under an installed extension's `/api/public/<name>` through with no credential. Requests anywhere else, including `/api/public/` paths that no installed extension owns, go through the identity check.
+
+At startup the server creates each extension by calling its class with no arguments, and logs `Server extension loaded:` with its name. The server refuses to start when:
 
 - a declaration sits under another version of the group, such as `glossogen.server_extension.v2`, or under the unversioned `glossogen.server_extension`
-- two declarations share a name
+- two declarations share an entry-point name, or two extensions return the same `extension_name()`
+- a name is not lowercase letters and digits joined by single hyphens
 - a declaration fails to import, names a class that is not a `ServerExtension`, or raises while it is created
-- an unauthenticated prefix covers a route or mount that no extension added: the platform's routes, the identity provider's, the OAuth and MCP endpoints, or the health check. The check runs once every route is registered.
 
 The OpenAPI export builds the app with an empty extension list, whatever is installed. The committed frontend types therefore describe the platform's routes and leave out each extension's routes. An extension's frontend page defines the TypeScript types for that extension's routes in its own code.
 

@@ -1,1 +1,1 @@
-"""Server extensions: routes that installed distributions add to the server, and finding them."""
+"""Server extensions: public routes installed distributions add, and finding them."""

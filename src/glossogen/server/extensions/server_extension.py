@@ -1,7 +1,7 @@
 """The contract a server extension implements.
 
-A server extension is a separate installed distribution that adds routes to the
-server. It declares a :class:`ServerExtension` subclass under the entry-point
+A server extension is a separate installed distribution that adds public routes to
+the server. It declares a :class:`ServerExtension` subclass under the entry-point
 group ``glossogen.server_extension.v1``::
 
     [project.entry-points."glossogen.server_extension.v1"]
@@ -29,25 +29,21 @@ class ServerExtensionContext(NamedTuple):
 
 
 class ServerExtension(ABC):
-    """Contributes routers to the server, and names the paths among them that need no identity."""
+    """Contributes routers that the server serves to anyone, under ``/api/public/<name>``."""
 
     @abstractmethod
     def extension_name(self) -> str:
-        """Return a short name for the extension, reported in startup logs."""
+        """Return the extension's name: lowercase letters and digits, joined by single hyphens.
 
-    @abstractmethod
-    def unauthenticated_path_prefixes(self) -> tuple[str, ...]:
-        """Return the path prefixes the extension serves with no identity.
-
-        A request whose path starts with one of these skips the identity check
-        entirely, in single-tenant and in multi-tenant mode. The server refuses to
-        start when a prefix covers a route or mount that no extension added, so a
-        prefix can open only the extensions' own routes.
+        The server serves the extension's routes under ``/api/public/<name>`` and names
+        the extension in its startup logs. Two installed extensions may not share a name.
         """
 
     @abstractmethod
     def routers(self, context: ServerExtensionContext) -> tuple[APIRouter, ...]:
         """Return the routers the extension adds to the server.
 
-        Called once, while the app is built.
+        The server includes each one under ``/api/public/<name>``, so a route declared
+        at ``/runs`` is served at ``/api/public/<name>/runs``. Every route there skips
+        the identity check. Called once, while the app is built.
         """

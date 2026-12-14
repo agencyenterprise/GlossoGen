@@ -1,82 +1,64 @@
-"""Adding the server extensions' routers to the app, and checking the paths they open.
+"""Where the server extensions' routes are served.
 
-An extension's unauthenticated prefix must open none of the routes that the
-extensions did not add: the platform's, the identity provider's, the OAuth and MCP
-endpoints and the health check. A prefix such as ``/api/`` would otherwise let every
-group route skip the identity check. The check runs once every route and mount is
-registered, so it sees the routes added after the extensions' own as well.
+The platform reserves ``/api/public/`` for server extensions and registers none of
+its own routes there. Each extension gets ``/api/public/<name>``: the platform
+includes the extension's routers under that prefix, and the identity middleware
+lets requests under it through with no credential. An extension therefore cannot
+serve a route anywhere else, and its name cannot open a platform route.
 """
 
-from collections.abc import Sequence
+import re
+from typing import NamedTuple
 
-from fastapi import APIRouter, FastAPI
-from starlette.routing import BaseRoute, Mount, Route
+from fastapi import FastAPI
 
 from glossogen.server.extensions.server_extension import ServerExtension, ServerExtensionContext
 from glossogen.server.extensions.server_extension_loader import ServerExtensionNotLoadable
 
+PUBLIC_EXTENSION_ROOT = "/api/public"
+"""The path under which every server extension's routes are served."""
 
-def extension_path_prefixes(extensions: tuple[ServerExtension, ...]) -> tuple[str, ...]:
-    """Return every unauthenticated path prefix the extensions declare."""
+_EXTENSION_NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+class PublicExtension(NamedTuple):
+    """An installed extension and the path prefix its routes are served under."""
+
+    extension: ServerExtension
+    path_prefix: str
+
+
+def public_extensions_of(extensions: tuple[ServerExtension, ...]) -> tuple[PublicExtension, ...]:
+    """Give each extension its prefix, ``/api/public/<name>``.
+
+    Raises :class:`ServerExtensionNotLoadable` when a name is not lowercase letters and
+    digits joined by single hyphens, or when two extensions share a name.
+    """
+    named = tuple((extension, extension.extension_name()) for extension in extensions)
+    for _, name in named:
+        if _EXTENSION_NAME_PATTERN.match(name) is None:
+            raise ServerExtensionNotLoadable(
+                f"Server extension name {name!r} is not lowercase letters and digits "
+                "joined by single hyphens"
+            )
+    names = [name for _, name in named]
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise ServerExtensionNotLoadable(
+            f"Several installed server extensions share a name: {', '.join(repeated)}"
+        )
     return tuple(
-        prefix for extension in extensions for prefix in extension.unauthenticated_path_prefixes()
+        PublicExtension(extension=extension, path_prefix=f"{PUBLIC_EXTENSION_ROOT}/{name}")
+        for extension, name in named
     )
 
 
 def include_extension_routers(
     app: FastAPI,
-    extensions: tuple[ServerExtension, ...],
+    public_extensions: tuple[PublicExtension, ...],
     context: ServerExtensionContext,
-) -> frozenset[str]:
-    """Include every extension's routers in ``app`` and return the paths their routes serve."""
-    paths: set[str] = set()
-    for extension in extensions:
-        for router in extension.routers(context=context):
-            app.include_router(router)
-            paths.update(route.path for route in router.routes if isinstance(route, Route))
-    return frozenset(paths)
-
-
-def refuse_prefixes_opening_other_routes(
-    routes: Sequence[BaseRoute],
-    other_routers: tuple[APIRouter, ...],
-    extensions: tuple[ServerExtension, ...],
-    extension_paths: frozenset[str],
 ) -> None:
-    """Raise :class:`ServerExtensionNotLoadable` when a prefix opens a route no extension added.
-
-    ``routes`` are the app's own routes and mounts once everything is registered. An
-    included router appears there as one entry that exposes no path, so
-    ``other_routers`` lists every router the app included besides the extensions'.
-    ``extension_paths`` are the paths :func:`include_extension_routers` returned. A
-    prefix opens a route when the route's path starts with it, and opens a mount when
-    either path starts with the other, because a mount serves every path beneath its
-    own.
-    """
-    all_routes = list(routes) + [route for router in other_routers for route in router.routes]
-    for extension in extensions:
-        for prefix in extension.unauthenticated_path_prefixes():
-            opened = _opened_paths(
-                prefix=prefix, routes=all_routes, extension_paths=extension_paths
-            )
-            if opened:
-                raise ServerExtensionNotLoadable(
-                    f"Server extension {extension.extension_name()!r} declares the "
-                    f"unauthenticated prefix {prefix!r}, which covers routes it does not "
-                    f"own: {', '.join(sorted(opened))}"
-                )
-
-
-def _opened_paths(
-    prefix: str, routes: Sequence[BaseRoute], extension_paths: frozenset[str]
-) -> list[str]:
-    """Return the paths of the routes and mounts in ``routes`` that ``prefix`` opens."""
-    opened: list[str] = []
-    for route in routes:
-        if isinstance(route, Mount):
-            if route.path.startswith(prefix) or prefix.startswith(route.path):
-                opened.append(route.path)
-        elif isinstance(route, Route):
-            if route.path not in extension_paths and route.path.startswith(prefix):
-                opened.append(route.path)
-    return opened
+    """Include every extension's routers in ``app``, each under the extension's prefix."""
+    for public_extension in public_extensions:
+        for router in public_extension.extension.routers(context=context):
+            app.include_router(router, prefix=public_extension.path_prefix)
