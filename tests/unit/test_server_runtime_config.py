@@ -18,7 +18,7 @@ def test_a_blank_issuer_url_starts_the_server_without_mcp(
     monkeypatch.setenv("OAUTH_ISSUER_URL", blank)
 
     runtime_config = load_server_runtime_config()
-    app = create_app(identity_provider=None, runtime_config=runtime_config)
+    app = create_app(identity_provider=None, server_extensions=(), runtime_config=runtime_config)
 
     assert runtime_config.oauth_issuer_url is None
     assert not any(getattr(route, "path", "").startswith("/mcp") for route in app.routes)

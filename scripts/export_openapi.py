@@ -26,6 +26,9 @@ _EXPORT_OAUTH_ISSUER_URL = "http://localhost:8000"
 # check-api-types job would then fail for everyone else.
 _EXPORT_IDENTITY_PROVIDER = None
 
+# No server extension either, for the same reason: an extension contributes routers.
+_EXPORT_SERVER_EXTENSIONS = ()
+
 
 def build_export_app() -> FastAPI:
     """Build an app whose route set and scenarios are a property of this repository alone."""
@@ -34,6 +37,7 @@ def build_export_app() -> FastAPI:
     load_scenario_catalog(sources=built_in_scenario_sources())
     return create_app(
         identity_provider=_EXPORT_IDENTITY_PROVIDER,
+        server_extensions=_EXPORT_SERVER_EXTENSIONS,
         runtime_config=load_server_runtime_config(),
     )
 

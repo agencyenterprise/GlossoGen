@@ -1,5 +1,6 @@
 {
   "characters_per_player": 300,
+  "guesser_learns_results": true,
   "judge_model": "claude-haiku-5-5",
   "judge_provider": "anthropic",
   "max_round_duration_seconds": 300,

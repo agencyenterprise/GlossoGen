@@ -34,7 +34,7 @@ function buildStats({
   messageCount: number;
   eventCount: number | null;
   agentCount: number;
-  totalCostUsd: number;
+  totalCostUsd: number | null;
   durationSeconds: number;
   tokenUsage: AgentTokenUsage | null;
 }): Stat[] {
@@ -47,7 +47,7 @@ function buildStats({
     stats.push({ label: "Events", value: String(eventCount) });
   }
   stats.push({ label: "Agents", value: String(agentCount) });
-  if (totalCostUsd > 0) {
+  if (totalCostUsd !== null && totalCostUsd > 0) {
     stats.push({ label: "Cost", value: formatCost(totalCostUsd) });
   }
   if (durationSeconds > 0) {
@@ -141,7 +141,8 @@ export function RunInfoDropdown({
   eventCount: number | null;
   agentCount: number;
   agents: AgentDetail[] | null;
-  totalCostUsd: number;
+  /** The run's spend, or null on a page that shows no cost. */
+  totalCostUsd: number | null;
   durationSeconds: number;
   tokenUsage: AgentTokenUsage | null;
   align: "left" | "right";

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, XCircle } from "lucide-react";
-import { loadDemoRun } from "@/features/onboarding/demo-run";
+import { DEMO_ZIP_URL, loadDemoRun } from "@/features/onboarding/demo-run";
 import { PublicRunViewer } from "@/features/runs/public-run-viewer";
 
 /**
@@ -35,5 +35,14 @@ export default function DemoPage() {
     );
   }
 
-  return <PublicRunViewer run={data} />;
+  return (
+    <PublicRunViewer
+      run={data}
+      evaluation={data.evaluation}
+      totalCostUsd={data.total_cost_usd}
+      backLink={{ href: "/", label: "Back to home" }}
+      withTour={true}
+      bundleUrl={DEMO_ZIP_URL}
+    />
+  );
 }

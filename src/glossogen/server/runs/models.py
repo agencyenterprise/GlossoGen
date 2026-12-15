@@ -358,8 +358,13 @@ class EvalReportResponse(BaseModel):
     evaluation_cost: EvalCostResponse | None
 
 
-class RunDetailResponse(BaseModel):
-    """Full detail of a simulation run including agents, messages, and evaluation."""
+class RunDetailFields(BaseModel):
+    """The run detail fields that carry no money: the run, its agents and its transcript.
+
+    :class:`RunDetailResponse` adds the run's cost, its evaluation report and the
+    runs derived from it, each of which carries its own cost. A route that serves a
+    run without its cost builds its response model on this class.
+    """
 
     run_id: str
     scenario_name: str
@@ -367,7 +372,6 @@ class RunDetailResponse(BaseModel):
     scenario_config: dict[str, Any]
     timestamp: datetime
     total_messages: int
-    total_cost_usd: float
     agent_token_usage: AgentTokenUsageResponse
     duration_seconds: float
     status: RunStatus
@@ -387,7 +391,6 @@ class RunDetailResponse(BaseModel):
     # The closing prompt each agent was sent once the run completed, in log
     # order. Empty for a run whose scenario sets no closing prompt.
     closing_exchanges: list[ClosingExchangeEntry]
-    evaluation: EvalReportResponse | None
     # The protocol_agreement metric's sidecar: how the agents came to share each
     # convention, with the messages that show each step. None until that metric has run.
     protocol_agreement: ProtocolAgreementReport | None
@@ -397,7 +400,6 @@ class RunDetailResponse(BaseModel):
     replace_agent_source: ReplaceAgentSource | None
     cross_run_replace_agent_source: CrossRunReplaceAgentSource | None
     fork_at_round_source: ForkAtRoundSource | None
-    children: list[DerivedRunReference]
     labels: list[str]
     note: str | None
     round_endings: list[RoundEnding]
@@ -410,6 +412,14 @@ class RunDetailResponse(BaseModel):
     # loaded; serialized as the subclass it holds. The API schema publishes the
     # union of every loaded scenario's extras (server/runs/scenario_openapi.py).
     scenario_extras: SerializeAsAny[ScenarioRunExtrasBase] | None
+
+
+class RunDetailResponse(RunDetailFields):
+    """Full detail of a simulation run, with its cost, its evaluation report and its derived runs."""
+
+    total_cost_usd: float
+    evaluation: EvalReportResponse | None
+    children: list[DerivedRunReference]
 
 
 class DebugLogsResponse(BaseModel):

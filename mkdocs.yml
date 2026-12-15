@@ -145,6 +145,7 @@ nav:
       - Testing a scenario: testing-a-scenario.md
       - Creating a metric: creating-a-metric.md
       - Creating an identity provider: creating-an-identity-provider.md
+      - Creating a server extension: creating-a-server-extension.md
   - Reference:
       - Deployment: deployment.md
       - Self-hosted models: local-inference-vllm-mlx.md

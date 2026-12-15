@@ -1,7 +1,7 @@
 """Make entry points look installed, without installing a distribution.
 
 `entry_points()` reads installed metadata, so anything exercising identity
-provider discovery has to stand in for it. The reader takes every group from one
+provider or server extension discovery has to stand in for it. The reader takes every group from one
 `entry_points()` call, so a test declares the whole set and selection happens
 the way it does in production.
 """
@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 import pytest
 
-from glossogen.server.identity import identity_entry_points
+from glossogen.server import versioned_entry_points
 
 
 class FakeInstalledEntryPoints(NamedTuple):
@@ -35,11 +35,11 @@ def declare_in_groups(
 ) -> None:
     """Make entry points look installed across several groups at once.
 
-    Needed where a group name carries meaning, which is how the identity contract
-    version is recorded.
+    Needed where a group name carries meaning, which is how the identity provider and
+    server extension contract versions are recorded.
     """
 
     def fake_all() -> FakeInstalledEntryPoints:
         return FakeInstalledEntryPoints(by_group=groups)
 
-    monkeypatch.setattr(target=identity_entry_points, name="entry_points", value=fake_all)
+    monkeypatch.setattr(target=versioned_entry_points, name="entry_points", value=fake_all)

@@ -3445,7 +3445,7 @@ export interface components {
         };
         /**
          * RunDetailResponse
-         * @description Full detail of a simulation run including agents, messages, and evaluation.
+         * @description Full detail of a simulation run, with its cost, its evaluation report and its derived runs.
          */
         RunDetailResponse: {
             /** Run Id */
@@ -3465,8 +3465,6 @@ export interface components {
             timestamp: string;
             /** Total Messages */
             total_messages: number;
-            /** Total Cost Usd */
-            total_cost_usd: number;
             agent_token_usage: components["schemas"]["AgentTokenUsageResponse"];
             /** Duration Seconds */
             duration_seconds: number;
@@ -3493,7 +3491,6 @@ export interface components {
             run_cycle_failures: components["schemas"]["AgentRunCycleFailedEntry"][];
             /** Closing Exchanges */
             closing_exchanges: components["schemas"]["ClosingExchangeEntry"][];
-            evaluation: components["schemas"]["EvalReportResponse"] | null;
             protocol_agreement: components["schemas"]["ProtocolAgreementReport"] | null;
             /** Evaluation In Progress */
             evaluation_in_progress: boolean;
@@ -3503,8 +3500,6 @@ export interface components {
             replace_agent_source: components["schemas"]["ReplaceAgentSource"] | null;
             cross_run_replace_agent_source: components["schemas"]["CrossRunReplaceAgentSource"] | null;
             fork_at_round_source: components["schemas"]["ForkAtRoundSource"] | null;
-            /** Children */
-            children: components["schemas"]["DerivedRunReference"][];
             /** Labels */
             labels: string[];
             /** Note */
@@ -3519,6 +3514,11 @@ export interface components {
             unrecognized_events: components["schemas"]["UnrecognizedEventEntry"][];
             /** Scenario Extras */
             scenario_extras: (components["schemas"]["ContainerYardRunExtras"] | components["schemas"]["DriveModuleRepairRunExtras"] | components["schemas"]["MoveABoxRunExtras"] | components["schemas"]["OrbitalAnomalyRunExtras"] | components["schemas"]["SignalGameRunExtras"] | components["schemas"]["SpotTheDifferenceRunExtras"] | components["schemas"]["SpotTheIntersectionRunExtras"] | components["schemas"]["VeyruRunExtras"]) | null;
+            /** Total Cost Usd */
+            total_cost_usd: number;
+            evaluation: components["schemas"]["EvalReportResponse"] | null;
+            /** Children */
+            children: components["schemas"]["DerivedRunReference"][];
         };
         /**
          * RunListResponse

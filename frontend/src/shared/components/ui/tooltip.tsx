@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 const VIEWPORT_MARGIN = 8;
 
 interface TooltipProps {
+  /** The tooltip's text; a line break in it starts a new line. */
   label: string;
   /** Wrapping, width-capped body for sentence-length labels; nowrap for short ones. */
   wrap: boolean;
@@ -68,7 +69,7 @@ export function Tooltip({ label, wrap, children }: TooltipProps) {
               ref={tipRef}
               style={{ top: anchor.top, left: anchor.center }}
               className={`pointer-events-none fixed z-[9999] rounded-md border border-border bg-background px-2 py-1 text-[11px] shadow-lg ${
-                wrap ? "block w-max max-w-64" : "whitespace-nowrap"
+                wrap ? "block w-max max-w-64 whitespace-pre-line" : "whitespace-pre"
               }`}
             >
               {label}
