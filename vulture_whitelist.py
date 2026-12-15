@@ -107,6 +107,7 @@ overall_mean_similarity  # unused variable (src/glossogen/evaluation/metrics/pro
 replica_indices  # unused variable (src/glossogen/evaluation/metrics/protocol_probe/protocol_probe_replica_self_similarity_metric.py:70)
 overall_mean_similarity  # unused variable (src/glossogen/evaluation/metrics/protocol_probe/protocol_probe_replica_self_similarity_metric.py:85)
 reasoning_text  # unused variable (src/glossogen/evaluation/metrics/protocol_probe/response_models.py:52)
+_.follow_redirects  # unused attribute (src/glossogen/llm/pydantic_ai_model_factory.py:64)
 model_config  # unused variable (src/glossogen/models/agent_config.py:45)
 model_config  # unused variable (src/glossogen/models/agent_model_settings.py:55)
 top_p  # unused variable (src/glossogen/models/agent_model_settings.py:59)

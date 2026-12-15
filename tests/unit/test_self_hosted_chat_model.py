@@ -5,7 +5,6 @@ template, and Qwen3.8's template rejects a system message anywhere but first.
 """
 
 import json
-from functools import partial
 from typing import NamedTuple, cast
 
 import httpx2
@@ -120,8 +119,8 @@ def serve_self_hosted_model(
     monkeypatch.setenv(name=SELF_HOSTED_API_KEY_VAR, value=API_KEY)
     monkeypatch.setattr(
         target=pydantic_ai_model_factory,
-        name="PydanticAIOpenAIProvider",
-        value=partial(OpenAIProvider, http_client=server.client()),
+        name="redirect_following_http_client",
+        value=server.client,
     )
     return server
 
@@ -401,3 +400,50 @@ async def test_an_answer_without_tokens_needs_no_logprobs() -> None:
     assert response.provider_details is not None
     assert response.provider_details[TOKEN_IDS_DETAIL] == []
     assert response.provider_details[TOKEN_LOGPROBS_DETAIL] == []
+
+
+class RedirectingChatServer:
+    """A chat endpoint that answers the request with a 303, as a Modal web endpoint does after
+    150 seconds, and answers the redirected GET with the completion."""
+
+    def __init__(self) -> None:
+        self.methods: list[str] = []
+
+    def respond(self, request: httpx2.Request) -> httpx2.Response:
+        """Redirect the POST, and answer the GET that follows it."""
+        self.methods.append(request.method)
+        if request.method == "POST":
+            return httpx2.Response(status_code=303, headers={"location": f"{BASE_URL}/result"})
+        message = {"role": "assistant", "content": "Done."}
+        return httpx2.Response(
+            status_code=200,
+            json={
+                "id": "chatcmpl-1",
+                "object": "chat.completion",
+                "created": 0,
+                "model": MODEL,
+                "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
+            },
+        )
+
+    def client(self) -> httpx2.AsyncClient:
+        """An HTTP client whose requests this server answers."""
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(handler=self.respond))
+
+
+async def test_a_redirected_request_gets_its_answer_from_the_redirect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The model's client follows the 303 to the result instead of failing and sending the
+    request a second time."""
+    server = RedirectingChatServer()
+    monkeypatch.setenv(name=SELF_HOSTED_BASE_URLS_VAR, value=json.dumps(obj={MODEL: BASE_URL}))
+    monkeypatch.setenv(name=SELF_HOSTED_API_KEY_VAR, value=API_KEY)
+    monkeypatch.setattr(
+        target=pydantic_ai_model_factory, name="create_async_httpx2_client", value=server.client
+    )
+
+    result = await self_hosted_agent().run(user_prompt="Your move.")
+
+    assert result.output == "Done."
+    assert server.methods == ["POST", "GET"]
