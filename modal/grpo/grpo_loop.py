@@ -35,7 +35,8 @@ partner. On the modal backend, a partner can be an adapter of another run on the
 copy of run R's adapter K, from the same app or the same records dir. With ``copy`` the optimizer
 state is copied too; with ``fresh`` the optimizer starts empty.
 
-``train`` starts with the step after the last one that ``steps.jsonl`` records. With
+``train`` starts with the step after the last one that ``steps.jsonl`` records, and refuses to
+start when a step to come would play a seed that a recorded step played. With
 ``--eval-every N``, it tests each adapter whose step is a multiple of N once the trainer has saved
 it, on held-out seeds, and appends the test to ``eval.jsonl`` as ``eval`` does. A test that
 ``eval.jsonl`` already holds plays nothing.
@@ -65,6 +66,7 @@ from loop_records import (
     next_step,
     print_eval,
     print_step,
+    recorded_seeds,
     step_record,
 )
 from loop_services import (
@@ -281,16 +283,52 @@ async def train_overlapped(*, loop: Loop, plan: StepPlan, first_step: int, last_
         played = overlapped.next_played
 
 
+def repeated_seeds(
+    *, played: set[int], plan: StepPlan, first_step: int, last_step: int
+) -> list[int]:
+    """The seeds that steps ``first_step`` to ``last_step`` would play and that earlier steps
+    already played."""
+    planned: set[int] = set()
+    for step in range(first_step, last_step + 1):
+        planned.update(
+            seeds_for(step=step, first_seed=plan.first_seed, seeds_per_step=plan.seeds_per_step)
+        )
+    return sorted(planned & played)
+
+
+def refuse_repeated_seeds(
+    *, steps_path: Path, plan: StepPlan, first_step: int, last_step: int
+) -> None:
+    """Raise when a step to come would play a seed that an earlier step played, so that
+    ``--first-seed`` and ``--seeds-per-step`` must continue the earlier steps' seeds."""
+    repeated = repeated_seeds(
+        played=recorded_seeds(steps_path=steps_path),
+        plan=plan,
+        first_step=first_step,
+        last_step=last_step,
+    )
+    if repeated:
+        raise ValueError(
+            f"steps {first_step} to {last_step} would play seeds {repeated}, which {steps_path} "
+            "records as played; pass --first-seed and --seeds-per-step that continue the earlier "
+            "steps"
+        )
+
+
 async def train(*, loop: Loop, plan: StepPlan, last_step: int) -> None:
     """Run the training steps after the last one that ``steps.jsonl`` records, to ``last_step``.
 
     A step that stopped partway reuses the games that ended before the stop (game_sets.py). A
     test that was playing when the loop stopped runs before the first step.
     """
-    first_step = next_step(steps_path=run_folder(settings=loop.settings) / "steps.jsonl")
+    steps_path = run_folder(settings=loop.settings) / "steps.jsonl"
+    first_step = next_step(steps_path=steps_path)
     if first_step > last_step:
         print(f"steps.jsonl already records steps 0 to {first_step - 1}", flush=True)
         return
+    refuse_repeated_seeds(
+        steps_path=steps_path, plan=plan, first_step=first_step, last_step=last_step
+    )
     await evaluate_if_due(loop=loop, plan=plan, adapter=first_step)
     print(f"training steps {first_step} to {last_step}", flush=True)
     if plan.overlap:

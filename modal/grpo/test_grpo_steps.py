@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 import pytest
 from adapter_loader import AdapterRequest, LoadedAdapters
 from game_ledger import ABANDONED_LABEL
-from grpo_loop import EvalPlan, StepPlan, evaluate, parser, start_from, train
+from grpo_loop import EvalPlan, StepPlan, evaluate, parser, refuse_repeated_seeds, start_from, train
 from grpo_records import BASE_MODEL
 from loop_fakes import SAMPLED_LOGPROB, FakeBackend, FakeVllm, ScriptedGameLauncher
 from loop_records import EvalRecord
@@ -550,3 +550,22 @@ def test_init_without_a_start_starts_from_the_untrained_adapter() -> None:
         args=["init", "--backend", "modal", "--app", "app", "--run", "new-run"]
     )
     assert start_from(arguments=arguments) is None
+
+
+def test_a_step_that_would_replay_a_recorded_seed_is_refused(tmp_path: Path) -> None:
+    steps_path = tmp_path / "steps.jsonl"
+    played = [{"step": 0, "won_by_seed": {"1009": [1], "1010": [0]}}]
+    steps_path.write_text("".join(json.dumps(line) + "\n" for line in played))
+    continuing = StepPlan(
+        reward=Reward.FIRST_ITEM,
+        first_seed=1009,
+        seeds_per_step=2,
+        games_per_seed=1,
+        partner=None,
+        overlap=False,
+        evaluation=None,
+    )
+    refuse_repeated_seeds(steps_path=steps_path, plan=continuing, first_step=1, last_step=2)
+    restarting = continuing._replace(first_seed=1008)
+    with pytest.raises(ValueError, match=r"seeds \[1010\]"):
+        refuse_repeated_seeds(steps_path=steps_path, plan=restarting, first_step=1, last_step=2)
