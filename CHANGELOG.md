@@ -575,6 +575,10 @@ the commit log.
   unchanged, as are the commands and their flags.
 
 ### Fixed
+- A `self-hosted` model's HTTP client follows redirects. A Modal web endpoint
+  answers a request that runs longer than 150 seconds with a 303 redirect to its
+  result. The client treated the 303 as an error, and the retry sent the request
+  again while the first copy kept running on the server.
 - The `tool_names` and `tool_definitions` of `agent_registered` list an
   agent's tools in the order that the model receives them. From v0.1.14 to
   v0.31.18, they listed the tools in alphabetical order. A script that rebuilt
