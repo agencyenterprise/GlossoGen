@@ -2784,6 +2784,10 @@ the commit log.</p>
   unchanged, as are the commands and their flags.</p>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li>A <code>self-hosted</code> model's HTTP client follows redirects. A Modal web endpoint
+  answers a request that runs longer than 150 seconds with a 303 redirect to its
+  result. The client treated the 303 as an error, and the retry sent the request
+  again while the first copy kept running on the server.</li>
 <li>The <code>tool_names</code> and <code>tool_definitions</code> of <code>agent_registered</code> list an
   agent's tools in the order that the model receives them. From v0.1.14 to
   v0.31.18, they listed the tools in alphabetical order. A script that rebuilt
