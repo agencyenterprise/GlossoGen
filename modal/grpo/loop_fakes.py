@@ -304,7 +304,6 @@ class ServedModels(Protocol):
 
     def serves(self, *, model: str) -> bool:
         """Whether the server plays ``model``."""
-        ...
 
 
 class ScriptedGameLauncher:
