@@ -1,9 +1,11 @@
 """Choosing the Parquet type of each column of a table built as text cells.
 
 The export's tables render every value as text, so a column's type is read back from
-the cells: a column is boolean, integer or float only when every non-empty cell parses
-as one, and text otherwise. An empty cell is a null in every type, so a missing
-measurement never turns into ``0``.
+the cells: a column is boolean, integer or float only when every non-empty cell is one,
+and text otherwise. A cell counts as a number only when Python writes that number back
+as the same text, so ``007`` and ``1.50`` stay text rather than becoming ``7`` and
+``1.5``. An empty cell is a null in every type, so a missing measurement never turns
+into ``0``.
 
 Identifier and free-text columns are always text. A run directory name is digits, and
 a message can be digits, and neither is a number. A column that held only empty cells
@@ -16,8 +18,9 @@ from enum import StrEnum
 
 import pyarrow as pa
 
-_INT_RE = re.compile(r"-?[0-9]+")
-_FLOAT_RE = re.compile(r"-?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?")
+# 19 digits bound the int64 range, and keep int() under Python's limit on digits.
+_INT_RE = re.compile(r"-?[0-9]{1,19}")
+_FLOAT_RE = re.compile(r"-?(?:inf|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[-+]?[0-9]+)?)")
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
 _TRUE_TEXT = "True"
@@ -63,9 +66,11 @@ def kind_of_cell(cell: str) -> ColumnKind:
     """The narrowest kind that holds one non-empty cell."""
     if cell in (_TRUE_TEXT, _FALSE_TEXT):
         return ColumnKind.BOOL
-    if _INT_RE.fullmatch(cell) is not None and _INT64_MIN <= int(cell) <= _INT64_MAX:
-        return ColumnKind.INT64
-    if _FLOAT_RE.fullmatch(cell) is not None:
+    if _INT_RE.fullmatch(cell) is not None:
+        value = int(cell)
+        if _INT64_MIN <= value <= _INT64_MAX and str(value) == cell:
+            return ColumnKind.INT64
+    if _FLOAT_RE.fullmatch(cell) is not None and repr(float(cell)) == cell:
         return ColumnKind.FLOAT64
     return ColumnKind.STRING
 

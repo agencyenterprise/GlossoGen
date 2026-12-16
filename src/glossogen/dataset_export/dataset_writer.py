@@ -20,6 +20,7 @@ to the system's temporary directory.
 """
 
 import logging
+import shutil
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
@@ -103,12 +104,36 @@ def write_dataset(
 
     Raises :class:`DatasetFolderNotEmpty` or
     :class:`~glossogen.dataset_export.event_schema_files.ScenariosNotLoaded` before
-    writing anything.
+    writing anything. The folder is written under a hidden sibling name and renamed to
+    ``out_dir`` once complete, so a failed write leaves ``out_dir`` as it was.
     """
     check_dataset_folder_is_empty(out_dir=out_dir)
     scenario_names = sorted({record.summary.scenario_name for record in records})
     check_scenarios_loaded(scenario_names=scenario_names)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging_dir = Path(tempfile.mkdtemp(dir=out_dir.parent, prefix=f".{out_dir.name}-"))
+    try:
+        tally = _write_dataset_folder(
+            records=records,
+            out_dir=staging_dir,
+            card_settings=card_settings,
+            scenario_names=scenario_names,
+        )
+        staging_dir.replace(out_dir)
+    except BaseException:
+        logger.exception("Dataset write failed; removing %s", staging_dir)
+        shutil.rmtree(staging_dir)
+        raise
+    return tally._replace(card_path=out_dir / tally.card_path.relative_to(staging_dir))
+
+
+def _write_dataset_folder(
+    records: list[ExportRunRecord],
+    out_dir: Path,
+    card_settings: CardSettings,
+    scenario_names: list[str],
+) -> DatasetTally:
+    """Write every part of the dataset into the empty folder ``out_dir``."""
     canary = card_settings.canary
 
     tables = _write_export_tables(records=records, out_dir=out_dir, canary=canary)

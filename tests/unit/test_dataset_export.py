@@ -371,6 +371,37 @@ def test_runs_of_a_scenario_that_is_not_loaded_are_refused(
     assert not out.exists()
 
 
+def test_a_failed_write_leaves_no_folder_behind(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A retry with the same ``--out`` is not refused as a non-empty folder."""
+
+    def fail(
+        dataset_dir: Path,  # noqa: ARG001 — signature of write_event_schemas
+        scenario_names: list[str],  # noqa: ARG001 — signature of write_event_schemas
+    ) -> None:
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr("glossogen.dataset_export.dataset_writer.write_event_schemas", fail)
+    out = tmp_path / "dataset"
+
+    with pytest.raises(RuntimeError, match="disk full"):
+        export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, monkeypatch=monkeypatch)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["runs"]
+
+
+def test_an_empty_folder_is_filled(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "dataset"
+    out.mkdir()
+
+    export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, monkeypatch=monkeypatch)
+
+    assert (out / "README.md").is_file()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["dataset", "runs"]
+
+
 # --- column kinds ---------------------------------------------------------------
 
 
@@ -406,3 +437,15 @@ def test_an_empty_column_takes_the_kind_named_for_it() -> None:
     kinds = track(header=["metric.x", "other"], rows=[["", ""]])
 
     assert kinds == {"metric.x": ColumnKind.FLOAT64, "other": ColumnKind.STRING}
+
+
+def test_a_number_with_padding_stays_text() -> None:
+    """``007`` and ``1.50`` would not read back as the text the run recorded."""
+    assert track(header=["a", "b"], rows=[["007", "1.50"]]) == {
+        "a": ColumnKind.STRING,
+        "b": ColumnKind.STRING,
+    }
+
+
+def test_infinity_is_a_float() -> None:
+    assert track(header=["v"], rows=[["inf"], ["-inf"], ["2.5"]]) == {"v": ColumnKind.FLOAT64}

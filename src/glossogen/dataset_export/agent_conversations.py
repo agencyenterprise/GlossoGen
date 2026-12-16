@@ -13,10 +13,11 @@ generation and a step that the agent received as history from another run is mar
 appear where that agent read them: as the results of its own tool calls.
 """
 
-from typing import Any
+from typing import Literal
 
 import orjson
 import pyarrow as pa
+from pydantic import BaseModel
 
 from glossogen.atif_export.atif_models import AtifStep, AtifStepSource, AtifTrajectory
 
@@ -58,53 +59,74 @@ AGENT_CONVERSATIONS_SCHEMA = pa.schema(
 )
 
 
+class ChatFunctionCall(BaseModel):
+    """The function a tool call names, and its arguments as a JSON string."""
+
+    name: str
+    arguments: str
+
+
+class ChatToolCall(BaseModel):
+    """One tool call of an assistant message."""
+
+    id: str
+    type: Literal["function"]
+    function: ChatFunctionCall
+
+
+class ChatMessage(BaseModel):
+    """One message of a conversation, with the ATIF step it came from."""
+
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str
+    reasoning_content: str | None
+    tool_calls: list[ChatToolCall] | None
+    tool_call_id: str | None
+    name: str | None
+    step_id: int
+    is_copied_context: bool
+
+
+class ConversationRow(BaseModel):
+    """One row of the table: the run, the agent and its model, its tools, and its messages."""
+
+    run_id: str
+    scenario_name: str
+    agent_id: str
+    generation: int
+    trajectory_id: str
+    model: str
+    provider: str
+    tools: str
+    messages: list[ChatMessage]
+
+
 def agent_conversations_table(trajectories: list[AtifTrajectory]) -> pa.Table:
     """One row per trajectory, in the order given."""
-    rows = [_conversation_row(trajectory=trajectory) for trajectory in trajectories]
-    return pa.Table.from_pylist(rows, schema=AGENT_CONVERSATIONS_SCHEMA)
+    rows = [_conversation_row(trajectory=trajectory).model_dump() for trajectory in trajectories]
+    table: pa.Table = pa.Table.from_pylist(rows, schema=AGENT_CONVERSATIONS_SCHEMA)
+    return table
 
 
-def _conversation_row(trajectory: AtifTrajectory) -> dict[str, Any]:
+def _conversation_row(trajectory: AtifTrajectory) -> ConversationRow:
     """The run, the agent and its model, the tools it was offered, and its messages."""
-    messages: list[dict[str, Any]] = []
+    messages: list[ChatMessage] = []
     for step in trajectory.steps:
         messages.extend(_step_messages(step=step))
-    return {
-        "run_id": trajectory.session_id,
-        "scenario_name": trajectory.extra["scenario_name"],
-        "agent_id": trajectory.agent.extra["agent_id"],
-        "generation": trajectory.extra["generation"],
-        "trajectory_id": trajectory.trajectory_id,
-        "model": trajectory.agent.model_name,
-        "provider": trajectory.agent.extra["provider"],
-        "tools": orjson.dumps(trajectory.agent.tool_definitions).decode("utf-8"),
-        "messages": messages,
-    }
+    return ConversationRow(
+        run_id=trajectory.session_id,
+        scenario_name=trajectory.extra["scenario_name"],
+        agent_id=trajectory.agent.extra["agent_id"],
+        generation=trajectory.extra["generation"],
+        trajectory_id=trajectory.trajectory_id,
+        model=trajectory.agent.model_name,
+        provider=trajectory.agent.extra["provider"],
+        tools=orjson.dumps(trajectory.agent.tool_definitions).decode("utf-8"),
+        messages=messages,
+    )
 
 
-def _message(
-    role: str,
-    content: str,
-    step: AtifStep,
-    reasoning_content: str | None,
-    tool_calls: list[dict[str, Any]] | None,
-    tool_call_id: str | None,
-    name: str | None,
-) -> dict[str, Any]:
-    """One chat message, with the ATIF step it came from."""
-    return {
-        "role": role,
-        "content": content,
-        "reasoning_content": reasoning_content,
-        "tool_calls": tool_calls,
-        "tool_call_id": tool_call_id,
-        "name": name,
-        "step_id": step.step_id,
-        "is_copied_context": step.is_copied_context is True,
-    }
-
-
-def _step_messages(step: AtifStep) -> list[dict[str, Any]]:
+def _step_messages(step: AtifStep) -> list[ChatMessage]:
     """A system or user step as one message; an agent step as its response and its results."""
     if step.source == AtifStepSource.SYSTEM:
         return [_plain_message(role="system", step=step)]
@@ -113,59 +135,62 @@ def _step_messages(step: AtifStep) -> list[dict[str, Any]]:
     return [_assistant_message(step=step), *_tool_messages(step=step)]
 
 
-def _plain_message(role: str, step: AtifStep) -> dict[str, Any]:
+def _plain_message(role: Literal["system", "user"], step: AtifStep) -> ChatMessage:
     """A system or user message holding the step's text."""
-    return _message(
+    return ChatMessage(
         role=role,
         content=step.message,
-        step=step,
         reasoning_content=None,
         tool_calls=None,
         tool_call_id=None,
         name=None,
+        step_id=step.step_id,
+        is_copied_context=step.is_copied_context is True,
     )
 
 
-def _assistant_message(step: AtifStep) -> dict[str, Any]:
+def _assistant_message(step: AtifStep) -> ChatMessage:
     """An agent step's text, reasoning and tool calls."""
     tool_calls = None
     if step.tool_calls:
         tool_calls = [
-            {
-                "id": call.tool_call_id,
-                "type": "function",
-                "function": {
-                    "name": call.function_name,
-                    "arguments": orjson.dumps(call.arguments).decode("utf-8"),
-                },
-            }
+            ChatToolCall(
+                id=call.tool_call_id,
+                type="function",
+                function=ChatFunctionCall(
+                    name=call.function_name,
+                    arguments=orjson.dumps(call.arguments).decode("utf-8"),
+                ),
+            )
             for call in step.tool_calls
         ]
-    return _message(
+    return ChatMessage(
         role="assistant",
         content=step.message,
-        step=step,
         reasoning_content=step.reasoning_content,
         tool_calls=tool_calls,
         tool_call_id=None,
         name=None,
+        step_id=step.step_id,
+        is_copied_context=step.is_copied_context is True,
     )
 
 
-def _tool_messages(step: AtifStep) -> list[dict[str, Any]]:
+def _tool_messages(step: AtifStep) -> list[ChatMessage]:
     """One message per tool result of an agent step, named after the call it answers."""
     if step.observation is None or step.tool_calls is None:
         return []
     function_by_call_id = {call.tool_call_id: call.function_name for call in step.tool_calls}
     return [
-        _message(
+        ChatMessage(
             role="tool",
             content=result.content,
-            step=step,
             reasoning_content=None,
             tool_calls=None,
             tool_call_id=result.source_call_id,
             name=function_by_call_id[result.source_call_id],
+            step_id=step.step_id,
+            is_copied_context=step.is_copied_context is True,
         )
         for result in step.observation.results
     ]
