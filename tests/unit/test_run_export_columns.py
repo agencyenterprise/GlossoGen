@@ -306,16 +306,10 @@ def test_a_knob_named_after_a_metric_does_not_collide_with_it() -> None:
     assert rows[0][header.index("metric.perplexity")] == "2.5"
 
 
-def test_a_knob_holding_control_characters_is_stripped() -> None:
-    """Model output reaches these cells, and a spreadsheet refuses a file with them."""
-    cells = knob_cells_by_key(scenario_config={"note": "a\x00b\x07c"})
-    assert cells["knob.note"] == "abc"
-
-
-def test_a_knob_holding_a_newline_becomes_one_line() -> None:
-    """A newline inside a quoted field is legal CSV and breaks line-oriented tools."""
+def test_a_knob_keeps_its_text_verbatim() -> None:
+    """The CSV writer flattens newlines; the dataset's Parquet tables keep them."""
     cells = knob_cells_by_key(scenario_config={"note": "first\nsecond"})
-    assert cells["knob.note"] == "first second"
+    assert cells["knob.note"] == "first\nsecond"
 
 
 # --- label columns --------------------------------------------------------------

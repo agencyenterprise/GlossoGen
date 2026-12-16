@@ -44,6 +44,7 @@ make check-frontend    # frontend CI mode (prettier --check, no auto-fix)
 - `src/glossogen/agent_skills/` — the Claude Code skills that glossogen ships, which `glossogen install-skill` copies into a project; this repository links them under `.claude/skills/`. See [docs/analyzing-runs-with-claude-code.md](docs/analyzing-runs-with-claude-code.md)
 - `src/glossogen/label_descriptions/` — a group's label glossary, on the filesystem or in Postgres
 - `src/glossogen/atif_export/` / `thread_export/` — exporting agents as ATIF trajectories, and one agent's thread as a provider-native request
+- `src/glossogen/dataset_export/` — many runs as a Hugging Face dataset folder: Parquet tables, agent conversations, raw run files and a dataset card. See [docs/dataset-export.md](docs/dataset-export.md)
 - `src/glossogen/telemetry/` — Langfuse tracing of a run's LLM calls
 - `src/glossogen/server/` — the FastAPI app: identity middleware, routers, the MCP server, and the `glossogen.server_extension.v1` hook through which an installed package adds public routes under `/api/public/<name>`
 - `src/glossogen/db/` — Postgres layer (raw SQL, psycopg3 async, alembic migrations)

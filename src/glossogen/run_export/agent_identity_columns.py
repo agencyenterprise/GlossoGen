@@ -17,7 +17,6 @@ recorded in the lineage columns and in the event log.
 
 from typing import NamedTuple, Protocol
 
-from glossogen.run_export.csv_cell_text import render_cell
 from glossogen.run_storage.run_summary_models import AgentModelSummary
 
 AGENT_MODEL_COLUMN_PREFIX = "agent_model."
@@ -32,9 +31,9 @@ def agent_identity_cells(agent_models: list[AgentModelSummary]) -> dict[str, str
         model_column = f"{AGENT_MODEL_COLUMN_PREFIX}{agent.agent_id}"
         if model_column in cells:
             continue
-        cells[model_column] = render_cell(text=agent.model)
-        cells[f"{AGENT_PROVIDER_COLUMN_PREFIX}{agent.agent_id}"] = render_cell(text=agent.provider)
-        cells[f"{AGENT_ROLE_COLUMN_PREFIX}{agent.agent_id}"] = render_cell(text=agent.role_name)
+        cells[model_column] = agent.model
+        cells[f"{AGENT_PROVIDER_COLUMN_PREFIX}{agent.agent_id}"] = agent.provider
+        cells[f"{AGENT_ROLE_COLUMN_PREFIX}{agent.agent_id}"] = agent.role_name
     return cells
 
 

@@ -10,6 +10,10 @@ from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 from glossogen.cli.analyze_command import add_analyze_parser, handle_analyze
+from glossogen.cli.dataset_export_command import (
+    add_export_dataset_parser,
+    handle_export_dataset,
+)
 from glossogen.cli.derivation_commands import (
     add_cross_run_replace_agent_parser,
     add_fork_at_round_parser,
@@ -95,6 +99,7 @@ _ASYNC_COMMANDS: dict[str, _AsyncCommandHandler] = {
     "describe-label": handle_describe_label,
     "list-label-descriptions": handle_list_label_descriptions,
     "export": handle_export,
+    "export-dataset": handle_export_dataset,
     "analyze": handle_analyze,
     "export-atif": handle_export_atif,
     "export-thread": handle_export_thread,
@@ -155,6 +160,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_run_parser(subparsers=subparsers, scenario_names=scenario_names)
     add_evaluate_parser(subparsers=subparsers, scenario_names=scenario_names)
     add_export_parser(subparsers=subparsers)
+    add_export_dataset_parser(subparsers=subparsers)
     add_analyze_parser(subparsers=subparsers)
     add_export_thread_parser(subparsers=subparsers, scenario_names=scenario_names)
     add_export_atif_parser(subparsers=subparsers, scenario_names=scenario_names)

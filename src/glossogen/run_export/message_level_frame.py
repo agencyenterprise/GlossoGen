@@ -25,7 +25,7 @@ from glossogen.run_export.agent_identity_columns import (
     agent_model_by_id,
     roster_identity,
 )
-from glossogen.run_export.csv_cell_text import render_cell, render_number
+from glossogen.run_export.csv_cell_text import render_number
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
@@ -86,27 +86,27 @@ def _message_cells(
     team_id = ""
     if primary_resolved:
         is_primary = str(message.is_primary)
-        team_id = render_cell(text=message.team_id)
+        team_id = message.team_id
     return [
         str(message.round_number),
-        render_cell(text=message.channel_id),
+        message.channel_id,
         is_primary,
         team_id,
         str(message.index_in_round),
-        render_cell(text=message.message_id),
-        render_cell(text=message.sender_agent_id),
-        render_cell(text=sender.role),
-        render_cell(text=sender.model),
-        render_cell(text=sender.provider),
-        render_cell(text=message.sender_display_name),
+        message.message_id,
+        message.sender_agent_id,
+        sender.role,
+        sender.model,
+        sender.provider,
+        message.sender_display_name,
         message.timestamp.isoformat(),
         _render_count(value=message.chars),
         _render_count(value=message.pixels),
         render_number(value=message.character_entropy_bits),
         render_number(value=message.gzip_compression_ratio),
         render_number(value=message.repetition_factor),
-        render_cell(text=message.text),
-        render_cell(text=message.delivered_text),
+        message.text,
+        message.delivered_text,
     ]
 
 

@@ -26,7 +26,6 @@ import logging
 from collections.abc import Iterator
 
 from glossogen.run_export.agent_identity_columns import agent_model_by_id
-from glossogen.run_export.csv_cell_text import render_cell
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
@@ -78,7 +77,7 @@ def _cells_by_round(
             prefix = POSTMORTEM_INJECTION_COLUMN_PREFIX
         column = f"{prefix}{injection.agent_id}"
         cells = by_round.setdefault(injection.round_number, {})
-        text = render_cell(text=injection.text)
+        text = injection.text
         if column in cells:
             logger.info(
                 "%s delivered more than one %s injection to %s in round %d; joining them",

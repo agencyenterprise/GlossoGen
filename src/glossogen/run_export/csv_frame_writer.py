@@ -9,6 +9,10 @@ preview.
 `\\n` line endings, not the `\\r\\n` the CSV spec asks for, so the same selection
 exports the same bytes on every platform. Everything that reads CSV accepts both.
 
+Every header and cell passes through
+:func:`~glossogen.run_export.csv_cell_text.spreadsheet_safe_cell` here, so the
+frames themselves keep text verbatim for the Parquet tables of the dataset export.
+
 Rows are encoded one at a time through a reused buffer. Wrapping the destination in
 a `TextIOWrapper` would buffer writes out of the caller's sight, and the caller is
 watching how far the destination has grown. Encoding here also leaves the destination
@@ -20,6 +24,7 @@ import io
 from collections.abc import Callable
 from typing import IO
 
+from glossogen.run_export.csv_cell_text import spreadsheet_safe_cell
 from glossogen.run_export.csv_frame import CsvFrame
 
 # Checking on every row would stat the destination hundreds of thousands of
@@ -49,7 +54,7 @@ def write_frame(
         """Encode one row and write it, returning the bytes written."""
         line.seek(0)
         line.truncate(0)
-        writer.writerow(row)
+        writer.writerow([spreadsheet_safe_cell(text=cell) for cell in row])
         data = line.getvalue().encode("utf-8")
         destination.write(data)
         return len(data)

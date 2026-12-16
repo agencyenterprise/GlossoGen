@@ -8,7 +8,8 @@ Two exports, both covering any number of runs:
   handing to a coding agent or archiving.
 
 Available from the **Export** button on the runs page, from `glossogen export`,
-and from three REST endpoints. To chart the same numbers instead of exporting
+and from three REST endpoints. To publish runs as a dataset on the Hugging Face Hub,
+see [Dataset export](dataset-export.md). To chart the same numbers instead of exporting
 them, see [analysis and dashboards](analysis.md). To see the tables read in
 pandas against a real cohort, see
 [the export notebook](../notebooks/04_analyze_an_export.ipynb).

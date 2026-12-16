@@ -30,7 +30,7 @@ the counts behind it were previously legible only inside the unit string
 count for a fraction metric, and every per-round value is on the round table.
 """
 
-from glossogen.run_export.csv_cell_text import render_cell, render_number
+from glossogen.run_export.csv_cell_text import render_number
 from glossogen.scenario_contract.measurement import (
     AgentObservation,
     Measurement,
@@ -68,14 +68,14 @@ def metric_summary_cell(measurement: Measurement | None) -> str:
     """Render a metric's one-line rollup, or empty when there is no measurement."""
     if measurement is None:
         return ""
-    return render_cell(text=measurement.summary)
+    return measurement.summary
 
 
 def metric_unit_cell(measurement: Measurement | None) -> str:
     """Render a metric's score unit, or empty when there is no measurement."""
     if measurement is None:
         return ""
-    return render_cell(text=measurement.score_unit)
+    return measurement.score_unit
 
 
 def metric_round_count_cell(measurement: Measurement | None) -> str:
@@ -100,7 +100,7 @@ def observation_note_cell(observation: RoundObservation | AgentObservation | Non
     """Render one observation's note, or empty when the metric did not report it."""
     if observation is None:
         return ""
-    return render_cell(text=observation.note)
+    return observation.note
 
 
 def rounds_by_number(measurement: Measurement) -> dict[int, RoundObservation]:

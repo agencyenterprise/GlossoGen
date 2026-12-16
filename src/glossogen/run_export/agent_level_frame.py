@@ -14,7 +14,6 @@ empty, which reads as the roster not carrying it.
 from collections.abc import Iterator
 
 from glossogen.run_export.agent_identity_columns import agent_model_by_id, roster_identity
-from glossogen.run_export.csv_cell_text import render_cell
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.metric_column_projection import (
@@ -87,10 +86,10 @@ def build_agent_level_frame(
             for agent_id in agent_ids:
                 identity = roster_identity(agent=roster.get(agent_id))
                 row = prefix + [
-                    render_cell(text=agent_id),
-                    render_cell(text=identity.role),
-                    render_cell(text=identity.model),
-                    render_cell(text=identity.provider),
+                    agent_id,
+                    identity.role,
+                    identity.model,
+                    identity.provider,
                 ]
                 row.extend(
                     observation_value_cell(observation=observed.get(name, {}).get(agent_id))
