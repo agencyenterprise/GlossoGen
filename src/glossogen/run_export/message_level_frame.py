@@ -25,6 +25,7 @@ from glossogen.run_export.agent_identity_columns import (
     agent_model_by_id,
     roster_identity,
 )
+from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_cell_text import render_number
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
@@ -35,27 +36,30 @@ logger = logging.getLogger(__name__)
 
 MESSAGE_LEVEL_FRAME_NAME = "message_level"
 
-MESSAGE_COLUMNS: tuple[str, ...] = (
-    "round_number",
-    "channel_id",
-    "is_primary_channel",
-    "team_id",
-    "message_index_in_round",
-    "message_id",
-    "sender_agent_id",
-    "sender_role",
-    "sender_model",
-    "sender_provider",
-    "sender_display_name",
-    "timestamp",
-    "chars",
-    "pixels",
-    "character_entropy_bits",
-    "gzip_compression_ratio",
-    "repetition_factor",
-    "text",
-    "delivered_text",
-)
+# Each column's type in a Parquet export, in emission order.
+MESSAGE_COLUMN_KINDS: dict[str, ColumnKind] = {
+    "round_number": ColumnKind.INT64,
+    "channel_id": ColumnKind.STRING,
+    "is_primary_channel": ColumnKind.BOOL,
+    "team_id": ColumnKind.STRING,
+    "message_index_in_round": ColumnKind.INT64,
+    "message_id": ColumnKind.STRING,
+    "sender_agent_id": ColumnKind.STRING,
+    "sender_role": ColumnKind.STRING,
+    "sender_model": ColumnKind.STRING,
+    "sender_provider": ColumnKind.STRING,
+    "sender_display_name": ColumnKind.STRING,
+    "message_timestamp": ColumnKind.STRING,
+    "chars": ColumnKind.INT64,
+    "pixels": ColumnKind.INT64,
+    "character_entropy_bits": ColumnKind.FLOAT64,
+    "gzip_compression_ratio": ColumnKind.FLOAT64,
+    "repetition_factor": ColumnKind.FLOAT64,
+    "text": ColumnKind.STRING,
+    "delivered_text": ColumnKind.STRING,
+}
+
+MESSAGE_COLUMNS: tuple[str, ...] = tuple(MESSAGE_COLUMN_KINDS)
 
 
 # The numeric columns a reader needs a unit for. The rest are identifiers or

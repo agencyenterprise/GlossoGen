@@ -125,16 +125,29 @@ number.
 
 ### CSV or Parquet
 
-In a CSV file every cell is text. In a Parquet file each column has a type, read
-from its values. A column is boolean, integer or float when every filled cell
-parses as that type. The export reads a cell as a number only if the number,
-written out again, is the same text, so a column that holds `007` or `1.50` is a
-string column.
+In a CSV file every cell is text. In a Parquet file each column has a type.
 
-These columns stay strings even when every value is digits: `run_id`,
-`scenario_name`, `run_dir_name`, the agent, channel, team and message ids, message
-text, and the per-agent model, provider, role and briefing columns. A blank cell is
-a null. A metric column with no filled cell is a float column.
+The fixed columns of the run, round, agent and message tables have a declared type.
+`round_number`, `current_round`, `total_messages`, `chars` and `pixels` are
+integers. `total_cost_usd`, `duration_seconds`, `character_entropy_bits`,
+`gzip_compression_ratio` and `repetition_factor` are floats. `is_primary_channel`,
+`has_evaluation` and `has_note` are booleans. The ids, names, timestamps and message
+text are strings. A metric's score column is a float column, and a metric's round
+count column is an integer column. The values can still widen a declared type: an
+integer column that holds a decimal value is written as a float column.
+
+These columns are strings whatever values they hold: the per-agent model, provider
+and role columns, each metric's note, summary and unit, and the briefing columns.
+
+Every other column, such as a knob, label or lineage column, takes its type from its
+values. A column is boolean, integer or float when every filled cell parses as that
+type, and a mix of integers and floats is a float column. The export reads a cell as
+a number only if the number, written out again, is the same text. So a column that
+holds `007` or `1.50` is a string column. `nan` and `inf` are floats.
+
+A blank cell is a null. A column of this last kind with no filled cell is a string
+column. So the type of such a column can differ between two exports that select
+different runs.
 
 ### `message_level.csv`
 
@@ -147,7 +160,7 @@ scores.
 |---|---|
 | `round_number`, `channel_id`, `message_index_in_round` | where in the run it sits; the index restarts per round and channel |
 | `is_primary_channel`, `team_id` | from the scenario's `get_primary_channels`; both empty when it could not be resolved |
-| `message_id`, `timestamp` | from the message event |
+| `message_id`, `message_timestamp` | from the message event |
 | `sender_agent_id`, `sender_display_name` | from the message event |
 | `sender_role`, `sender_model`, `sender_provider` | resolved from the run's roster, which the message event does not carry |
 | `text` | what the sender composed; for a canvas drawing, its size and every painted pixel written out, in both text columns |

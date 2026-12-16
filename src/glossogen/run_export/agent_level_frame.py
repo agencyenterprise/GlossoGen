@@ -14,6 +14,7 @@ empty, which reads as the roster not carrying it.
 from collections.abc import Iterator
 
 from glossogen.run_export.agent_identity_columns import agent_model_by_id, roster_identity
+from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.metric_column_projection import (
@@ -30,12 +31,15 @@ from glossogen.scenario_contract.measurement import AgentObservation
 
 AGENT_LEVEL_FRAME_NAME = "agent_level"
 
-AGENT_COLUMNS: tuple[str, ...] = (
-    "agent_id",
-    "agent_role",
-    "agent_model",
-    "agent_provider",
-)
+# Each column's type in a Parquet export, in emission order.
+AGENT_COLUMN_KINDS: dict[str, ColumnKind] = {
+    "agent_id": ColumnKind.STRING,
+    "agent_role": ColumnKind.STRING,
+    "agent_model": ColumnKind.STRING,
+    "agent_provider": ColumnKind.STRING,
+}
+
+AGENT_COLUMNS: tuple[str, ...] = tuple(AGENT_COLUMN_KINDS)
 
 
 def agent_level_header(

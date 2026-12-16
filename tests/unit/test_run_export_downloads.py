@@ -304,7 +304,11 @@ def tables_body(frames: list[str], file_format: str) -> dict[str, Any]:
 
 def parquet_rows(content: bytes) -> list[dict[str, Any]]:
     """The rows of one Parquet file, as plain Python values."""
-    table = pq.read_table(io.BytesIO(content))  # pyright: ignore[reportUnknownMemberType]
+    # Without threads and pre-buffering: pyarrow 26 can hang at interpreter exit after
+    # a threaded read from a Python file object.
+    table = pq.read_table(  # pyright: ignore[reportUnknownMemberType]
+        io.BytesIO(content), use_threads=False, pre_buffer=False
+    )
     return table.to_pylist()
 
 
@@ -339,6 +343,30 @@ async def test_several_tables_as_parquet_are_a_zip_with_the_legend(
         run_rows = parquet_rows(content=archive.read("run_level.parquet"))
     assert names == ["run_level.parquet", "message_level.parquet", "columns.parquet"]
     assert [row["run_id"] for row in run_rows] == [RUN_ID]
+
+
+async def test_parquet_message_table_with_run_columns_repeated(
+    client: httpx.AsyncClient,
+) -> None:
+    """The run's ``timestamp`` and the message's ``message_timestamp`` are two columns."""
+    async with client:
+        response = await client.post(
+            f"{GROUP_API}/runs/export/tables",
+            json={
+                "selection": explicit_selection(),
+                "frames": ["message_level"],
+                "columns": ["timestamp", "status"],
+                "metrics": [],
+                "repeat_run_columns": True,
+                "include_metric_summaries": False,
+                "file_format": "parquet",
+            },
+        )
+
+    assert response.status_code == 200
+    [row] = parquet_rows(content=response.content)
+    assert {"timestamp", "message_timestamp"} <= row.keys()
+    assert row["message_id"] == "m1"
 
 
 MALFORMED_RUN_DIR_NAME = "1770000200"

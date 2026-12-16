@@ -383,6 +383,21 @@ async def test_a_csv_export_over_the_byte_ceiling_is_refused(
     assert raised.value.status_code == 413
 
 
+async def test_a_parquet_export_over_the_byte_ceiling_is_refused(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Counted after each batch written into the zip."""
+    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
+    monkeypatch.setattr(export_limits, "MAX_TABLE_EXPORT_BYTES", 1)
+    body = csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[])
+    with pytest.raises(HTTPException) as raised:
+        await export_runs_tables(
+            body=body.model_copy(update={"file_format": TableFileFormat.PARQUET}),
+            request=REQUEST,
+        )
+    assert raised.value.status_code == 413
+
+
 async def test_a_raw_export_over_the_byte_ceiling_is_refused(
     runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
 ) -> None:

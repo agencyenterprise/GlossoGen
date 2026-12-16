@@ -10,6 +10,7 @@ other frame joins back on `run_id`, and a CSV whose rows cannot be identified is
 not worth writing.
 """
 
+from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_cell_text import render_scalar, render_string_list
 from glossogen.run_export.model_weight_class import MODEL_CLASS_COLUMN, model_class_of
 from glossogen.run_storage.run_summary_models import RunSummary
@@ -18,6 +19,26 @@ RUN_ID_COLUMN = "run_id"
 SCENARIO_NAME_COLUMN = "scenario_name"
 
 IDENTITY_COLUMNS: tuple[str, ...] = (RUN_ID_COLUMN, SCENARIO_NAME_COLUMN)
+
+# Each column's type in a Parquet export; the keys are those of ``run_metadata_cells``.
+RUN_METADATA_COLUMN_KINDS: dict[str, ColumnKind] = {
+    RUN_ID_COLUMN: ColumnKind.STRING,
+    SCENARIO_NAME_COLUMN: ColumnKind.STRING,
+    "run_dir_name": ColumnKind.STRING,
+    "timestamp": ColumnKind.STRING,
+    "status": ColumnKind.STRING,
+    "current_round": ColumnKind.INT64,
+    "total_messages": ColumnKind.INT64,
+    "total_cost_usd": ColumnKind.FLOAT64,
+    "duration_seconds": ColumnKind.FLOAT64,
+    "provider": ColumnKind.STRING,
+    MODEL_CLASS_COLUMN: ColumnKind.STRING,
+    "models": ColumnKind.STRING,
+    "labels": ColumnKind.STRING,
+    "has_evaluation": ColumnKind.BOOL,
+    "has_note": ColumnKind.BOOL,
+    "run_dir": ColumnKind.STRING,
+}
 
 
 def run_metadata_cells(summary: RunSummary) -> dict[str, str]:

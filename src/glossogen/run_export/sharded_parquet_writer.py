@@ -5,18 +5,15 @@ one is split into ``<name>-NNNNN.parquet`` files, so that no file is too large t
 upload in one piece. Row groups are kept small, and each file carries a page index,
 because the Hugging Face dataset viewer reads a file's first row group to preview it
 and refuses one that is too large.
-
-When a canary string is given, every file's schema metadata carries it.
 """
 
 from pathlib import Path
-from typing import NamedTuple
+from typing import IO, NamedTuple
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-_ROW_GROUP_ROWS = 1000
-CANARY_METADATA_KEY = "canary"
+ROW_GROUP_ROWS = 1000
 
 
 class ParquetTableTally(NamedTuple):
@@ -24,6 +21,16 @@ class ParquetTableTally(NamedTuple):
 
     row_count: int
     files: list[Path]
+
+
+def open_parquet_writer(where: Path | IO[bytes], schema: pa.Schema) -> pq.ParquetWriter:
+    """Open a zstd-compressed Parquet writer with a page index, to a path or a stream."""
+    return pq.ParquetWriter(
+        where=where,
+        schema=schema,
+        compression="zstd",
+        write_page_index=True,
+    )
 
 
 class ShardedParquetWriter:
@@ -37,7 +44,6 @@ class ShardedParquetWriter:
         table_dir: Path,
         name: str,
         schema: pa.Schema,
-        canary: str | None,
         shard_bytes: int | None,
     ) -> None:
         """``shard_bytes`` counts uncompressed Arrow bytes per file; ``None`` writes one file."""
@@ -45,10 +51,6 @@ class ShardedParquetWriter:
         self._max_shard_bytes = shard_bytes
         self._name = name
         self._schema = schema
-        if canary is not None:
-            self._schema = schema.with_metadata(  # pyright: ignore[reportUnknownMemberType]
-                {CANARY_METADATA_KEY: canary}
-            )
         self._writer: pq.ParquetWriter | None = None
         self._shard_bytes = 0
         self._row_count = 0
@@ -61,7 +63,7 @@ class ShardedParquetWriter:
         writer = self._writer
         if writer is None or self._file_is_full():
             writer = self._open_next_file()
-        writer.write_table(table=table.cast(self._schema), row_group_size=_ROW_GROUP_ROWS)
+        writer.write_table(table=table.cast(self._schema), row_group_size=ROW_GROUP_ROWS)
         self._shard_bytes += table.nbytes
         self._row_count += table.num_rows
 
@@ -80,6 +82,15 @@ class ShardedParquetWriter:
             self._files = [self._files[0].rename(self._table_dir / f"{self._name}.parquet")]
         return ParquetTableTally(row_count=self._row_count, files=self._files)
 
+    def discard(self) -> None:
+        """Close the open file and delete every file this writer started."""
+        if self._writer is not None:
+            self._writer.close()
+            self._writer = None
+        for path in self._files:
+            path.unlink(missing_ok=True)
+        self._files = []
+
     def _file_is_full(self) -> bool:
         """Whether the open file has reached the size past which a new one starts."""
         if self._max_shard_bytes is None:
@@ -92,12 +103,7 @@ class ShardedParquetWriter:
             self._writer.close()
         self._table_dir.mkdir(parents=True, exist_ok=True)
         path = self._table_dir / f"{self._name}-{len(self._files):05d}.parquet"
-        writer = pq.ParquetWriter(
-            where=path,
-            schema=self._schema,
-            compression="zstd",
-            write_page_index=True,
-        )
+        writer = open_parquet_writer(where=path, schema=self._schema)
         self._writer = writer
         self._files.append(path)
         self._shard_bytes = 0

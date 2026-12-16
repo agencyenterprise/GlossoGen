@@ -7,10 +7,8 @@ as the same text, so ``007`` and ``1.50`` stay text rather than becoming ``7`` a
 ``1.5``. An empty cell is a null in every type, so a missing measurement never turns
 into ``0``.
 
-Identifier and free-text columns are always text. A run directory name is digits, and
-a message can be digits, and neither is a number. A column that held only empty cells
-takes the kind its caller names for it, so a metric that no selected run reported is
-still a numeric column.
+``nan`` and ``inf`` are floats. Which columns are always text, and which kind a column
+starts from, is up to the caller.
 """
 
 import re
@@ -20,7 +18,7 @@ import pyarrow as pa
 
 # 19 digits bound the int64 range, and keep int() under Python's limit on digits.
 _INT_RE = re.compile(r"-?[0-9]{1,19}")
-_FLOAT_RE = re.compile(r"-?(?:inf|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[-+]?[0-9]+)?)")
+_FLOAT_RE = re.compile(r"-?(?:inf|nan|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[-+]?[0-9]+)?)")
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
 _TRUE_TEXT = "True"
@@ -86,44 +84,3 @@ def merged_kind(current: ColumnKind | None, cell_kind: ColumnKind) -> ColumnKind
     if {current, cell_kind} == {ColumnKind.INT64, ColumnKind.FLOAT64}:
         return ColumnKind.FLOAT64
     return ColumnKind.STRING
-
-
-class ColumnKindTracker:
-    """Reads a table's rows as they stream past and keeps each column's kind."""
-
-    def __init__(
-        self,
-        header: list[str],
-        text_columns: frozenset[str],
-        empty_column_kinds: dict[str, ColumnKind],
-    ) -> None:
-        self._header = header
-        self._text_columns = text_columns
-        self._empty_column_kinds = empty_column_kinds
-        self._kinds: list[ColumnKind | None] = [None] * len(header)
-
-    def observe(self, row: list[str]) -> None:
-        """Widen each column's kind to hold this row's cell."""
-        for index, cell in enumerate(row):
-            if cell == "" or self._kinds[index] == ColumnKind.STRING:
-                continue
-            self._kinds[index] = merged_kind(
-                current=self._kinds[index], cell_kind=kind_of_cell(cell=cell)
-            )
-
-    def kinds(self) -> dict[str, ColumnKind]:
-        """Each column's kind.
-
-        A text column is text. A column that held no value takes its kind from
-        ``empty_column_kinds``, and is text when that names no kind for it.
-        """
-        result: dict[str, ColumnKind] = {}
-        for column, kind in zip(self._header, self._kinds, strict=True):
-            if column in self._text_columns:
-                result[column] = ColumnKind.STRING
-                continue
-            if kind is None:
-                result[column] = self._empty_column_kinds.get(column, ColumnKind.STRING)
-                continue
-            result[column] = kind
-        return result

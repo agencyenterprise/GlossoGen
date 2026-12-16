@@ -474,6 +474,33 @@ def test_parquet_writes_typed_tables_with_the_same_values(
     assert row["metric.round_success"] == 0.6
 
 
+def test_parquet_message_table_keeps_the_run_and_message_timestamps_apart(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The default columns repeat the run's ``timestamp`` onto every message row."""
+    out = tmp_path / "out"
+    export(
+        [
+            "--runs-dir",
+            str(runs_dir),
+            "--out",
+            str(out),
+            "--frames",
+            "message_level,run_level",
+            "--file-format",
+            "parquet",
+        ],
+        monkeypatch,
+    )
+
+    parquet_path = out / "message_level.parquet"
+    schema = pq.read_schema(parquet_path)  # pyright: ignore[reportUnknownMemberType]
+    names = [str(name) for name in schema.names]
+    assert "timestamp" in names
+    assert "message_timestamp" in names
+    assert len(names) == len(set(names))
+
+
 def test_the_run_table_carries_knob_label_and_metric_columns(
     runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
