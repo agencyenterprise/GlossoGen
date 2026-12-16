@@ -2143,6 +2143,47 @@ the commit log.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>The RL loop can pay only for rounds in which a player read its partner's code.</strong>
+  With <code>--read-judge-model</code> and <code>--read-judge-provider</code>, <code>train</code> and <code>eval</code> have an LLM
+  judge read each finished game for its read rounds (<code>modal/grpo/read_judge.py</code>), and
+  <code>steps.jsonl</code> and <code>eval.jsonl</code> count them. <code>--reward read_win</code> scores a won round
+  only when the judge marked it as a read. The verdicts are saved in each game's
+  <code>read_judge.json</code>, and a resumed step reuses them. See
+  <a href="../rl-training/#rewards">Training a model with RL</a>.</li>
+<li><strong>A spindle step checks the trainer's logprobs against the sampler's before it
+  updates.</strong> It saves both for each answer token in <code>token_logprobs.npz</code>, stops when
+  they differ by more than <code>spindle_batch.py</code> allows, and caps each ratio at 5 before
+  the update. See
+  <a href="../rl-training/#how-the-spindle-backend-differs">How the spindle backend differs</a>.</li>
+<li><strong>The RL loop can run on Modal with the spindle backend.</strong> <code>modal/grpo/loop_runner_app.py</code>
+  runs one <code>grpo_loop.py</code> command in a CPU container and keeps its runs, records and log on
+  a Modal volume. Once started on the deployed app, the command keeps running when the
+  machine that started it is off, for up to 24 hours per call. See
+  <a href="../rl-training/#run-the-loop-on-modal">Run the loop on Modal</a>.</li>
+<li><strong>The RL loop trains on a Spindle server with <code>--backend spindle</code>.</strong>
+  <code>grpo_loop.py</code> plays the games on the server's OpenAI route and trains
+  through the Tinker API with the <code>importance_sampling</code> loss. Each adapter
+  plays under its <code>tinker://</code> sampler path, and the run's settings and each
+  adapter's paths are kept under <code>&lt;records dir&gt;/&lt;run&gt;/</code>, so <code>eval --step N</code>
+  and a resumed <code>train</code> work as on the Modal app.
+  <code>modal/grpo/signal_game_shapes_glm.json</code> is a game config for
+  GLM-5.3-Flash. On both backends, each line of <code>steps.jsonl</code> holds
+  <code>saved_adapter</code>, the address of the adapter that the step saved. See
+  <a href="../rl-training/#training-on-a-spindle-server">Training a model with RL</a>.</li>
+<li><strong><code>train</code> refuses a step that would play a seed already recorded in <code>steps.jsonl</code>.</strong>
+  It raises a <code>ValueError</code> that lists the repeated seeds before it plays anything.</li>
+<li><strong>Breaking for scripts that call the RL loop: <code>grpo_loop.py init</code>, <code>train</code>
+  and <code>eval</code> need <code>--backend modal</code> or <code>--backend spindle</code>.</strong> The loop
+  accepts <code>--app</code> only with <code>--backend modal</code>. See
+  <a href="../rl-training/#2-create-the-run">Training a model with RL</a>.</li>
+<li><strong>A trained adapter can be the frozen partner or the start of a run.</strong> A partner
+  file's <code>adapter</code> key, <code>{"run": R, "step": K}</code> or <code>null</code>, names adapter K of run R,
+  which plays on the modal backend. <code>init --start-from-run R --start-from-step K
+  --start-from-optimizer copy|fresh</code> copies that adapter into the new run's adapter 0,
+  with its optimizer state or a new one. See
+  <a href="../rl-training/">Training a model with RL</a>.</li>
+<li><strong><code>eval</code> exits with an error and writes nothing to <code>eval.jsonl</code></strong> when fewer than
+  75% of its planned games finish.</li>
 <li><strong>Server extensions.</strong> A separately installed package can add public API routes
   to the server. It declares a <code>ServerExtension</code> subclass under the entry-point
   group <code>glossogen.server_extension.v1</code>. The server serves the extension's routes

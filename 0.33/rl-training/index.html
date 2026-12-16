@@ -1066,6 +1066,78 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#training-on-a-spindle-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Training on a Spindle server
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Training on a Spindle server">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-spindle-backend-needs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the spindle backend needs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-it-on-spindle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run it on Spindle
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-the-loop-on-modal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run the loop on Modal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-the-spindle-backend-differs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the spindle backend differs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spindle-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spindle records
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#our-runs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2017,6 +2089,78 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#training-on-a-spindle-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Training on a Spindle server
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Training on a Spindle server">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-spindle-backend-needs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the spindle backend needs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-it-on-spindle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run it on Spindle
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-the-loop-on-modal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run the loop on Modal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-the-spindle-backend-differs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the spindle backend differs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spindle-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spindle records
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#our-runs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2137,6 +2281,8 @@ squares, and each square holds an item, such as <code>blue star</code>. Each pla
 of its own grid and moves to another. The two places in a game are its seats, player_a and
 player_b. A ten-step run took 3.6 to 4.4 hours on Modal, and testing
 it took 1 to 1.5 hours more.</p>
+<p>The same loop can train a larger model, such as GLM-5.3-Flash, on a Spindle server, as
+<a href="#training-on-a-spindle-server">Training on a Spindle server</a> describes.</p>
 <table>
 <thead>
 <tr>
@@ -2209,7 +2355,8 @@ it took 1 to 1.5 hours more.</p>
 </tr>
 </tbody>
 </table>
-<p>signal_game has no LLM judge, so the games need no provider key other than the self-hosted one.</p>
+<p>signal_game has no LLM judge, so the games need no provider key other than the self-hosted one.
+These needs are those of the <code>modal</code> backend, which the commands below use.</p>
 <h2 id="run-it">Run it<a class="headerlink" href="#run-it" title="Permanent link">&para;</a></h2>
 <p>Run every command from the repository root, in one terminal.</p>
 <h3 id="1-deploy-the-app">1. Deploy the app<a class="headerlink" href="#1-deploy-the-app" title="Permanent link">&para;</a></h3>
@@ -2227,16 +2374,26 @@ preference. The policy server cannot run on a B200. <code>unset VIRTUAL_ENV</cod
 <p>The loop and the app have to come from the same version of <code>modal/grpo/</code>. Before you deploy
 another version, wait until no <code>train</code> or <code>eval</code> that uses the app is running.</p>
 <h3 id="2-create-the-run">2. Create the run<a class="headerlink" href="#2-create-the-run" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span>init<span class="w"> </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span>init<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>--backend<span class="w"> </span>modal<span class="w"> </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item
 </code></pre></div>
 <p>A run is one training job, and <code>--run</code> names it. <code>init</code> saves adapter 0 on the app's volume. An
 adapter is a small set of weights added to the model, and training changes only the adapter.
 Adapter k is the adapter after k training steps. Adapter 0 leaves the model's outputs unchanged.</p>
 <p>Add <code>--partner modal/grpo/base_model_partner.json</code> to <code>init</code> to train one seat while the base
 model plays the other. <a href="#a-frozen-partner">A frozen partner</a> explains partners.</p>
+<p>Add <code>--start-from-run R --start-from-step K --start-from-optimizer copy</code> to <code>init</code> to start from
+run R's adapter K instead of an untrained adapter. Adapter 0 of the new run is then a copy of that
+adapter. With <code>copy</code> it also gets that adapter's optimizer state. With <code>fresh</code> the optimizer
+starts empty, as in a run from an untrained adapter.</p>
+<p>AdamW keeps a running average of each weight's past gradients and divides each update by it. A
+copied optimizer state therefore carries the scale of run R's gradients into the new run. When run
+R's gradients were much larger, as in supervised training, the first GRPO updates come out
+smaller. Run R has to be on the same app's volume. The new run's <code>settings.json</code> records run R,
+step K and the optimizer choice under <code>start_from</code>.</p>
 <h3 id="3-train-for-ten-steps">3. Train for ten steps<a class="headerlink" href="#3-train-for-ten-steps" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span>train<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--backend<span class="w"> </span>modal<span class="w"> </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--runs-dir<span class="w"> </span>runs/rl_training<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--reward<span class="w"> </span>first_item<span class="w"> </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span><span class="se">\</span>
@@ -2251,8 +2408,8 @@ model plays the other. <a href="#a-frozen-partner">A frozen partner</a> explains
 </thead>
 <tbody>
 <tr>
-<td><code>--app</code>, <code>--run</code></td>
-<td>the app of step 1 and the run of step 2</td>
+<td><code>--backend</code>, <code>--app</code>, <code>--run</code></td>
+<td>the backend, <code>modal</code> here, the app of step 1 and the run of step 2</td>
 </tr>
 <tr>
 <td><code>--runs-dir</code>, <code>--records-dir</code></td>
@@ -2264,7 +2421,7 @@ model plays the other. <a href="#a-frozen-partner">A frozen partner</a> explains
 </tr>
 <tr>
 <td><code>--reward</code></td>
-<td><code>first_item</code> or <code>win</code>, from <a href="#rewards">Rewards</a></td>
+<td><code>first_item</code>, <code>win</code> or <code>read_win</code>, from <a href="#rewards">Rewards</a></td>
 </tr>
 <tr>
 <td><code>--last-step</code></td>
@@ -2286,6 +2443,10 @@ model plays the other. <a href="#a-frozen-partner">A frozen partner</a> explains
 <td><code>--eval-every</code>, <code>--eval-seeds</code>, <code>--eval-games-per-seed</code></td>
 <td>optional, all three together: test each adapter k above 0 for which k is a multiple of <code>--eval-every</code>, as section 4 explains</td>
 </tr>
+<tr>
+<td><code>--read-judge-model</code>, <code>--read-judge-provider</code></td>
+<td>optional, both together, on <code>train</code> and <code>eval</code>: the LLM that reads each finished game for its read rounds, as <a href="#rewards">Rewards</a> explains. <code>--reward read_win</code> needs them</td>
+</tr>
 </tbody>
 </table>
 <p>The loop, <code>grpo_loop.py</code>, runs on your machine, so keep the machine awake until <code>train</code> ends. In
@@ -2301,7 +2462,7 @@ answer tokens that the trainer used. <code>kl</code> is the mean <a href="#the-l
 <h3 id="4-test-the-adapters">4. Test the adapters<a class="headerlink" href="#4-test-the-adapters" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">for</span><span class="w"> </span>step<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">10</span><span class="w"> </span><span class="m">0</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span><span class="nb">eval</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span>--backend<span class="w"> </span>modal<span class="w"> </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span>--runs-dir<span class="w"> </span>runs/rl_training<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span>--step<span class="w"> </span><span class="nv">$step</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span><span class="w"> </span>--seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span>
@@ -2315,6 +2476,10 @@ These come from <code>first-item-rep1</code>:</p>
 </code></pre></div>
 <p>When <code>eval.jsonl</code> already holds a line for the same adapter, partner, seeds and games per seed,
 <code>eval</code> plays no games. It prints <code>eval.jsonl already holds this test</code> instead.</p>
+<p>When fewer than 75% of a test's planned games finish, <code>eval</code> writes no line and exits with an
+error. Each failed game's log under the records dir says why. Running the same command again plays
+the games that failed before they got a run id. A game that got a run id and did not finish stays
+in the run's game ledger, and the next <code>eval</code> reuses it. The games that finished are kept.</p>
 <p><code>train</code> can also run these tests itself. Add these three flags to the <code>train</code> command of section 3:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="w">  </span>--eval-every<span class="w"> </span><span class="m">10</span><span class="w"> </span>--eval-seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span><span class="w"> </span>--eval-games-per-seed<span class="w"> </span><span class="m">6</span>
 </code></pre></div>
@@ -2336,7 +2501,7 @@ such counts (see <a href="#how-much-counts-vary">How much counts vary</a>). The 
 player-rounds, so it can be too low.</p>
 <p>If your run did not learn, train it for 20 more steps and test adapter 30:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span>train<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>--backend<span class="w"> </span>modal<span class="w"> </span>--app<span class="w"> </span><span class="nv">$GRPO_APP_NAME</span><span class="w"> </span>--run<span class="w"> </span>first-item<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>--runs-dir<span class="w"> </span>runs/rl_training<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span>--reward<span class="w"> </span>first_item<span class="w"> </span>--last-step<span class="w"> </span><span class="m">29</span><span class="w"> </span><span class="se">\</span>
@@ -2430,7 +2595,8 @@ cap of 5.</p>
 still playing adapter k. Each load request lists the adapters to keep, and the server unloads each
 other adapter that it loaded. The request that loads adapter k+1 keeps adapter k. The loop's next
 load request keeps only adapter k+1, and the server then unloads adapter k. vLLM runs at most 2
-adapters in one batch (<code>--max-loras 2</code>). With <code>--overlap</code>, the server holds at most 2 adapters.</p>
+adapters in one batch (<code>--max-loras 2</code>). With <code>--overlap</code>, the server holds at most 2 of the
+run's adapters. A partner with an adapter adds a third, which every load request keeps.</p>
 <p>With <code>--overlap</code>, a step takes about as long as the longer of its games and the training of the step
 before. We timed 64 steps of the 8 runs under <a href="#the-cmp-loop-runs">The cmp-loop runs</a>, from the
 start of a step's first game to the start of the next step's first game, as section 4 describes. We
@@ -2457,7 +2623,7 @@ seat's answers. Each seat's advantage is computed as in a run without a partner.
 <p><code>init --partner FILE</code> saves the partner in the run's <code>settings.json</code> on the volume. <code>train</code> reads
 the partner from there, so every step of a run plays the same partner. <code>eval --partner FILE</code> tests
 an adapter against a partner. <code>eval</code> without <code>--partner</code> tests the adapter in both seats.</p>
-<p>A partner file is a JSON object with three keys:</p>
+<p>A partner file is a JSON object with these keys:</p>
 <table>
 <thead>
 <tr>
@@ -2478,6 +2644,10 @@ an adapter against a partner. <code>eval</code> without <code>--partner</code> t
 <td><code>base_url</code></td>
 <td>the <code>/v1</code> URL of a self-hosted partner on a server of its own; null for every other partner</td>
 </tr>
+<tr>
+<td><code>adapter</code></td>
+<td><code>{"run": R, "step": K}</code> for adapter K of run R on the same app's volume; null for every other partner</td>
+</tr>
 </tbody>
 </table>
 <p><a href="https://github.com/agencyenterprise/GlossoGen/blob/main/modal/grpo/base_model_partner.json">base_model_partner.json</a> puts the base model in
@@ -2487,6 +2657,10 @@ own, and its <code>base_url</code>. A partner on another provider, such as <code
 provider's key in your environment. It also needs <code>model_settings</code> in its <code>model_override</code>.
 Without <code>model_settings</code>, the partner sends the game config's <code>agent_model_settings</code>. Those
 include <code>extra_body</code> options for vLLM: <code>chat_template_kwargs</code>, <code>min_p</code> and <code>top_k</code>.</p>
+<p>A partner with an <code>adapter</code> plays on the policy server under the adapter's model name, <code>R-stepK</code>.
+Its <code>model_override</code> has to name that model with the <code>self-hosted</code> provider, and its <code>base_url</code>
+has to be null. The loop loads that adapter before each of the policy's adapters and keeps it
+loaded.</p>
 <p>The game config passed to the loop must leave <code>model_overrides</code> empty. The loop writes the
 partner's entry into each seed's config.</p>
 <h3 id="the-loss">The loss<a class="headerlink" href="#the-loss" title="Permanent link">&para;</a></h3>
@@ -2538,6 +2712,10 @@ accepts:</p>
 <td><code>first_item</code></td>
 <td>the player ended on the alphabetically first item of its own grid</td>
 </tr>
+<tr>
+<td><code>read_win</code></td>
+<td>the round was won, and the read judge marked it as a read round</td>
+</tr>
 </tbody>
 </table>
 <p>A player scores on <code>first_item</code> regardless of what its partner does. Each item is a colour and a
@@ -2548,6 +2726,31 @@ the grid holds a blue circle. On a grid that holds a blue circle, a blue item of
 not score.</p>
 <p>Start with <code>first_item</code>. In 2 of the 4 runs under <a href="#our-runs">Our runs</a>, its count rose within ten
 steps. <code>win</code> has not been tested with this loop.</p>
+<p>The read judge, <a href="https://github.com/agencyenterprise/GlossoGen/blob/main/modal/grpo/read_judge.py">read_judge.py</a>, is an LLM that reads one finished
+game at a time. It reads a text record of the game: each round's grids, moves and result, and for
+each round in which a player made moves beyond the shortest path to its final square, the
+players' moves, text and thinking in order. Its instructions are
+<code>modal/grpo/prompts/read_judge_system.jinja</code>. It judges each of those rounds. A round is a read
+round when one player's moves stood for an item or part of one, the other player took them to
+mean that item, and went to it. Both players score on a read round that they won.</p>
+<p>We checked the judge with <code>claude-haiku-5-5</code> on <code>anthropic</code>, one call per game, on 48 games of
+untrained GLM-5.3-Flash. Two Opus judges had found 28 read rounds in those games. In two passes,
+the judge found 27 and 26 of the 28, and marked 1 and 0 rounds that the Opus judges did not.
+The two passes gave the same verdict on 281 of the 285 rounds that they judged. The judge reads
+the players' thinking, so a trained player that writes a decode it did not use can score.
+Check a sample of the rounds that it pays with a stronger judge.</p>
+<p>With the judge flags, <code>train</code> and <code>eval</code> also count the read rounds under any reward.</p>
+<p>The judge's verdicts on a game are saved in <code>read_judge.json</code> in the game's run dir, one per
+judged round. A game with that file is not judged again, so a step that resumes pays the same
+rounds. The file does not record which judge model wrote it, so a changed
+<code>--read-judge-model</code> does not replace it. <code>read_win</code> pays the rounds that the file marks as
+<code>read</code> and that the players won. Check a sample of them with a stronger judge.</p>
+<p>A judge call can return an answer that does not fit the verdict schema, <code>GameReads</code>. The judge
+is then called again on that game, up to <code>JUDGE_ATTEMPTS</code> calls on the game, the first one
+included. If all of them return such an answer, the step stops before training, and <code>eval</code>
+stops before it records the test. Any other error from the judge stops the step on its first
+call. A game's verdicts are saved when its judge call succeeds, and a resumed step judges only
+the games that have no <code>read_judge.json</code>.</p>
 <h3 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -2592,11 +2795,11 @@ steps. <code>win</code> has not been tested with this loop.</p>
 <tbody>
 <tr>
 <td><code>steps.jsonl</code></td>
-<td>one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, and the trainer's metrics</td>
+<td>one line per training step: the printed counts, the rounds won in each game, the first-item count of each seat, the partner, the seats that trained, the trainer's metrics, in <code>saved_adapter</code> the address of the adapter that the step saved, and in <code>read_rounds</code> and <code>read_won</code> the read rounds and the won ones among them, null without a read judge</td>
 </tr>
 <tr>
 <td><code>eval.jsonl</code></td>
-<td>one line per test: the adapter, the partner, the seeds and games per seed, the rounds won and the first-item count of each game, grouped by seed, the first-item count of each seat, and the totals</td>
+<td>one line per test: the adapter, the partner, the seeds and games per seed, the rounds won and the first-item count of each game, grouped by seed, the first-item count of each seat, the totals, and the read counts as in <code>steps.jsonl</code>, with <code>read_won_by_seed</code> for each game</td>
 </tr>
 <tr>
 <td><code>configs/</code></td>
@@ -2713,6 +2916,7 @@ and training goes on past that step. Resume such a run only if you want it to tr
 <h3 id="older-runs">Older runs<a class="headerlink" href="#older-runs" title="Permanent link">&para;</a></h3>
 <p><code>train</code> reads the run's partner from <code>runs/&lt;run&gt;/settings.json</code> on the volume. It refuses a run
 whose file has no <code>partner</code> key. To go on without a partner, add <code>"partner": null</code> to that file.
+A <code>partner</code> in <code>settings.json</code> without an <code>adapter</code> key needs <code>"adapter": null</code> added to it.
 Every step after the stop then trains with the <a href="#the-loss">importance weight</a> w. The loop writes a
 seed's game config when the run has no config for that seed yet. Each step plays its own seeds, so
 with <code>signal_game_shapes.json</code> the steps after the stop play with strict tools off. A step that
@@ -2728,13 +2932,358 @@ finished. It then plays the games again.</p>
 <p>To train on another scenario, write a module like <code>signal_game_rewards.py</code>. It reads a game's
 events and gives each agent a score in each round. The loop imports <code>Reward</code>, <code>PlayerRound</code>,
 <code>GameOutcome</code>, <code>game_outcome</code> and <code>player_score</code> from that module. It reads the <code>GameOutcome</code>
-fields <code>finished</code>, <code>players</code>, <code>rounds</code>, <code>won_rounds</code>, <code>first_item_finishes</code>, <code>moves</code> and
-<code>player_rounds_without_move</code>. Your module has to provide these fields, or the loop has to
+fields <code>finished</code>, <code>players</code>, <code>rounds</code>, <code>won_rounds</code>, <code>first_item_finishes</code>, <code>moves</code>,
+<code>player_rounds_without_move</code> and <code>read_rounds</code>. Your module has to provide these fields, or the loop has to
 change. Set <code>SCENARIO</code> in <code>loop_services.py</code> to the scenario's name, and pass its config as
 <code>--game-config</code>. In a run with a partner, the policy plays the agents in the other seats.</p>
+<h2 id="training-on-a-spindle-server">Training on a Spindle server<a class="headerlink" href="#training-on-a-spindle-server" title="Permanent link">&para;</a></h2>
+<p>Set <code>--backend spindle</code> to train a model that a Spindle server serves, such as GLM-5.3-Flash.
+Spindle is Modal's open-source server for the Tinker training API. Its trainer trains a LoRA
+adapter on its own GPUs. Its SGLang sampler serves the base model and each saved adapter to the
+games.</p>
+<p>Both backends play the same seeds and compute the rewards and the advantages the same way. The
+<a href="#how-the-spindle-backend-differs">table below</a> lists what differs.</p>
+<h3 id="what-the-spindle-backend-needs">What the spindle backend needs<a class="headerlink" href="#what-the-spindle-backend-needs" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A Spindle server that serves the model</td>
+<td>Spindle's README. <code>spindle deploy</code> prints the server's URL</td>
+</tr>
+<tr>
+<td>SGLang's reasoning parser and tool-call parser for the model, set in the deploy config</td>
+<td>SGLang's recipe for GLM-5.3-Flash names <code>glm45</code> as its reasoning parser and <code>glm47</code> as its tool-call parser</td>
+</tr>
+<tr>
+<td>A deploy config that allows a LoRA rank of 16 or more</td>
+<td><code>SETTINGS</code> in <code>spindle_backend.py</code> sets the rank of a new run to 16</td>
+</tr>
+<tr>
+<td>The server's API key, exported in the shell that runs the loop</td>
+<td>The loop does not read <code>.env</code>. It reads the environment variable that <code>--spindle-api-key-env</code> names</td>
+</tr>
+</tbody>
+</table>
+<p>The loop does not deploy or stop the Spindle server. Stop the server with <code>spindle stop</code> once no
+<code>train</code> or <code>eval</code> uses it.</p>
+<h3 id="run-it-on-spindle">Run it on Spindle<a class="headerlink" href="#run-it-on-spindle" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">TINKER_BASE_URL</span><span class="o">=</span>&lt;the<span class="w"> </span>URL<span class="w"> </span>that<span class="w"> </span>spindle<span class="w"> </span>deploy<span class="w"> </span>printed&gt;
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">TINKER_API_KEY</span><span class="o">=</span>&lt;the<span class="w"> </span>server<span class="err">&#39;</span>s<span class="w"> </span>API<span class="w"> </span>key&gt;
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="nv">SPINDLE</span><span class="o">=(</span>--backend<span class="w"> </span>spindle<span class="w"> </span>--spindle-url<span class="w"> </span><span class="nv">$TINKER_BASE_URL</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span>--spindle-model<span class="w"> </span>zai-org/GLM-5.3-Flash<span class="w"> </span>--spindle-api-key-env<span class="w"> </span>TINKER_API_KEY<span class="o">)</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span>init<span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">SPINDLE</span><span class="p">[@]</span><span class="si">}</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">  </span>--run<span class="w"> </span>glm-first-item<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span>train<span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">SPINDLE</span><span class="p">[@]</span><span class="si">}</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">  </span>--run<span class="w"> </span>glm-first-item<span class="w"> </span>--runs-dir<span class="w"> </span>runs/rl_training<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes_glm.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">8</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="w">  </span>--reward<span class="w"> </span>first_item<span class="w"> </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="w">  </span>--first-seed<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span>
+<a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>
+<a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/grpo_loop.py<span class="w"> </span><span class="nb">eval</span><span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">SPINDLE</span><span class="p">[@]</span><span class="si">}</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a><span class="w">  </span>--run<span class="w"> </span>glm-first-item<span class="w"> </span>--runs-dir<span class="w"> </span>runs/rl_training<span class="w"> </span>--records-dir<span class="w"> </span>~/grpo-records<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes_glm.json<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">8</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a><span class="w">  </span>--step<span class="w"> </span><span class="m">10</span><span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span><span class="w"> </span>--seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>What it sets</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--spindle-url</code></td>
+<td>the server's base URL. The games send their chat requests to <code>&lt;url&gt;/oai/api/v1</code></td>
+</tr>
+<tr>
+<td><code>--spindle-model</code></td>
+<td>the base model, as the server lists it. The loop stops if the server does not list it. It also stops if <code>init</code> created the run for another model</td>
+</tr>
+<tr>
+<td><code>--spindle-api-key-env</code></td>
+<td>the name of the environment variable that holds the server's API key. The loop sets <code>SELF_HOSTED_API_KEY</code> to that key in each game's environment</td>
+</tr>
+<tr>
+<td><code>--records-dir</code> on <code>init</code></td>
+<td>the records dir of <code>train</code> and <code>eval</code>. The spindle backend keeps the run's settings and adapters there</td>
+</tr>
+</tbody>
+</table>
+<p>A signal_game has two players, so each game has at most 2 requests waiting for an answer. Set
+<code>--concurrency</code> to at most half the number of requests that the sampler serves at once. The
+deploy config sets that number.</p>
+<p><code>signal_game_shapes_glm.json</code> is the game config for GLM-5.3-Flash. It sends <code>reasoning_effort</code>
+<code>high</code> and <code>max_tokens</code> 16384.</p>
+<p>Spindle's OpenAI route passes on a fixed list of request fields and drops every other field.
+<code>test_spindle_requests.py</code> holds a copy of that list from Spindle's source. It checks that the
+config's requests use only fields on the list. It does not notice a later change to Spindle's
+list.</p>
+<p>Spindle starts a sampler replica, which serves the model, on the first chat request after the
+server has been idle. In one measurement, with the model's weights already on the server, a
+replica took 13 minutes from start to its first answer. Spindle's <code>inference/sampling.py</code> sets
+<code>OPENAI_RETRY_TIMEOUT_SECONDS</code> to 900. In one test, a request sent while no replica was ready
+failed with HTTP 500 after 900 seconds. Before a <code>train</code> or <code>eval</code>, send chat requests until
+one gets an answer.</p>
+<p>The sampler app is the Modal app that holds the sampler replicas. Spindle's cleaner, a scheduled
+function on the Spindle server, stops a sampler app that no request has used for
+<code>pool_idle_timeout_s</code> seconds, 300 by default (Spindle's <code>configuration.py</code>). The cleaner skips
+the sampler app of a LoRA model whose training session is still open (<code>_cleanup_lora_pools</code> in
+Spindle's <code>providers/modal/app.py</code>). A <code>train</code> command holds an open session while it trains, so
+the cleaner does not stop the sampler app during the update.</p>
+<p>In one step on B300 GPUs, a sampler replica kept running for 2 hours after the step's last game.
+No chat request reached it in that time. The trainer waited for GPUs over the same 2 hours. It
+got them about 1 minute after the sampler app was stopped by hand with <code>modal app stop</code>. This
+was seen in one step.</p>
+<p>Once a step's last game has ended, stop the sampler app with <code>modal app stop &lt;app name&gt;</code>.
+<code>modal app list</code> shows its name, which ends in <code>-lora-&lt;name&gt;</code>. <code>&lt;name&gt;</code> is the <code>name</code> in the
+deploy config. The next chat request makes Spindle deploy the sampler app again. The new replica
+then needs its start-up time, 13 minutes in the measurement above, before it answers.</p>
+<h3 id="run-the-loop-on-modal">Run the loop on Modal<a class="headerlink" href="#run-the-loop-on-modal" title="Permanent link">&para;</a></h3>
+<p>The runner is a Modal app, <code>loop_runner_app.py</code>, with one function, <code>run_loop</code>. Each call of
+<code>run_loop</code> runs one <code>grpo_loop.py</code> command, such as <code>init</code>, <code>train</code> or <code>eval</code>, in a CPU container.
+You deploy the runner once, then start calls on it from a shell. A call keeps running when the
+machine that started it sleeps, goes offline or shuts down. It stops when the command exits, when
+you cancel it, or when Modal ends it after <code>TIMEOUT_SECONDS</code>, currently 24 hours.</p>
+<p>The commands that the runner has run use <code>--backend spindle</code>. Their container reaches the
+Spindle server through the server's URL. No command with <code>--backend modal</code>, the backend that
+uses <code>grpo_app.py</code>, has run on the runner.</p>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A name for the runner</td>
+<td><code>GRPO_LOOP_APP_NAME</code>, set in the shell that deploys the runner and starts calls. The deploy creates a volume with that name when the workspace has none. Each call mounts the volume at <code>/data</code></td>
+</tr>
+<tr>
+<td>The API keys that <code>grpo_loop.py</code> reads</td>
+<td>a Modal secret named <code>&lt;app name&gt;-keys</code>, created before <code>modal deploy</code>. It holds <code>TINKER_API_KEY</code>, and <code>ANTHROPIC_API_KEY</code> for the read judge</td>
+</tr>
+<tr>
+<td>The Spindle server's URL</td>
+<td><code>TINKER_BASE_URL</code>, exported in the shell that starts calls, as in <a href="#run-it-on-spindle">Run it on Spindle</a>. The container does not see that shell's variables, so the shell puts the URL into <code>--arguments</code></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">GRPO_LOOP_APP_NAME</span><span class="o">=</span>&lt;app<span class="w"> </span>name&gt;
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>modal<span class="w"> </span>secret<span class="w"> </span>create<span class="w"> </span><span class="nv">$GRPO_LOOP_APP_NAME</span>-keys<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nv">TINKER_API_KEY</span><span class="o">=</span>...<span class="w"> </span><span class="nv">ANTHROPIC_API_KEY</span><span class="o">=</span>...
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>modal<span class="w"> </span>deploy<span class="w"> </span>modal/grpo/loop_runner_app.py
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="nv">SPINDLE</span><span class="o">=</span><span class="s2">&quot;--backend spindle --spindle-url </span><span class="nv">$TINKER_BASE_URL</span><span class="s2"> --spindle-model zai-org/GLM-5.3-Flash</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="s2">  --spindle-api-key-env TINKER_API_KEY --run glm-read-win --records-dir /data/records&quot;</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/loop_runner_app.py<span class="w"> </span>--log-name<span class="w"> </span>glm-read-win-init<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="w">  </span>--arguments<span class="w"> </span><span class="s2">&quot;init </span><span class="nv">$SPINDLE</span><span class="s2">&quot;</span>
+<a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a>
+<a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/loop_runner_app.py<span class="w"> </span>--log-name<span class="w"> </span>glm-read-win-0<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a><span class="w">  </span>--after<span class="w"> </span>&lt;the<span class="w"> </span>id<span class="w"> </span>that<span class="w"> </span>the<span class="w"> </span>init<span class="w"> </span>line<span class="w"> </span>printed&gt;<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-15" name="__codelineno-10-15" href="#__codelineno-10-15"></a><span class="w">  </span>--arguments<span class="w"> </span><span class="s2">&quot;train </span><span class="nv">$SPINDLE</span><span class="s2"> --runs-dir /data/runs \</span>
+<a id="__codelineno-10-16" name="__codelineno-10-16" href="#__codelineno-10-16"></a><span class="s2">    --game-config modal/grpo/signal_game_shapes_glm.json --concurrency 8 --reward read_win \</span>
+<a id="__codelineno-10-17" name="__codelineno-10-17" href="#__codelineno-10-17"></a><span class="s2">    --read-judge-model claude-haiku-5-5 --read-judge-provider anthropic \</span>
+<a id="__codelineno-10-18" name="__codelineno-10-18" href="#__codelineno-10-18"></a><span class="s2">    --last-step 0 --first-seed 1009 --seeds-per-step 16 --games-per-seed 6&quot;</span>
+<a id="__codelineno-10-19" name="__codelineno-10-19" href="#__codelineno-10-19"></a>
+<a id="__codelineno-10-20" name="__codelineno-10-20" href="#__codelineno-10-20"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>modal<span class="w"> </span>volume<span class="w"> </span>get<span class="w"> </span><span class="nv">$GRPO_LOOP_APP_NAME</span><span class="w"> </span>logs/glm-read-win-0.log<span class="w"> </span>.
+<a id="__codelineno-10-21" name="__codelineno-10-21" href="#__codelineno-10-21"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>modal<span class="w"> </span>volume<span class="w"> </span>get<span class="w"> </span><span class="nv">$GRPO_LOOP_APP_NAME</span><span class="w"> </span>runs<span class="w"> </span>runs/rl_training
+</code></pre></div>
+<p>Each <code>python modal/grpo/loop_runner_app.py</code> command starts one call and prints
+<code>started &lt;call id&gt;</code>. <code>--log-name</code> names the call's log on the volume, and <code>--arguments</code> holds the
+whole <code>grpo_loop.py</code> command line. The example creates the run <code>glm-read-win</code>, then trains its
+step 0 (<code>--last-step 0</code>) on seeds 1009 to 1024 with the <code>read_win</code> reward.</p>
+<p><code>modal deploy</code> builds the runner's image from a copy of the working tree, uncommitted edits
+included. The copy leaves out <code>.git</code>, <code>runs</code>, <code>frontend</code>, <code>.env</code> and the other paths in the
+<code>IGNORED</code> list of <code>loop_runner_app.py</code>. The image installs the locked dependencies.
+<code>--game-config</code> takes a path relative to the repository root. <code>--runs-dir</code> and <code>--records-dir</code>
+take paths on the volume, under <code>/data</code>.</p>
+<p>Deploy only while no call runs. Code that you edit after a deploy runs only after the next
+deploy. In one deploy made while a call ran, Modal ran that call again on the new code, and the
+call failed because the parameters of <code>run_loop</code> had changed. <code>run_loop</code> is non-preemptible,
+which means that Modal does not stop a call to free its machine for other work. A 24-hour step
+therefore runs on one machine from start to end.</p>
+<p>A call appends the output of <code>grpo_loop.py</code> to <code>logs/&lt;log name&gt;.log</code> on the volume. Every 2
+minutes, and when <code>grpo_loop.py</code> exits, the call saves the volume's changes, which Modal calls a
+commit. A file that the loop writes, the log included, reaches the volume about 2 minutes after
+the write, plus the time the commit takes. The runner makes no final commit when a call is
+cancelled or reaches the time limit, so such a call can lose its last 2 minutes of files.</p>
+<p>To go on after a call ended early, start the same command again. <code>train</code> then resumes from the
+records in <code>--records-dir</code>, as <a href="#resuming-after-a-stop">Resuming after a stop</a> describes, and
+the call appends to the same log.</p>
+<p>To cancel a call, run <code>modal.FunctionCall.from_id("&lt;call id&gt;").cancel()</code> with
+<code>uv run --no-sync python</code> from the repository root.</p>
+<p><code>--after &lt;call id&gt;</code> makes a call start its command only after an earlier call has ended. The
+call reloads the volume after the earlier call ends, so that it sees the earlier call's files.
+It then acts on how the earlier call ended:</p>
+<table>
+<thead>
+<tr>
+<th>The earlier call</th>
+<th>This call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>its command exited 0</td>
+<td>runs its own command</td>
+</tr>
+<tr>
+<td>its command exited with another code</td>
+<td>writes <code>not run: call &lt;id&gt; returned &lt;code&gt;</code> to its log and returns that code</td>
+</tr>
+<tr>
+<td>was cancelled or reached the time limit</td>
+<td>fails before it writes to its log</td>
+</tr>
+</tbody>
+</table>
+<p>The wait counts towards the call's own time limit.</p>
+<h3 id="how-the-spindle-backend-differs">How the spindle backend differs<a class="headerlink" href="#how-the-spindle-backend-differs" title="Permanent link">&para;</a></h3>
+<p>In this table, a Tinker training run is Tinker's name for one training client's adapter and its
+saved checkpoints. It is not the loop's <code>--run</code>.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>modal</code></th>
+<th><code>spindle</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Adapter k's model name in the games</td>
+<td><code>&lt;run&gt;-step&lt;k&gt;</code></td>
+<td>adapter k's <code>tinker://&lt;Tinker training run&gt;/sampler_weights/step_&lt;k&gt;</code> path</td>
+</tr>
+<tr>
+<td>The run's settings and adapter records</td>
+<td>the app's volume, under <code>runs/&lt;run&gt;/</code></td>
+<td>the records dir, under <code>&lt;run&gt;/</code></td>
+</tr>
+<tr>
+<td>Training settings</td>
+<td><code>SETTINGS</code> in <code>grpo_app.py</code></td>
+<td><code>SETTINGS</code> in <code>spindle_backend.py</code>. <code>init</code> saves them in the run's <code>settings.json</code>. Later commands read the saved values, so an edit to <code>SETTINGS</code> does not change an existing run</td>
+</tr>
+<tr>
+<td>Loss</td>
+<td>the policy term with w capped at 5, plus 0.02 × k3</td>
+<td>Tinker's <code>importance_sampling</code> loss, −w × advantage, with no k3 term. The loss caps no w, so the backend raises each sampler logprob that would give a w above 5, which caps w at 5</td>
+</tr>
+<tr>
+<td>Optimizer</td>
+<td><code>torch.optim.AdamW</code> with its default beta1, beta2 and eps, and no weight decay</td>
+<td>Tinker's Adam with the same beta1 (0.9), beta2 (0.999) and eps (1e-8), set in <code>spindle_backend.py</code> in place of Tinker's own defaults, and no weight decay</td>
+</tr>
+<tr>
+<td>Training sequences sent</td>
+<td>every sequence</td>
+<td>the sequences with at least one answer token whose advantage is not 0</td>
+</tr>
+<tr>
+<td><code>kl</code> in <code>steps.jsonl</code></td>
+<td>the mean k3 against the base model</td>
+<td>the mean k3 against the logprobs that the sampler logged</td>
+</tr>
+<tr>
+<td><code>ratio_capped_share</code> in <code>steps.jsonl</code></td>
+<td>the share of answer tokens whose ratio was above the cap of 5</td>
+<td>the share whose ratio, with the sampler logprob as logged, was above the cap of 5</td>
+</tr>
+<tr>
+<td><code>peak_memory_gb</code> in <code>steps.jsonl</code></td>
+<td>the trainer's peak GPU memory</td>
+<td>null</td>
+</tr>
+<tr>
+<td>A partner with an <code>adapter</code></td>
+<td>plays on the policy server</td>
+<td>refused</td>
+</tr>
+</tbody>
+</table>
+<p>w, the policy term and k3 are the ones that <a href="#the-loss">The loss</a> describes.
+<code>importance_sampling</code> sums over tokens. The backend divides each advantage by the number of
+answer tokens in the batch before it sends the batch, so the loss is a mean over answer tokens.</p>
+<p>A training sequence whose answer tokens all have advantage 0 adds no gradient, so the backend
+does not send it. A step in which no answer token has a nonzero advantage stops with an error.</p>
+<p>On the spindle backend, <code>kl</code> compares the trainer's logprobs before the optimizer step with the
+logprobs that the sampler logged. Without <code>--overlap</code>, the same adapter plays and trains, so <code>kl</code>
+shows only the numeric gap between the sampler and the trainer. With <code>--overlap</code>, <code>kl</code> also
+includes one step of change to the adapter.</p>
+<p>Nothing on this backend measures the distance from the base model. The loop stops after a step whose <code>kl</code> is above 0.3, as on the modal backend.</p>
+<p><code>kl</code>, <code>ratio_mean</code>, <code>ratio_max</code> and <code>ratio_capped_share</code> are computed over the answer tokens of
+the sequences that the backend sent. They leave out the sequences that it did not send.</p>
+<p><code>init</code> creates a new LoRA adapter on the trainer, or loads one from <code>--start-from-run</code>, and saves
+it as adapter 0. Step 0's games play that adapter. The run that <code>--start-from-run</code> names has to
+be a spindle run in the same records dir.</p>
+<p>A <code>train</code> that resumes in a new process loads the newest adapter's saved state into a new Tinker
+training client, with the optimizer state. Tinker starts a new Tinker training run for that
+client. The sampler paths of the adapters saved after the resume therefore name a different
+Tinker training run from the earlier ones.</p>
+<p>A spindle step starts with a forward pass on the batch, with no gradient. It saves each answer
+token's trainer and sampler logprob in <code>token_logprobs.npz</code>, and prints how they differ on the
+answer tokens with a nonzero advantage: the mean, median, 99.9th percentile and largest absolute
+difference, and the mean of trainer minus sampler. The step stops with an error, before any
+update, when the mean absolute difference is above 0.2 or the mean difference is beyond 0.05
+either way. The limits are in <code>spindle_batch.py</code>. Otherwise the backend raises each answer
+token's sampler logprob to at least the trainer's minus log 5, sends the batch, and takes the
+optimizer step. It then prints the adapter's sampler path.</p>
+<h3 id="spindle-records">Spindle records<a class="headerlink" href="#spindle-records" title="Permanent link">&para;</a></h3>
+<p>The spindle backend keeps these files in <code>&lt;records dir&gt;/&lt;run&gt;/</code>, next to the loop's records:</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>settings.json</code></td>
+<td>the model, the training settings, the partner and the adapter that <code>init</code> started from</td>
+</tr>
+<tr>
+<td><code>adapters/step_&lt;k&gt;/checkpoint.json</code></td>
+<td>adapter k's <code>sampler_path</code>, which the games name as their model, and its <code>state_path</code>, from which the next step trains</td>
+</tr>
+<tr>
+<td><code>adapters/step_&lt;k&gt;/metrics.json</code></td>
+<td>the metrics of the step that saved adapter k, as <code>steps.jsonl</code> holds them</td>
+</tr>
+<tr>
+<td><code>adapters/step_&lt;k&gt;/games.json</code></td>
+<td>the run ids of the games that the step trained on</td>
+</tr>
+<tr>
+<td><code>adapters/step_&lt;k&gt;/spindle_step.json</code></td>
+<td>the server's metrics for each <code>forward_backward</code> call and for the optimizer step, the logprob comparison, and the number of datums and datum tokens sent</td>
+</tr>
+<tr>
+<td><code>adapters/step_&lt;k&gt;/token_logprobs.npz</code></td>
+<td>for each answer token of the datums sent: the datum's index, the token's position, the sampler's and the trainer's logprob before the cap, and the advantage. A step that stopped on the logprob limits leaves this file too</td>
+</tr>
+</tbody>
+</table>
+<p><code>eval --step K</code> plays adapter K's sampler path from <code>checkpoint.json</code>. A step can find its
+adapter already saved when <code>train</code> resumes. If the saved adapter trained on the same games, the
+step returns the saved metrics. If it trained on other games, the backend refuses the step. The
+modal backend does the same.</p>
 <h2 id="our-runs">Our runs<a class="headerlink" href="#our-runs" title="Permanent link">&para;</a></h2>
-<p>The commands above ran four times, as the runs <code>tutorial-check</code>, <code>first-item-rep1</code>,
-<code>first-item-rep2</code> and <code>first-item-rep3</code>. These four runs trained with a loss that had no
+<p>The commands of <a href="#run-it">Run it</a> ran four times on the modal backend, as the runs
+<code>tutorial-check</code>, <code>first-item-rep1</code>, <code>first-item-rep2</code> and <code>first-item-rep3</code>. These four runs trained with a loss that had no
 importance weight w. Their players' requests marked tools <code>strict</code>, and they ran without
 <code>--overlap</code> and without a partner. <a href="#the-cmp-loop-runs">The cmp-loop runs</a> used w, strict tools
 off and <code>--overlap</code>. Two of the four runs here learned within ten steps:</p>
@@ -2949,9 +3498,9 @@ sums.</p>
 player-rounds that end on the first item, one line per step. The first is the expected count if
 each player ended on a random square. The second is the count if each player stayed on its start
 square. Over steps 5 to 9 they are 396 and 432, and on seeds 45 to 56 they are 241 and 216.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/first_item_baselines.py<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span>--first-seed<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--held-out-seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>modal/grpo/first_item_baselines.py<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span>--game-config<span class="w"> </span>modal/grpo/signal_game_shapes.json<span class="w"> </span>--games-per-seed<span class="w"> </span><span class="m">6</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span>--last-step<span class="w"> </span><span class="m">9</span><span class="w"> </span>--first-seed<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--seeds-per-step<span class="w"> </span><span class="m">4</span><span class="w"> </span>--held-out-seeds<span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">45</span><span class="w"> </span><span class="m">56</span><span class="k">)</span>
 </code></pre></div>
 <h3 id="the-cmp-loop-runs">The cmp-loop runs<a class="headerlink" href="#the-cmp-loop-runs" title="Permanent link">&para;</a></h3>
 <p>Eight more runs trained 10 steps each with the importance weight w, with <code>signal_game_shapes.json</code>
