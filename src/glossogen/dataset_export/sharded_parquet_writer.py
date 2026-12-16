@@ -33,7 +33,9 @@ class ShardedParquetWriter:
     def __init__(self, table_dir: Path, name: str, schema: pa.Schema, canary: str) -> None:
         self._table_dir = table_dir
         self._name = name
-        self._schema = schema.with_metadata({CANARY_METADATA_KEY: canary})
+        self._schema = schema.with_metadata(  # pyright: ignore[reportUnknownMemberType]
+            {CANARY_METADATA_KEY: canary}
+        )
         self._writer: pq.ParquetWriter | None = None
         self._shard_bytes = 0
         self._row_count = 0
@@ -46,9 +48,7 @@ class ShardedParquetWriter:
         writer = self._writer
         if writer is None or self._shard_bytes >= _SHARD_BYTES:
             writer = self._open_next_file()
-        writer.write_table(  # pyright: ignore[reportUnknownMemberType]
-            table=table.cast(self._schema), row_group_size=_ROW_GROUP_ROWS
-        )
+        writer.write_table(table=table.cast(self._schema), row_group_size=_ROW_GROUP_ROWS)
         self._shard_bytes += table.nbytes
         self._row_count += table.num_rows
 

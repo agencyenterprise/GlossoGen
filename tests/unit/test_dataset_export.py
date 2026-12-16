@@ -5,7 +5,7 @@ temp dir, the way the `export` command's tests are. The card is read back with
 `huggingface_hub`, which parses it the way the Hub does.
 """
 
-# pyarrow's Parquet readers carry no complete type stubs. The helpers that read the
+# pyarrow-stubs leaves the Parquet readers partly untyped. The helpers that read the
 # written files back are their only callers.
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
@@ -205,7 +205,7 @@ def read_rows(dataset_dir: Path, name: str) -> list[dict[str, Any]]:
     """Every row of one table, as plain Python values."""
     rows: list[dict[str, Any]] = []
     for path in table_files(dataset_dir=dataset_dir, name=name):
-        rows.extend(cast(list[dict[str, Any]], pq.read_table(path).to_pylist()))
+        rows.extend(pq.read_table(path).to_pylist())
     return rows
 
 
