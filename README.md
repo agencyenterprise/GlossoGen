@@ -141,7 +141,7 @@
 | src/glossogen/llm/pydantic\_ai\_judge\_provider.py                                                     |       63 |        4 |       18 |        1 |     91% |47-49, 163 |
 | src/glossogen/llm/pydantic\_ai\_model\_factory.py                                                      |       71 |        1 |       20 |        1 |     98% |        83 |
 | src/glossogen/llm/run\_usage\_projection.py                                                            |        8 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/llm/self\_hosted\_chat\_model.py                                                         |       59 |        2 |       20 |        3 |     94% |78-\>80, 132, 135 |
+| src/glossogen/llm/self\_hosted\_chat\_model.py                                                         |       70 |        2 |       24 |        3 |     95% |77-\>79, 157, 160 |
 | src/glossogen/llm/token\_counter.py                                                                    |       46 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/model\_catalog/\_\_init\_\_.py                                                           |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/model\_catalog/provider\_catalog.py                                                      |       59 |        6 |        8 |        2 |     88% |224-230, 247 |
@@ -277,7 +277,7 @@
 | src/glossogen/runners/open\_model\_anti\_corruption\_layer.py                                          |       42 |        3 |       12 |        3 |     89% |52, 66, 79 |
 | src/glossogen/runners/pydantic\_ai\_banner.py                                                          |        3 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runners/pydantic\_ai\_runner.py                                                          |      457 |       38 |      152 |       25 |     88% |104-105, 196, 201, 205, 282, 286, 326-\>325, 329-335, 397, 475-484, 531, 561, 586-587, 821-822, 994-995, 1061-1064, 1213-\>exit, 1229-\>1232, 1233, 1234-\>1243, 1238, 1243-\>1245, 1245-\>exit, 1250, 1251-\>exit, 1258, 1308-\>exit |
-| src/glossogen/runners/read\_notifications\_tool.py                                                     |       63 |        1 |       10 |        2 |     96% |65-\>64, 68 |
+| src/glossogen/runners/read\_notifications\_tool.py                                                     |       63 |        2 |       10 |        3 |     93% |65-\>64, 68, 141 |
 | src/glossogen/runners/token\_id\_log.py                                                                |       19 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/runtime/\_\_init\_\_.py                                                                  |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runtime/agent\_run\_result.py                                                            |        2 |        0 |        0 |        0 |    100% |           |
@@ -670,7 +670,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **33001** | **3918** | **9448** | **1218** | **86%** |           |
+| **TOTAL**                                                                                              | **33012** | **3919** | **9452** | **1219** | **86%** |           |
 
 
 ## Setup coverage badge
