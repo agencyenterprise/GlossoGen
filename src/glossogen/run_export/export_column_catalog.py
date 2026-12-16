@@ -34,7 +34,7 @@ from glossogen.run_export.lineage_columns import DERIVATION_TYPE_COLUMN, LINEAGE
 from glossogen.run_export.metric_column_projection import measurements_by_name
 from glossogen.run_export.run_context_columns import collect_context_keys
 from glossogen.run_export.run_metadata_columns import IDENTITY_COLUMNS
-from glossogen.run_storage.archive_member_filter import should_include_in_archive
+from glossogen.run_storage.archive_member_filter import included_run_files
 from glossogen.scenario_contract.measurement import Measurement
 
 COLUMN_GROUP_IDENTITY = "identity"
@@ -131,15 +131,7 @@ def estimate_raw_bytes(records: list[ExportRunRecord], include_logs: bool) -> in
     total = 0
     for record in records:
         run_dir = Path(record.summary.run_dir)
-        for path in run_dir.rglob("*"):
-            if path.is_symlink() or not path.is_file():
-                continue
-            if not should_include_in_archive(
-                path=path,
-                run_dir=run_dir,
-                include_logs=include_logs,
-            ):
-                continue
+        for path in included_run_files(run_dir=run_dir, include_logs=include_logs):
             total += path.stat().st_size
     return total
 

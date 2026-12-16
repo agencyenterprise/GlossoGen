@@ -6,7 +6,7 @@ can upload that folder to the Hugging Face Hub as a dataset, and
 
 ```bash
 glossogen export-dataset --runs-dir ./runs --out ./veyru-dataset \
-  --scenario veyru --status scenario_complete \
+  --scenario veyru \
   --pretty-name "Veyru runs" --license cc-by-4.0 \
   --canary "$(uuidgen)"
 ```
@@ -15,18 +15,21 @@ The command reads the runs directory directly, so it needs no server and no
 database.
 
 The dataset card is the folder's `README.md`, which the Hub shows as the dataset's
-page. The canary is a random GUID that the export writes into the card and into the
-schema metadata of every Parquet file, under the key `canary`; no column holds it. A
-model that reproduces the GUID was probably trained on text from the dataset.
+page. The canary is a random GUID that the export writes into the card. A model that
+reproduces the GUID was probably trained on text from the dataset.
+
+The export keeps the selected runs whose status is `scenario_complete`, which means
+that the run reached the end of its scenario. It logs how many runs it left out.
 
 | Flag | Effect |
 |---|---|
-| `--out DIR` | the folder to write (required). Either it does not exist yet, or it is an empty folder. A failed export leaves it absent or empty. |
+| `--out DIR` | the folder to write (required). Either it does not exist yet, or it is an empty folder. A failed export leaves the files that it wrote, so delete the folder before you run the command again. |
 | `--pretty-name NAME` | the card's title and `pretty_name` (required) |
 | `--license ID` | the card's `license`, as a Hugging Face license id (required) |
 | `--canary GUID` | the canary GUID (required) |
 | `--runs-dir DIR` | the runs directory to read; `./runs` by default |
 | `--max-runs N` | refuse a selection of more than N runs; 5000 by default |
+| `--include-unfinished` | also export the runs whose status is `error`, `killed`, `in_progress` or `starting` |
 
 The flags that select runs are the ones `glossogen export` takes: `--scenario`,
 `--label`, `--knob`, `--status`, `--run-id` and the rest, described in
@@ -60,11 +63,11 @@ The card's YAML header declares each table as one configuration of the dataset, 
 the Hugging Face sense: a part that loads on its own. Each configuration has the
 name of its table.
 `load_dataset("<repo>", "message_level")` loads the `message_level` table, and
-`run_level` is the default. Below the header, the card lists the canary GUID with a line that asks not to
-train on the data, each
-table with its row count, the folders beside the tables, and each scenario's event
-types. It also lists
-each model that played and the number of runs that it played in.
+`run_level` is the default. Below the header, the card lists the canary GUID with a
+line that asks not to train on the data. It lists each table with its row count, and
+the folders beside the tables. It also lists each model that played an agent and the
+number of runs that it played in. The judge models that scored the runs are not
+listed.
 
 **Add the terms of use to `README.md` before publishing.** The card carries the
 license from `--license` and the canary line that asks not to train on the data. It
@@ -96,7 +99,7 @@ The columns that describe the run itself are in `run_level` only. `round_level`,
 column is left out, because it holds the absolute path of the run on the machine
 that exported it.
 
-Each column has a type, read from its values as described in
+Each column has a type, as described in
 [CSV or Parquet](exporting-runs.md#csv-or-parquet). Text keeps its newlines. The
 CSV export replaces them with spaces.
 
@@ -144,16 +147,16 @@ where the agent read them, as the results of its own tool calls.
 
 ## Before publishing
 
-**Read the raw files for secrets and local paths.** The export leaves out the
-`run_dir` column. It leaves out the log files `*_debug.jsonl`, `*_stdout.log`,
-`*_start.log` and `eval_stdout.log`, the live-state files `stream.json` and
-`eval_in_progress.json`, the cache file `run_summary_cache.json`, `.git`, and
-symlinks. It copies the other files of each run unchanged. An event
-log or a manifest can name a path, a host or an endpoint.
-
-**Check the status of the selected runs.** `--status scenario_complete` keeps the
-runs with that status only. Without a status flag, runs with status `error`,
-`killed`, `in_progress` and `starting` are exported too.
+**Read the raw files for secrets and local paths.** The export removes the
+absolute path of the runs folder from the tables, the ATIF files and the raw files,
+and from the raw files' names. A path such as `/home/me/runs/veyru/1797426214`
+becomes `veyru/1797426214`. A path outside the runs folder stays as it is. The
+export leaves out the `run_dir` column. It leaves out the log files
+`*_debug.jsonl`, `*_stdout.log`, `*_start.log` and `eval_stdout.log`, the
+live-state files `stream.json` and `eval_in_progress.json`, the cache file
+`run_summary_cache.json`, `.git`, and symlinks. Apart from the path, it copies the
+other files of each run unchanged. An event log or a manifest can name a host or an
+endpoint.
 
 **Load every scenario that the selection holds.** If a selected run belongs to a
 scenario that is not loaded, the command stops before it writes anything. The

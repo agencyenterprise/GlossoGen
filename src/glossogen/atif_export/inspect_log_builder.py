@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field
 
 from glossogen.atif_export.atif_models import AtifStep, AtifStepSource, AtifTrajectory
+from glossogen.atif_export.step_tool_results import step_tool_results
 
 INSPECT_LOG_FILE_NAME = "inspect_log.json"
 
@@ -170,15 +171,12 @@ def _assistant_message(step: AtifStep, metadata: dict[str, Any]) -> InspectAssis
 
 def _tool_messages(step: AtifStep) -> list[InspectToolMessage]:
     """One message per tool result of an agent step, named after the call it answers."""
-    if step.observation is None or step.tool_calls is None:
-        return []
-    function_by_call_id = {call.tool_call_id: call.function_name for call in step.tool_calls}
     return [
         InspectToolMessage(
             content=result.content,
-            tool_call_id=result.source_call_id,
-            function=function_by_call_id[result.source_call_id],
+            tool_call_id=result.tool_call_id,
+            function=result.function_name,
             metadata={"step_id": step.step_id},
         )
-        for result in step.observation.results
+        for result in step_tool_results(step=step)
     ]

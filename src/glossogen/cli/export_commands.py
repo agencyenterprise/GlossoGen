@@ -30,7 +30,7 @@ from glossogen.run_export.csv_export_archive import (
     write_frames_to_directory,
 )
 from glossogen.run_export.export_column_catalog import build_export_preview
-from glossogen.run_export.export_limits import MAX_EXPORT_RUN_COUNT, ExportTooLargeError
+from glossogen.run_export.export_limits import ExportTooLargeError
 from glossogen.run_export.export_request_models import (
     ExportFrame,
     TableExportRequest,
@@ -120,12 +120,6 @@ def add_export_parser(subparsers: SubcommandParsers) -> None:
             "in every run's folder, inspect writes one inspect_log.json at the zip root "
             "for Docent. Omit for none."
         ),
-    )
-    export_parser.add_argument(
-        "--max-runs",
-        type=int,
-        default=MAX_EXPORT_RUN_COUNT,
-        help=f"Refuse a selection larger than this (default: {MAX_EXPORT_RUN_COUNT})",
     )
 
 

@@ -1,5 +1,5 @@
-"""The run-selection flags `export` and `analyze` share, resolved against a runs
-directory on disk.
+"""The run-selection flags `export`, `export-dataset` and `analyze` share, resolved
+against a runs directory on disk.
 """
 
 import argparse
@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from glossogen.models.event import RunStatus
+from glossogen.run_export.export_limits import MAX_EXPORT_RUN_COUNT
 from glossogen.run_export.export_request_models import (
     ExplicitRunSelection,
     FilterRunSelection,
@@ -21,12 +22,12 @@ from glossogen.run_storage.run_summary_models import RunSummary
 def add_run_selection_flags(parser: argparse.ArgumentParser, verb: str) -> None:
     """Add the flags :func:`_export_selection_from_args` reads.
 
-    Shared by `export` and `analyze` because that function reads them off
-    whichever namespace it is given: a parser missing one raises AttributeError
-    on every invocation of its command, not only on the ones that pass it.
+    Shared by every command that selects runs on disk, because that function reads
+    them off whichever namespace it is given: a parser missing one raises
+    AttributeError on every invocation of its command, not only on the ones that
+    pass it.
 
-    ``verb`` names the command in the ``--run-id`` help, the one line that
-    differed between the two copies this replaced.
+    ``verb`` names the command in the ``--run-id`` help.
     """
     parser.add_argument(
         "--scenario",
@@ -84,6 +85,12 @@ def add_run_selection_flags(parser: argparse.ArgumentParser, verb: str) -> None:
         default=None,
         choices=[status.value for status in RunStatus],
         help="Only runs in this state (e.g. scenario_complete to skip crashed runs)",
+    )
+    parser.add_argument(
+        "--max-runs",
+        type=int,
+        default=MAX_EXPORT_RUN_COUNT,
+        help=f"Refuse a selection larger than this (default: {MAX_EXPORT_RUN_COUNT})",
     )
 
 

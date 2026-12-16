@@ -10,9 +10,10 @@ temp dir, the way the `export` command's tests are. The card is read back with
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
 
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import orjson
 import pyarrow.parquet as pq
@@ -20,6 +21,7 @@ import pytest
 from huggingface_hub import DatasetCard
 
 from glossogen.cli.cli_entry import main
+from glossogen.dataset_export.runs_folder_paths import RunsFolderPaths
 from glossogen.models.agent_model_settings import AgentModelSettings
 from glossogen.models.event import (
     AgentRegistered,
@@ -35,11 +37,11 @@ from glossogen.models.event import (
 )
 from glossogen.models.event_base import TokenUsage
 from glossogen.models.tool_definition import ToolCallRequest
-from glossogen.run_export.column_kinds import ColumnKind, ColumnKindTracker
 
 SCENARIO = "veyru"
 RUN_DIR_NAME = "1700000000"
 RUN_ID = f"{SCENARIO}/{RUN_DIR_NAME}"
+UNFINISHED_RUN_DIR_NAME = "1700000100"
 CANARY = "0f8b1d3c-2a4e-4c6f-9b1a-5d7e3f2c1b0a"
 START = datetime(2026, 1, 1, tzinfo=UTC)
 USAGE = TokenUsage(
@@ -166,8 +168,14 @@ def runs_dir_fixture(tmp_path: Path) -> Path:
     return runs_dir
 
 
-def export_dataset(runs_dir: Path, out: Path, canary: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Run `glossogen export-dataset` over every run in ``runs_dir``."""
+def export_dataset(
+    runs_dir: Path,
+    out: Path,
+    canary: str,
+    extra: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Run `glossogen export-dataset` over every run in ``runs_dir``, with ``extra`` flags."""
     monkeypatch.setattr(
         "sys.argv",
         [
@@ -183,6 +191,7 @@ def export_dataset(runs_dir: Path, out: Path, canary: str, monkeypatch: pytest.M
             "cc-by-4.0",
             "--canary",
             canary,
+            *extra,
         ],
     )
     main()
@@ -192,7 +201,7 @@ def export_dataset(runs_dir: Path, out: Path, canary: str, monkeypatch: pytest.M
 def dataset_dir_fixture(runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The dataset folder written from ``runs_dir``."""
     out = tmp_path / "dataset"
-    export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, monkeypatch=monkeypatch)
+    export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, extra=[], monkeypatch=monkeypatch)
     return out
 
 
@@ -213,11 +222,6 @@ def column_types(dataset_dir: Path, name: str) -> dict[str, str]:
     """Each column of one table and its Arrow type, read from the table's first file."""
     schema = pq.read_schema(table_files(dataset_dir=dataset_dir, name=name)[0])
     return {str(field.name): str(field.type) for field in schema}
-
-
-def canary_of(path: Path) -> bytes:
-    """The canary in one Parquet file's schema metadata."""
-    return cast(dict[bytes, bytes], pq.read_schema(path).metadata)[b"canary"]
 
 
 # --- the card -------------------------------------------------------------------
@@ -250,19 +254,10 @@ def test_the_card_carries_the_license_name_and_canary(dataset_dir: Path) -> None
     assert f"canary GUID {CANARY}" in card.text
 
 
-def test_the_card_lists_the_models_and_the_event_types(dataset_dir: Path) -> None:
+def test_the_card_lists_the_models_that_played(dataset_dir: Path) -> None:
     text = (dataset_dir / "README.md").read_text()
 
     assert "| anthropic | claude-sonnet-4-6 | 1 |" in text
-    assert "| `llm_response_received` |" in text
-
-
-def test_every_parquet_file_carries_the_canary(dataset_dir: Path) -> None:
-    files = sorted((dataset_dir / "data").rglob("*.parquet"))
-
-    assert files
-    for path in files:
-        assert canary_of(path=path) == CANARY.encode()
 
 
 # --- the tables -----------------------------------------------------------------
@@ -341,7 +336,7 @@ def test_a_folder_that_holds_files_is_refused(
     (out / "old.txt").write_text("x")
 
     with pytest.raises(SystemExit, match="is not empty"):
-        export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, monkeypatch=monkeypatch)
+        export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, extra=[], monkeypatch=monkeypatch)
 
 
 def test_a_canary_that_is_not_a_guid_is_refused(
@@ -349,7 +344,11 @@ def test_a_canary_that_is_not_a_guid_is_refused(
 ) -> None:
     with pytest.raises(SystemExit, match="must be a GUID"):
         export_dataset(
-            runs_dir=runs_dir, out=tmp_path / "dataset", canary="abc", monkeypatch=monkeypatch
+            runs_dir=runs_dir,
+            out=tmp_path / "dataset",
+            canary="abc",
+            extra=[],
+            monkeypatch=monkeypatch,
         )
 
 
@@ -367,27 +366,14 @@ def test_runs_of_a_scenario_that_is_not_loaded_are_refused(
     out = tmp_path / "dataset"
 
     with pytest.raises(SystemExit, match="No scenario named not_a_scenario is loaded"):
-        export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, monkeypatch=monkeypatch)
+        export_dataset(
+            runs_dir=runs_dir,
+            out=out,
+            canary=CANARY,
+            extra=["--include-unfinished"],
+            monkeypatch=monkeypatch,
+        )
     assert not out.exists()
-
-
-def test_a_failed_write_leaves_no_folder_behind(
-    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A retry with the same ``--out`` is not refused as a non-empty folder."""
-
-    def fail(
-        dataset_dir: Path,  # noqa: ARG001 — signature of write_event_schemas
-        scenario_names: list[str],  # noqa: ARG001 — signature of write_event_schemas
-    ) -> None:
-        raise RuntimeError("disk full")
-
-    monkeypatch.setattr("glossogen.dataset_export.dataset_writer.write_event_schemas", fail)
-    out = tmp_path / "dataset"
-
-    with pytest.raises(RuntimeError, match="disk full"):
-        export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, monkeypatch=monkeypatch)
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["runs"]
 
 
 def test_an_empty_folder_is_filled(
@@ -396,56 +382,122 @@ def test_an_empty_folder_is_filled(
     out = tmp_path / "dataset"
     out.mkdir()
 
-    export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, monkeypatch=monkeypatch)
+    export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, extra=[], monkeypatch=monkeypatch)
 
     assert (out / "README.md").is_file()
     assert sorted(path.name for path in tmp_path.iterdir()) == ["dataset", "runs"]
 
 
-# --- column kinds ---------------------------------------------------------------
+def test_a_file_as_the_destination_is_refused(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "dataset"
+    out.write_text("x")
+
+    with pytest.raises(SystemExit, match="is a file"):
+        export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, extra=[], monkeypatch=monkeypatch)
 
 
-def track(header: list[str], rows: list[list[str]]) -> dict[str, ColumnKind]:
-    """The kinds a tracker reads off ``rows``, with ``text`` as the only text column."""
-    tracker = ColumnKindTracker(
-        header=header,
-        text_columns=frozenset({"text"}),
-        empty_column_kinds={"metric.x": ColumnKind.FLOAT64},
+# --- unfinished runs ------------------------------------------------------------
+
+
+def write_unfinished_run(runs_dir: Path) -> None:
+    """A second run whose log stops before ``simulation_ended``."""
+    run_dir = runs_dir / SCENARIO / UNFINISHED_RUN_DIR_NAME
+    run_dir.mkdir(parents=True)
+    events = [
+        event.model_copy(update={"run_id": f"{SCENARIO}/{UNFINISHED_RUN_DIR_NAME}"})
+        for event in _events()
+        if not isinstance(event, SimulationEnded)
+    ]
+    (run_dir / f"{SCENARIO}.jsonl").write_text(
+        "\n".join(event.model_dump_json() for event in events) + "\n"
     )
-    for row in rows:
-        tracker.observe(row=row)
-    return tracker.kinds()
 
 
-def test_integers_and_floats_merge_to_float() -> None:
-    assert track(header=["v"], rows=[["1"], ["2.5"], [""]]) == {"v": ColumnKind.FLOAT64}
+def test_unfinished_runs_are_left_out(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_unfinished_run(runs_dir=runs_dir)
+    out = tmp_path / "dataset"
+
+    export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, extra=[], monkeypatch=monkeypatch)
+
+    assert [row["run_id"] for row in read_rows(dataset_dir=out, name="run_level")] == [RUN_ID]
 
 
-def test_a_column_of_true_and_false_is_boolean() -> None:
-    assert track(header=["v"], rows=[["True"], ["False"]]) == {"v": ColumnKind.BOOL}
+def test_include_unfinished_keeps_them(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_unfinished_run(runs_dir=runs_dir)
+    out = tmp_path / "dataset"
+
+    export_dataset(
+        runs_dir=runs_dir,
+        out=out,
+        canary=CANARY,
+        extra=["--include-unfinished"],
+        monkeypatch=monkeypatch,
+    )
+
+    assert sorted(row["run_id"] for row in read_rows(dataset_dir=out, name="run_level")) == [
+        RUN_ID,
+        f"{SCENARIO}/{UNFINISHED_RUN_DIR_NAME}",
+    ]
 
 
-def test_any_other_mix_is_text() -> None:
-    assert track(header=["v"], rows=[["1"], ["True"]]) == {"v": ColumnKind.STRING}
+def test_a_selection_of_only_unfinished_runs_is_refused(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_unfinished_run(runs_dir=runs_dir)
+
+    with pytest.raises(SystemExit, match="--include-unfinished"):
+        export_dataset(
+            runs_dir=runs_dir,
+            out=tmp_path / "dataset",
+            canary=CANARY,
+            extra=["--run-id", f"{SCENARIO}/{UNFINISHED_RUN_DIR_NAME}"],
+            monkeypatch=monkeypatch,
+        )
 
 
-def test_a_text_column_of_digits_stays_text() -> None:
-    assert track(header=["text"], rows=[["42"]]) == {"text": ColumnKind.STRING}
+# --- local paths ----------------------------------------------------------------
 
 
-def test_an_empty_column_takes_the_kind_named_for_it() -> None:
-    kinds = track(header=["metric.x", "other"], rows=[["", ""]])
+def test_the_runs_folder_path_is_removed_from_raw_files_and_their_names(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A derived run's manifest and a harness's transcripts name folders on this machine."""
+    root = str(runs_dir.resolve())
+    run_dir = runs_dir / SCENARIO / RUN_DIR_NAME
+    (run_dir / "source.json").write_bytes(
+        orjson.dumps({"source_run_dir": f"{root}/{SCENARIO}/1699999999"})
+    )
+    dashed = re.sub(r"[^A-Za-z0-9]", "-", root)
+    transcripts = run_dir / "harness" / f"{dashed}-{SCENARIO}-{RUN_DIR_NAME}-workspace"
+    transcripts.mkdir(parents=True)
+    (transcripts / "session.jsonl").write_text(f'{{"cwd": "{root}/{SCENARIO}/{RUN_DIR_NAME}"}}\n')
+    out = tmp_path / "dataset"
 
-    assert kinds == {"metric.x": ColumnKind.FLOAT64, "other": ColumnKind.STRING}
+    export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, extra=[], monkeypatch=monkeypatch)
 
-
-def test_a_number_with_padding_stays_text() -> None:
-    """``007`` and ``1.50`` would not read back as the text the run recorded."""
-    assert track(header=["a", "b"], rows=[["007", "1.50"]]) == {
-        "a": ColumnKind.STRING,
-        "b": ColumnKind.STRING,
+    copied = out / "raw" / SCENARIO / RUN_DIR_NAME
+    assert orjson.loads((copied / "source.json").read_bytes()) == {
+        "source_run_dir": f"{SCENARIO}/1699999999"
     }
+    session = copied / "harness" / f"{SCENARIO}-{RUN_DIR_NAME}-workspace" / "session.jsonl"
+    assert session.read_text() == f'{{"cwd": "{SCENARIO}/{RUN_DIR_NAME}"}}\n'
+    for path in out.rglob("*"):
+        assert root not in str(path.relative_to(out))
+        if path.is_file():
+            assert root.encode() not in path.read_bytes(), path
 
 
-def test_infinity_is_a_float() -> None:
-    assert track(header=["v"], rows=[["inf"], ["-inf"], ["2.5"]]) == {"v": ColumnKind.FLOAT64}
+def test_the_runs_folder_path_is_removed_in_both_forms(tmp_path: Path) -> None:
+    root = str(tmp_path.resolve())
+    paths = RunsFolderPaths(runs_dir=tmp_path)
+    dashed = "".join(character if character.isalnum() else "-" for character in root)
+
+    assert paths.text(value=f"{root}/veyru/1 and {dashed}-veyru-1-ws") == "veyru/1 and veyru-1-ws"
+    assert paths.data(value=f"cd {root}/veyru/1".encode()) == b"cd veyru/1"
+    assert paths.text(value="/elsewhere/veyru/1") == "/elsewhere/veyru/1"

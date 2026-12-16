@@ -20,6 +20,7 @@ import pyarrow as pa
 from pydantic import BaseModel
 
 from glossogen.atif_export.atif_models import AtifStep, AtifStepSource, AtifTrajectory
+from glossogen.atif_export.step_tool_results import step_tool_results
 
 AGENT_CONVERSATIONS_TABLE_NAME = "agent_conversations"
 
@@ -178,19 +179,16 @@ def _assistant_message(step: AtifStep) -> ChatMessage:
 
 def _tool_messages(step: AtifStep) -> list[ChatMessage]:
     """One message per tool result of an agent step, named after the call it answers."""
-    if step.observation is None or step.tool_calls is None:
-        return []
-    function_by_call_id = {call.tool_call_id: call.function_name for call in step.tool_calls}
     return [
         ChatMessage(
             role="tool",
             content=result.content,
             reasoning_content=None,
             tool_calls=None,
-            tool_call_id=result.source_call_id,
-            name=function_by_call_id[result.source_call_id],
+            tool_call_id=result.tool_call_id,
+            name=result.function_name,
             step_id=step.step_id,
             is_copied_context=step.is_copied_context is True,
         )
-        for result in step.observation.results
+        for result in step_tool_results(step=step)
     ]

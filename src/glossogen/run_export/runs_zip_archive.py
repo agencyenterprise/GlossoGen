@@ -39,7 +39,7 @@ from glossogen.atif_export.inspect_log_builder import (
 from glossogen.atif_export.trajectory_format import TrajectoryFormat
 from glossogen.run_export.export_limits import check_raw_bytes
 from glossogen.run_export.run_trajectory_loader import load_run_trajectories
-from glossogen.run_storage.archive_member_filter import should_include_in_archive
+from glossogen.run_storage.archive_member_filter import included_run_files
 from glossogen.run_storage.run_summary_models import RunSummary
 
 logger = logging.getLogger(__name__)
@@ -93,15 +93,7 @@ def add_run_to_zip(
     """
     file_count = 0
     byte_count = 0
-    for entry_path in sorted(run_dir.rglob("*")):
-        if entry_path.is_symlink() or not entry_path.is_file():
-            continue
-        if not should_include_in_archive(
-            path=entry_path,
-            run_dir=run_dir,
-            include_logs=include_logs,
-        ):
-            continue
+    for entry_path in included_run_files(run_dir=run_dir, include_logs=include_logs):
         stat_result = entry_path.stat()
         arcname = str(arc_root / entry_path.relative_to(run_dir))
         info = zipfile.ZipInfo(

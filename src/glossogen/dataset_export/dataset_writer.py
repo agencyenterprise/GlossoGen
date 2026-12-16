@@ -2,9 +2,10 @@
 
 The folder holds:
 
-- ``data/<table>/<table>-NNNNN.parquet``: the export's tables (``run_level``,
+- ``data/<table>/<table>.parquet``: the export's tables (``run_level``,
   ``round_level``, ``agent_level``, ``message_level``, ``round_context``), the
-  ``columns`` legend, and ``agent_conversations``;
+  ``columns`` legend, and ``agent_conversations``. A table over 512 MiB is split into
+  numbered files;
 - ``raw/<scenario_name>/<run_dir_name>/``: each run's files and ATIF trajectories;
 - ``event_schemas/<scenario_name>.schema.json``;
 - ``README.md``, the dataset card.
@@ -12,19 +13,20 @@ The folder holds:
 The tables carry every column and metric the selection offers, except ``run_dir``,
 which is the absolute path of the run on the machine that exported it. Run columns
 are not repeated on the per-round, per-agent and per-message tables, which join back
-on ``run_id``.
+on ``run_id``. The runs folder's absolute path is removed from the tables, the
+trajectories and the raw files, as ``runs_folder_paths`` describes.
 
 Blocking: the trajectory builder runs its own event loop for each run, so callers in
 an event loop run this in a worker thread. The scratch files that type the tables go
-to the system's temporary directory.
+to the system's temporary directory. A failed write leaves the folder partly written.
 """
 
 import logging
-import shutil
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
+from glossogen.atif_export.atif_models import AtifTrajectory
 from glossogen.dataset_export.agent_conversations import (
     AGENT_CONVERSATIONS_SCHEMA,
     AGENT_CONVERSATIONS_TABLE_NAME,
@@ -36,12 +38,11 @@ from glossogen.dataset_export.dataset_card import (
     CardTable,
     write_dataset_card,
 )
-from glossogen.dataset_export.event_schema_files import (
-    check_scenarios_loaded,
-    write_event_schemas,
-)
+from glossogen.dataset_export.event_schema_files import write_event_schemas
 from glossogen.dataset_export.raw_run_folders import copy_run_files, raw_run_folder
+from glossogen.dataset_export.runs_folder_paths import RunsFolderPaths
 from glossogen.run_export.csv_export_archive import build_export_frames, build_legend_frame
+from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_column_catalog import build_export_preview
 from glossogen.run_export.export_request_models import (
     ExplicitRunSelection,
@@ -84,7 +85,9 @@ class DatasetFolderNotEmpty(Exception):
 
 
 def check_dataset_folder_is_empty(out_dir: Path) -> None:
-    """Raise :class:`DatasetFolderNotEmpty` unless ``out_dir`` is absent or empty."""
+    """Raise :class:`DatasetFolderNotEmpty` unless ``out_dir`` is absent or an empty folder."""
+    if out_dir.exists() and not out_dir.is_dir():
+        raise DatasetFolderNotEmpty(f"{out_dir} is a file; a dataset is written into a folder")
     if out_dir.exists() and any(out_dir.iterdir()):
         raise DatasetFolderNotEmpty(
             f"{out_dir} is not empty; a dataset is written into an empty folder"
@@ -101,63 +104,39 @@ class DatasetTally(NamedTuple):
 
 def write_dataset(
     records: list[ExportRunRecord],
+    runs_dir: Path,
     out_dir: Path,
     card_settings: CardSettings,
 ) -> DatasetTally:
-    """Write ``records`` as a dataset folder at ``out_dir``, which must be absent or empty.
+    """Write ``records``, read from ``runs_dir``, as a dataset folder at ``out_dir``.
 
-    Raises :class:`DatasetFolderNotEmpty` or
-    :class:`~glossogen.dataset_export.event_schema_files.ScenariosNotLoaded` before
-    writing anything. The folder is written under a hidden sibling name and renamed to
-    ``out_dir`` once complete, so a failed write leaves ``out_dir`` as it was.
+    The caller checks first that ``out_dir`` is empty and that every run's scenario is
+    loaded.
     """
-    check_dataset_folder_is_empty(out_dir=out_dir)
-    scenario_names = sorted({record.summary.scenario_name for record in records})
-    check_scenarios_loaded(scenario_names=scenario_names)
-    out_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging_dir = Path(tempfile.mkdtemp(dir=out_dir.parent, prefix=f".{out_dir.name}-"))
-    try:
-        tally = _write_dataset_folder(
-            records=records,
-            out_dir=staging_dir,
-            card_settings=card_settings,
-            scenario_names=scenario_names,
-        )
-        staging_dir.replace(out_dir)
-    except BaseException:
-        logger.exception("Dataset write failed; removing %s", staging_dir)
-        shutil.rmtree(staging_dir)
-        raise
-    return tally._replace(card_path=out_dir / tally.card_path.relative_to(staging_dir))
-
-
-def _write_dataset_folder(
-    records: list[ExportRunRecord],
-    out_dir: Path,
-    card_settings: CardSettings,
-    scenario_names: list[str],
-) -> DatasetTally:
-    """Write every part of the dataset into the empty folder ``out_dir``."""
-    canary = card_settings.canary
-
-    tables = _write_export_tables(records=records, out_dir=out_dir, canary=canary)
+    runs_folder_paths = RunsFolderPaths(runs_dir=runs_dir)
+    tables = _write_export_tables(
+        records=records, out_dir=out_dir, runs_folder_paths=runs_folder_paths
+    )
     conversations_writer = ShardedParquetWriter(
         table_dir=out_dir / DATA_DIR_NAME / AGENT_CONVERSATIONS_TABLE_NAME,
         name=AGENT_CONVERSATIONS_TABLE_NAME,
         schema=AGENT_CONVERSATIONS_SCHEMA,
-        canary=canary,
         shard_bytes=_SHARD_BYTES,
     )
     raw_file_count = 0
     for index, record in enumerate(records, start=1):
         summary = record.summary
-        trajectories = load_run_trajectories(
-            run_dir=Path(summary.run_dir), scenario_name=summary.scenario_name
-        )
+        trajectories = [
+            _without_runs_folder(trajectory=trajectory, runs_folder_paths=runs_folder_paths)
+            for trajectory in load_run_trajectories(
+                run_dir=Path(summary.run_dir), scenario_name=summary.scenario_name
+            )
+        ]
         raw_file_count += copy_run_files(
             summary=summary,
             trajectories=trajectories,
             destination=raw_run_folder(dataset_dir=out_dir, summary=summary),
+            runs_folder_paths=runs_folder_paths,
         )
         conversations_writer.write(table=agent_conversations_table(trajectories=trajectories))
         if index % _PROGRESS_EVERY_RUNS == 0:
@@ -174,15 +153,27 @@ def _write_dataset_folder(
     )
 
     summaries = [record.summary for record in records]
-    event_schemas = write_event_schemas(dataset_dir=out_dir, scenario_names=scenario_names)
+    write_event_schemas(
+        dataset_dir=out_dir,
+        scenario_names=sorted({summary.scenario_name for summary in summaries}),
+    )
     card_path = write_dataset_card(
         dataset_dir=out_dir,
         settings=card_settings,
         tables=tables,
         summaries=summaries,
-        event_schemas=event_schemas,
     )
     return DatasetTally(tables=tables, raw_file_count=raw_file_count, card_path=card_path)
+
+
+def _without_runs_folder(
+    trajectory: AtifTrajectory,
+    runs_folder_paths: RunsFolderPaths,
+) -> AtifTrajectory:
+    """``trajectory`` with the runs folder's path removed from every text it holds."""
+    return AtifTrajectory.model_validate_json(
+        runs_folder_paths.text(value=trajectory.model_dump_json())
+    )
 
 
 def _export_request(records: list[ExportRunRecord]) -> TableExportRequest:
@@ -208,7 +199,7 @@ def _export_request(records: list[ExportRunRecord]) -> TableExportRequest:
 def _write_export_tables(
     records: list[ExportRunRecord],
     out_dir: Path,
-    canary: str,
+    runs_folder_paths: RunsFolderPaths,
 ) -> list[CardTable]:
     """Write the export's tables and the legend as Parquet, in that order."""
     request = _export_request(records=records)
@@ -218,10 +209,9 @@ def _write_export_tables(
     with tempfile.TemporaryDirectory(prefix="glossogen-dataset-") as scratch:
         for frame in frames:
             tally = write_frame_as_parquet(
-                frame=frame,
+                frame=_frame_without_runs_folder(frame=frame, runs_folder_paths=runs_folder_paths),
                 table_dir=out_dir / DATA_DIR_NAME / frame.name,
                 scratch_dir=Path(scratch),
-                canary=canary,
                 shard_bytes=_SHARD_BYTES,
             )
             logger.info("Wrote %s (%d rows)", frame.name, tally.row_count)
@@ -233,3 +223,12 @@ def _write_export_tables(
                 )
             )
     return tables
+
+
+def _frame_without_runs_folder(frame: CsvFrame, runs_folder_paths: RunsFolderPaths) -> CsvFrame:
+    """``frame`` with the runs folder's path removed from every cell, as the rows stream."""
+    return CsvFrame(
+        name=frame.name,
+        header=frame.header,
+        rows=([runs_folder_paths.text(value=cell) for cell in row] for row in frame.rows),
+    )

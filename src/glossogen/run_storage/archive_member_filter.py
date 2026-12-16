@@ -72,3 +72,14 @@ def should_include_in_archive(path: Path, run_dir: Path, include_logs: bool) -> 
         if name.endswith(suffix):
             return False
     return True
+
+
+def included_run_files(run_dir: Path, include_logs: bool) -> list[Path]:
+    """Every regular file under ``run_dir`` that an archive of it carries, sorted."""
+    return [
+        path
+        for path in sorted(run_dir.rglob("*"))
+        if not path.is_symlink()
+        and path.is_file()
+        and should_include_in_archive(path=path, run_dir=run_dir, include_logs=include_logs)
+    ]
