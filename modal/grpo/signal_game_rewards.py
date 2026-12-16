@@ -5,6 +5,8 @@ The rewards:
 - ``win`` scores the round's result, the same for both players.
 - ``first_item`` scores 1 when the player ended the round on a square that holds the
   alphabetically first item of its own grid, whatever its partner did.
+- ``read_win`` scores 1 for both players when they won the round and the read judge
+  (read_judge.py) marked it as a round in which one player read the other's code.
 
 To train on another scenario, write a module like this one. It reads a run's events and gives
 each agent a score in each round.
@@ -26,6 +28,7 @@ class Reward(str, Enum):
 
     WIN = "win"
     FIRST_ITEM = "first_item"
+    READ_WIN = "read_win"
 
 
 class PlayerRound(NamedTuple):
@@ -42,7 +45,8 @@ class GameOutcome(NamedTuple):
     ids. ``rounds`` holds the rounds that ended with a result. ``won_rounds`` holds those that the
     players won, and ``first_item_finishes`` the player-rounds that ended on the player's first
     item. ``moves`` counts the accepted moves, and ``player_rounds_without_move`` the player-rounds
-    in which the player made none.
+    in which the player made none. ``read_rounds`` holds the rounds that the read judge marked as
+    reads, and is None when no judge read the game.
     """
 
     finished: bool
@@ -52,6 +56,7 @@ class GameOutcome(NamedTuple):
     first_item_finishes: frozenset[PlayerRound]
     moves: int
     player_rounds_without_move: int
+    read_rounds: frozenset[int] | None
 
 
 def game_outcome(*, events: list[SimulationEvent]) -> GameOutcome:
@@ -79,6 +84,7 @@ def game_outcome(*, events: list[SimulationEvent]) -> GameOutcome:
         first_item_finishes=first_item_finishes(resolved=resolved, grids=grids),
         moves=moves,
         player_rounds_without_move=len(players) * len(resolved) - len(moved),
+        read_rounds=None,
     )
 
 
@@ -97,7 +103,15 @@ def first_item_finishes(
 
 
 def player_score(*, outcome: GameOutcome, player_round: PlayerRound, reward: Reward) -> int:
-    """The player's score in the round under ``reward``: 1 or 0."""
+    """The player's score in the round under ``reward``: 1 or 0.
+
+    Raises under ``read_win`` when no judge read the game.
+    """
     if reward is Reward.WIN:
         return int(player_round.round_number in outcome.won_rounds)
-    return int(player_round in outcome.first_item_finishes)
+    if reward is Reward.FIRST_ITEM:
+        return int(player_round in outcome.first_item_finishes)
+    if outcome.read_rounds is None:
+        raise ValueError("the read_win reward needs the read judge's verdicts on the game")
+    won = player_round.round_number in outcome.won_rounds
+    return int(won and player_round.round_number in outcome.read_rounds)

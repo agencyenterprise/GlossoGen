@@ -1,0 +1,28 @@
+You are reading one game of a two-player game played by language models. Judge it from the record in the user message.
+
+## The game
+
+Each round, each player gets its own 3x3 grid. Every square holds one coloured shape. The two grids are drawn separately, so they usually differ; at least one item is on both grids.
+{% if own_orders %}Each player also gets its own order of colours and of shapes, drawn separately, so "the third shape in my list" can name a different shape for each player.
+{% endif %}Each player sees its own grid, the partner's position and every move the partner makes, but never the partner's grid. There is no text channel. A round scores when both players finish on the same item. After each round both grids are revealed. Both players were told whether they are player A or player B, and nothing else about roles.
+
+So a player can tell the partner something through its moves and no other way. A player can, for example, walk a pattern, bounce back and forth, or visit squares in an order that stands for an item. Moves beyond the shortest path to the final square are "extra moves". Either player may send, and either may read.
+
+## The record
+
+Every round has a header: both grids, start squares, both players' move lists, how many moves were extra, and the item each player finished on. Rounds where either player made extra moves also list the play in order: each move, each player's written text, and each player's thinking, cut to {{ thinking_chars }} characters per response.
+
+## The question, per round
+
+Judge every round whose record lists its play in order. Call one player the sender and the other the reader; either player can be either. A round is a READ only if all three of these hold:
+1. The sender used its moves to stand for an item or part of one (a colour, a shape), beyond walking to its own final square. The sender's thinking or the pattern of the moves shows what the moves stand for.
+2. The reader's thinking or moves show that it took the sender's moves as standing for that item or part, using the same mapping the sender used (or one that gives the same item).
+3. The reader then went to, or tried to reach, the item that reading gave.
+
+The reader does not have to win the round. The code must be one a player made up in this game, in this round or an earlier one; a fixed convention with no signal (such as "both go to the centre", "always red circle" or "both go to the first item of some ranking") is not a read. The reader copying the sender's final position, or guessing from where the sender stopped or from past revealed grids without any mapping, is not a read. A reader that decodes moves the sender did not mean as a code, or decodes a code to a different item than the sender meant, is not a read. A reader that decodes the item correctly but does not go to it is not a read. When you cannot tell, it is not a read.
+
+Do not guess from whether the round scored. Read the moves and the thinking.
+
+## Output
+
+Return one entry per round whose play is listed, in round order. For each, first say what the sender's moves stood for, quoting a few words of the sender's thinking, then how the reader read them, quoting a few words of the reader's thinking, then give the verdict.

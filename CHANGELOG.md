@@ -12,6 +12,47 @@ the commit log.
 ## Unreleased
 
 ### Added
+- **The RL loop can pay only for rounds in which a player read its partner's code.**
+  With `--read-judge-model` and `--read-judge-provider`, `train` and `eval` have an LLM
+  judge read each finished game for its read rounds (`modal/grpo/read_judge.py`), and
+  `steps.jsonl` and `eval.jsonl` count them. `--reward read_win` scores a won round
+  only when the judge marked it as a read. The verdicts are saved in each game's
+  `read_judge.json`, and a resumed step reuses them. See
+  [Training a model with RL](docs/rl-training.md#rewards).
+- **A spindle step checks the trainer's logprobs against the sampler's before it
+  updates.** It saves both for each answer token in `token_logprobs.npz`, stops when
+  they differ by more than `spindle_batch.py` allows, and caps each ratio at 5 before
+  the update. See
+  [How the spindle backend differs](docs/rl-training.md#how-the-spindle-backend-differs).
+- **The RL loop can run on Modal with the spindle backend.** `modal/grpo/loop_runner_app.py`
+  runs one `grpo_loop.py` command in a CPU container and keeps its runs, records and log on
+  a Modal volume. Once started on the deployed app, the command keeps running when the
+  machine that started it is off, for up to 24 hours per call. See
+  [Run the loop on Modal](docs/rl-training.md#run-the-loop-on-modal).
+- **The RL loop trains on a Spindle server with `--backend spindle`.**
+  `grpo_loop.py` plays the games on the server's OpenAI route and trains
+  through the Tinker API with the `importance_sampling` loss. Each adapter
+  plays under its `tinker://` sampler path, and the run's settings and each
+  adapter's paths are kept under `<records dir>/<run>/`, so `eval --step N`
+  and a resumed `train` work as on the Modal app.
+  `modal/grpo/signal_game_shapes_glm.json` is a game config for
+  GLM-5.3-Flash. On both backends, each line of `steps.jsonl` holds
+  `saved_adapter`, the address of the adapter that the step saved. See
+  [Training a model with RL](docs/rl-training.md#training-on-a-spindle-server).
+- **`train` refuses a step that would play a seed already recorded in `steps.jsonl`.**
+  It raises a `ValueError` that lists the repeated seeds before it plays anything.
+- **Breaking for scripts that call the RL loop: `grpo_loop.py init`, `train`
+  and `eval` need `--backend modal` or `--backend spindle`.** The loop
+  accepts `--app` only with `--backend modal`. See
+  [Training a model with RL](docs/rl-training.md#2-create-the-run).
+- **A trained adapter can be the frozen partner or the start of a run.** A partner
+  file's `adapter` key, `{"run": R, "step": K}` or `null`, names adapter K of run R,
+  which plays on the modal backend. `init --start-from-run R --start-from-step K
+  --start-from-optimizer copy|fresh` copies that adapter into the new run's adapter 0,
+  with its optimizer state or a new one. See
+  [Training a model with RL](docs/rl-training.md).
+- **`eval` exits with an error and writes nothing to `eval.jsonl`** when fewer than
+  75% of its planned games finish.
 - **Server extensions.** A separately installed package can add public API routes
   to the server. It declares a `ServerExtension` subclass under the entry-point
   group `glossogen.server_extension.v1`. The server serves the extension's routes

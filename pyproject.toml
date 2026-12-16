@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "glossogen"
-version = "0.33.9"
+version = "0.33.8"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
@@ -90,6 +90,7 @@ dev = [
     "modal>=1.7.0",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8.0",
+    "tinker==0.43.0",
 ]
 
 # The example notebooks under notebooks/, and what runs them in CI. A separate group

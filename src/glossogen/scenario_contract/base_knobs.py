@@ -96,8 +96,8 @@ class BaseKnobs(BaseModel):
     off stay comparable with runs recorded before it existed.
 
     ``record_token_ids`` asks a self-hosted model's server for the token ids of
-    each request and answer, with vLLM's ``return_token_ids`` request option,
-    and for the logprob of each answer token, with the ``logprobs`` option. It
+    each request and answer, with the ``return_token_ids`` request option that
+    vLLM and SGLang take, and for the logprob of each answer token, with the ``logprobs`` option. It
     logs both on each ``LLMResponseReceived``, in ``token_ids`` and
     ``token_logprobs``. A response with token ids fails the request unless each
     answer token has one finite logprob above -9999, and the runner retries the

@@ -1,0 +1,29 @@
+{
+  "agent_model_settings": {
+    "extra_body": {
+      "reasoning_effort": "high",
+      "top_k": -1
+    },
+    "max_tokens": 16384,
+    "parallel_tool_calls": false,
+    "temperature": 1.0,
+    "top_p": 1.0
+  },
+  "colour_count": 3,
+  "fill_count": 0,
+  "grid_size": 3,
+  "max_moves_per_call": 20,
+  "max_round_duration_seconds": 1200,
+  "model_overrides": {},
+  "move_reasoning": true,
+  "moves_per_round": 200,
+  "name_seats": true,
+  "partner_colours_visible": false,
+  "protocol_help": "none",
+  "record_token_ids": true,
+  "round_count": 10,
+  "seed": 42,
+  "self_hosted_strict_tools": false,
+  "shape_count": 3,
+  "word_count": 0
+}

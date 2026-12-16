@@ -1,7 +1,7 @@
 """The pydantic-ai model that calls a self-hosted, OpenAI-compatible endpoint."""
 
 import math
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, NamedTuple, cast
 
 from openai.types import chat
 from pydantic import BaseModel
@@ -46,11 +46,11 @@ class SelfHostedChatModel(OpenAIChatModel):
     the tool's schema strict-compatible. vLLM forces a strict tool's calls to match its schema
     with a grammar. Off, each tool goes out without the ``strict`` key and the same schema.
 
-    When the request asked for token ids (vLLM's ``return_token_ids``) and logprobs, the
-    response's ``prompt_token_ids``, its first choice's ``token_ids`` and the logprob of each
-    answer token are kept in the response's ``provider_details`` under
-    ``PROMPT_TOKEN_IDS_DETAIL``, ``TOKEN_IDS_DETAIL`` and ``TOKEN_LOGPROBS_DETAIL``. A response
-    with token ids and no usable logprob for each of its answer tokens raises
+    When the request asked for token ids (``return_token_ids``) and logprobs, the prompt's token
+    ids, the answer's token ids and the logprob of each answer token are kept in the response's
+    ``provider_details`` under ``PROMPT_TOKEN_IDS_DETAIL``, ``TOKEN_IDS_DETAIL`` and
+    ``TOKEN_LOGPROBS_DETAIL``. :func:`server_token_ids` reads the ids where vLLM or SGLang puts
+    them. A response with token ids and no usable logprob for each of its answer tokens raises
     :class:`TokenLogprobsMismatch`.
     """
 
@@ -70,20 +70,45 @@ class SelfHostedChatModel(OpenAIChatModel):
     def _process_provider_details(self, response: chat.ChatCompletion) -> dict[str, Any] | None:
         """Add the response's token ids and answer logprobs to the details, when it has ids."""
         details = super()._process_provider_details(response)
-        prompt_ids = _token_ids_field(model=response, name="prompt_token_ids")
-        answer_ids = _token_ids_field(model=response.choices[0], name="token_ids")
-        if prompt_ids is None or answer_ids is None:
+        token_ids = server_token_ids(response=response)
+        if token_ids is None:
             return details
         merged: dict[str, Any] = {}
         if details is not None:
             merged.update(details)
         merged.pop(PYDANTIC_AI_LOGPROBS_DETAIL, None)
-        merged[PROMPT_TOKEN_IDS_DETAIL] = prompt_ids
-        merged[TOKEN_IDS_DETAIL] = answer_ids
+        merged[PROMPT_TOKEN_IDS_DETAIL] = token_ids.prompt_ids
+        merged[TOKEN_IDS_DETAIL] = token_ids.answer_ids
         merged[TOKEN_LOGPROBS_DETAIL] = answer_logprobs(
-            choice=response.choices[0], token_ids=answer_ids
+            choice=response.choices[0], token_ids=token_ids.answer_ids
         )
         return merged
+
+
+class ServerTokenIds(NamedTuple):
+    """The token ids of a request's prompt and of the answer, as the server returned them."""
+
+    prompt_ids: list[int]
+    answer_ids: list[int]
+
+
+def server_token_ids(response: chat.ChatCompletion) -> ServerTokenIds | None:
+    """Return the prompt's and the answer's token ids, or None when the response has none.
+
+    vLLM puts the prompt's ids in the response's ``prompt_token_ids`` and the answer's in the
+    first choice's ``token_ids``. SGLang puts both on the first choice, under
+    ``prompt_token_ids`` and ``response_token_ids``.
+    """
+    choice = response.choices[0]
+    vllm_prompt = _token_ids_field(model=response, name="prompt_token_ids")
+    vllm_answer = _token_ids_field(model=choice, name="token_ids")
+    if vllm_prompt is not None and vllm_answer is not None:
+        return ServerTokenIds(prompt_ids=vllm_prompt, answer_ids=vllm_answer)
+    sglang_prompt = _token_ids_field(model=choice, name="prompt_token_ids")
+    sglang_answer = _token_ids_field(model=choice, name="response_token_ids")
+    if sglang_prompt is not None and sglang_answer is not None:
+        return ServerTokenIds(prompt_ids=sglang_prompt, answer_ids=sglang_answer)
+    return None
 
 
 def answer_logprobs(choice: chat.chat_completion.Choice, token_ids: list[int]) -> list[float]:

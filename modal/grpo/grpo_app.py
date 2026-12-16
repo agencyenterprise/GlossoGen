@@ -149,21 +149,38 @@ class Trainer:
         self.loaded_step = -1
 
     @modal.method()
-    def initialize(self, partner: str) -> str:
-        """Save step 0, the untrained adapter, and the run's settings; refuse a run that exists.
+    def initialize(self, partner: str, start_from: str) -> str:
+        """Save step 0 and the run's settings; refuse a run that exists.
 
         ``partner`` is the JSON of the run's frozen partner, or ``null`` when every seat trains.
+        ``start_from`` is the JSON ``{"run": ..., "step": ..., "optimizer": "copy" | "fresh"}`` of
+        an adapter on the volume whose weights step 0 copies, or ``null`` for the untrained adapter.
+        With ``"fresh"`` step 0 gets an empty optimizer instead of that adapter's optimizer state.
         """
         import json
 
-        from grpo_training import save_state
+        from grpo_training import load_state, new_optimizer, save_state
 
         run_dir = VOLUME_ROOT / "runs" / self.run_name
         if run_dir.exists():
             raise ValueError(f"run {self.run_name} already exists on the volume")
+        origin = json.loads(start_from)
+        if origin is not None:
+            grpo_volume.reload()
+            load_state(
+                model=self.model,
+                optimizer=self.optimizer,
+                directory=adapter_dir(run_name=origin["run"], step=origin["step"]),
+            )
+            if origin["optimizer"] == "fresh":
+                self.optimizer = new_optimizer(model=self.model, settings=SETTINGS)
         target = adapter_dir(run_name=self.run_name, step=0)
         save_state(model=self.model, optimizer=self.optimizer, directory=target, metrics=None)
-        run_settings = {**SETTINGS._asdict(), "partner": json.loads(partner)}
+        run_settings = {
+            **SETTINGS._asdict(),
+            "partner": json.loads(partner),
+            "start_from": origin,
+        }
         (run_dir / "settings.json").write_text(json.dumps(run_settings, indent=1) + "\n")
         grpo_volume.commit()
         self.loaded_step = 0
