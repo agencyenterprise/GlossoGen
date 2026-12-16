@@ -138,8 +138,7 @@ def _models_section(summaries: list[RunSummary]) -> str:
     lines = [
         "## Models",
         "",
-        "The models that played the agents. The judge models that scored the runs are "
-        "not listed.",
+        "The models that played the agents. The judge models that scored the runs are not listed.",
         "",
         "| Provider | Model | Runs |",
         "|---|---|---|",

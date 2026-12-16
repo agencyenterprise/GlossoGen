@@ -380,6 +380,17 @@ def test_the_status_flag_narrows_to_finished_runs(
     assert [row["run_id"] for row in rows_of(out / "run_level.csv")] == [f"{SCENARIO}/{FINISHED}"]
 
 
+def test_a_file_as_out_is_refused(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The export writes into a folder, so a file at --out stops it."""
+    out = tmp_path / "out.csv"
+    out.write_text("kept\n")
+    with pytest.raises(SystemExit, match="is a file"):
+        export(["--runs-dir", str(runs_dir), "--out", str(out)], monkeypatch)
+    assert out.read_text() == "kept\n"
+
+
 def test_a_filter_matching_nothing_exits_rather_than_writing(
     runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

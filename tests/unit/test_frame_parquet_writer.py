@@ -113,6 +113,36 @@ def test_the_scratch_check_sees_the_scratch_file_grow() -> None:
     assert sizes and sizes[-1] > 1
 
 
+def test_rows_split_over_several_batches_keep_their_order_and_types(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The scratch check runs every few rows, and each batch keeps the whole table's types."""
+    monkeypatch.setattr("glossogen.run_export.frame_parquet_writer._BATCH_ROWS", 2)
+    monkeypatch.setattr("glossogen.run_export.frame_parquet_writer._SCRATCH_CHECK_EVERY_ROWS", 2)
+    sizes: list[int] = []
+
+    def record_size(total_bytes: int) -> None:
+        sizes.append(total_bytes)
+
+    path = tmp_path / "table.parquet"
+    with path.open("wb") as handle:
+        write_frame_as_parquet(
+            frame=CsvFrame(
+                name="table",
+                header=["n", "v"],
+                rows=iter([["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5.5"]]),
+            ),
+            destination=handle,
+            check=None,
+            scratch_check=record_size,
+        )
+    table = pq.read_table(path)  # pyright: ignore[reportUnknownMemberType]
+    assert table.column("n").to_pylist() == [1, 2, 3, 4, 5]
+    assert table.column("v").to_pylist() == [1.0, 2.0, 3.0, 4.0, 5.5]
+    assert len(sizes) == 3
+    assert sizes == sorted(sizes)
+
+
 def test_a_failed_table_is_deleted_from_the_directory(tmp_path: Path) -> None:
     """The tables written before it stay."""
 
