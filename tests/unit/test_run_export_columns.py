@@ -21,9 +21,10 @@ from glossogen.run_export.agent_level_frame import build_agent_level_frame
 from glossogen.run_export.csv_export_archive import build_export_frames, build_legend_frame
 from glossogen.run_export.export_column_catalog import build_export_preview
 from glossogen.run_export.export_request_models import (
-    CsvExportRequest,
     ExportFrame,
     FilterRunSelection,
+    TableExportRequest,
+    TableFileFormat,
 )
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.knob_flattening import knob_cells_by_key
@@ -481,7 +482,7 @@ def test_identity_columns_cannot_be_deselected() -> None:
 
 def test_a_request_naming_no_frames_builds_nothing() -> None:
     """The endpoint refuses this, and the builder agrees rather than guessing."""
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -496,6 +497,7 @@ def test_a_request_naming_no_frames_builds_nothing() -> None:
         metrics=[],
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
     assert build_export_frames(records=[], request=request) == []
 
@@ -596,7 +598,7 @@ def test_a_round_a_metric_said_nothing_about_is_empty_not_zero() -> None:
 
 def test_only_the_frames_requested_are_built() -> None:
     """One table in the request, one table out, and the CSV path returns it bare."""
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -611,6 +613,7 @@ def test_only_the_frames_requested_are_built() -> None:
         metrics=[],
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
     frames = build_export_frames(
         records=[
@@ -816,7 +819,7 @@ def test_a_repeated_column_key_emits_the_column_once() -> None:
 
     The modal cannot produce this, because it sends a Set. The REST body can.
     """
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -831,6 +834,7 @@ def test_a_repeated_column_key_emits_the_column_once() -> None:
         metrics=["round_success", "round_success"],
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
     [frame] = build_export_frames(
         records=[
@@ -889,7 +893,7 @@ def frames_with_summaries(
     metrics: list[str],
 ) -> dict[str, list[dict[str, str]]]:
     """Build the three metric tables with summaries on, as rows keyed by header."""
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -904,6 +908,7 @@ def frames_with_summaries(
         metrics=metrics,
         repeat_run_columns=False,
         include_metric_summaries=True,
+        file_format=TableFileFormat.CSV,
     )
     tables: dict[str, list[dict[str, str]]] = {}
     for frame in build_export_frames(records=records, request=request):
@@ -1015,9 +1020,9 @@ def test_the_agent_table_puts_each_note_under_its_metric_and_agent() -> None:
 
 def metric_export_request(
     frames: list[ExportFrame], include_metric_summaries: bool
-) -> CsvExportRequest:
+) -> TableExportRequest:
     """Request `round_success` on ``frames``, with or without the summary columns."""
-    return CsvExportRequest(
+    return TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -1032,6 +1037,7 @@ def metric_export_request(
         metrics=["round_success"],
         repeat_run_columns=False,
         include_metric_summaries=include_metric_summaries,
+        file_format=TableFileFormat.CSV,
     )
 
 
@@ -1059,7 +1065,7 @@ LEGEND_RECORDS = [
 ]
 
 
-def legend_rows(request: CsvExportRequest) -> dict[str, dict[str, str]]:
+def legend_rows(request: TableExportRequest) -> dict[str, dict[str, str]]:
     """Return the legend's rows keyed by the column each describes."""
     legend = build_legend_frame(records=LEGEND_RECORDS, request=request)
     return {row[0]: dict(zip(legend.header, row)) for row in legend.rows}
@@ -1123,7 +1129,7 @@ def test_the_legend_leaves_out_metric_columns_no_table_wrote() -> None:
 
 def test_the_legend_names_a_requested_metric_no_selected_run_carries() -> None:
     """A requested metric no run reported still gets blank columns, with a coverage of 0."""
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -1138,6 +1144,7 @@ def test_the_legend_names_a_requested_metric_no_selected_run_carries() -> None:
         metrics=["round_success", "neologism"],
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
     written = {
         column

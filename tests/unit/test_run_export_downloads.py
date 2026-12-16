@@ -18,6 +18,7 @@ from typing import Any
 
 import httpx
 import orjson
+import pyarrow.parquet as pq
 import pytest
 
 from glossogen.run_export import export_limits
@@ -268,7 +269,7 @@ async def test_a_raw_export_that_outgrows_its_estimate_is_refused_as_too_large(
 async def test_the_message_table_carries_what_was_said(client: httpx.AsyncClient) -> None:
     async with client:
         response = await client.post(
-            f"{GROUP_API}/runs/export/csv",
+            f"{GROUP_API}/runs/export/tables",
             json={
                 "selection": explicit_selection(),
                 "frames": ["message_level"],
@@ -276,6 +277,7 @@ async def test_the_message_table_carries_what_was_said(client: httpx.AsyncClient
                 "metrics": [],
                 "repeat_run_columns": False,
                 "include_metric_summaries": False,
+                "file_format": "csv",
             },
         )
 
@@ -285,6 +287,58 @@ async def test_the_message_table_carries_what_was_said(client: httpx.AsyncClient
     assert [(row["run_id"], row["message_id"], row["text"]) for row in rows] == [
         (RUN_ID, "m1", "symptoms")
     ]
+
+
+def tables_body(frames: list[str], file_format: str) -> dict[str, Any]:
+    """A table export request for ``frames`` in ``file_format``."""
+    return {
+        "selection": explicit_selection(),
+        "frames": frames,
+        "columns": ["status"],
+        "metrics": [],
+        "repeat_run_columns": False,
+        "include_metric_summaries": False,
+        "file_format": file_format,
+    }
+
+
+def parquet_rows(content: bytes) -> list[dict[str, Any]]:
+    """The rows of one Parquet file, as plain Python values."""
+    table = pq.read_table(io.BytesIO(content))  # pyright: ignore[reportUnknownMemberType]
+    return table.to_pylist()
+
+
+async def test_one_table_as_parquet_is_a_bare_parquet_file(client: httpx.AsyncClient) -> None:
+    async with client:
+        response = await client.post(
+            f"{GROUP_API}/runs/export/tables",
+            json=tables_body(frames=["message_level"], file_format="parquet"),
+        )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/vnd.apache.parquet"
+    assert ".parquet" in response.headers["content-disposition"]
+    rows = parquet_rows(content=response.content)
+    assert [(row["run_id"], row["message_id"], row["text"]) for row in rows] == [
+        (RUN_ID, "m1", "symptoms")
+    ]
+
+
+async def test_several_tables_as_parquet_are_a_zip_with_the_legend(
+    client: httpx.AsyncClient,
+) -> None:
+    async with client:
+        response = await client.post(
+            f"{GROUP_API}/runs/export/tables",
+            json=tables_body(frames=["run_level", "message_level"], file_format="parquet"),
+        )
+
+    assert response.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        names = archive.namelist()
+        run_rows = parquet_rows(content=archive.read("run_level.parquet"))
+    assert names == ["run_level.parquet", "message_level.parquet", "columns.parquet"]
+    assert [row["run_id"] for row in run_rows] == [RUN_ID]
 
 
 MALFORMED_RUN_DIR_NAME = "1770000200"

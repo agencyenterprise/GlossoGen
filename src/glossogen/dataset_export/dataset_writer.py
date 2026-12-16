@@ -40,18 +40,19 @@ from glossogen.dataset_export.event_schema_files import (
     check_scenarios_loaded,
     write_event_schemas,
 )
-from glossogen.dataset_export.frame_parquet_writer import write_frame_as_parquet
 from glossogen.dataset_export.raw_run_folders import copy_run_files, raw_run_folder
-from glossogen.dataset_export.sharded_parquet_writer import ShardedParquetWriter
 from glossogen.run_export.csv_export_archive import build_export_frames, build_legend_frame
 from glossogen.run_export.export_column_catalog import build_export_preview
 from glossogen.run_export.export_request_models import (
-    CsvExportRequest,
     ExplicitRunSelection,
     ExportFrame,
+    TableExportRequest,
+    TableFileFormat,
 )
 from glossogen.run_export.export_run_record import ExportRunRecord
+from glossogen.run_export.frame_parquet_writer import write_frame_as_parquet
 from glossogen.run_export.run_trajectory_loader import load_run_trajectories
+from glossogen.run_export.sharded_parquet_writer import ShardedParquetWriter
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,9 @@ _ROW_GRAINS: dict[str, str] = {
 }
 
 _PROGRESS_EVERY_RUNS = 100
+
+# Uncompressed Arrow bytes per Parquet file, so that no file is too large to upload.
+_SHARD_BYTES = 512 * 1024 * 1024
 
 
 class DatasetFolderNotEmpty(Exception):
@@ -142,6 +146,7 @@ def _write_dataset_folder(
         name=AGENT_CONVERSATIONS_TABLE_NAME,
         schema=AGENT_CONVERSATIONS_SCHEMA,
         canary=canary,
+        shard_bytes=_SHARD_BYTES,
     )
     raw_file_count = 0
     for index, record in enumerate(records, start=1):
@@ -180,10 +185,10 @@ def _write_dataset_folder(
     return DatasetTally(tables=tables, raw_file_count=raw_file_count, card_path=card_path)
 
 
-def _export_request(records: list[ExportRunRecord]) -> CsvExportRequest:
+def _export_request(records: list[ExportRunRecord]) -> TableExportRequest:
     """Every table, column and metric the selection offers, minus the excluded columns."""
     preview = build_export_preview(records=records, missing_run_ids=[], raw_bytes_estimate=None)
-    return CsvExportRequest(
+    return TableExportRequest(
         selection=ExplicitRunSelection(
             kind="explicit", run_ids=[record.summary.run_id for record in records]
         ),
@@ -196,6 +201,7 @@ def _export_request(records: list[ExportRunRecord]) -> CsvExportRequest:
         metrics=[metric.metric_name for metric in preview.metrics],
         repeat_run_columns=False,
         include_metric_summaries=True,
+        file_format=TableFileFormat.PARQUET,
     )
 
 
@@ -216,6 +222,7 @@ def _write_export_tables(
                 table_dir=out_dir / DATA_DIR_NAME / frame.name,
                 scratch_dir=Path(scratch),
                 canary=canary,
+                shard_bytes=_SHARD_BYTES,
             )
             logger.info("Wrote %s (%d rows)", frame.name, tally.row_count)
             tables.append(

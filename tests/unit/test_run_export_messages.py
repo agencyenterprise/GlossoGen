@@ -29,9 +29,10 @@ from glossogen.evaluation.metrics.language_repetition_sidecar import MessageRepe
 from glossogen.models.event import RunStatus
 from glossogen.run_export.csv_export_archive import build_legend_frame
 from glossogen.run_export.export_request_models import (
-    CsvExportRequest,
     ExportFrame,
     FilterRunSelection,
+    TableExportRequest,
+    TableFileFormat,
 )
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.label_value_columns import label_cells_by_key
@@ -535,7 +536,7 @@ def test_the_frame_reads_back_as_csv(run_dir: Path, tmp_path: Path) -> None:
 
 def test_the_legend_carries_units_for_the_message_columns() -> None:
     """Nothing else in the export says what `character_entropy_bits` is measured in."""
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -550,6 +551,7 @@ def test_the_legend_carries_units_for_the_message_columns() -> None:
         metrics=[],
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
     legend = build_legend_frame(records=[], request=request)
     rows = {row[0]: dict(zip(legend.header, row)) for row in legend.rows}
@@ -563,7 +565,7 @@ def test_the_legend_carries_units_for_the_message_columns() -> None:
 
 def test_the_legend_only_describes_the_tables_that_were_written() -> None:
     """A legend naming columns of a table the caller never asked for reads as a bug."""
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -578,6 +580,7 @@ def test_the_legend_only_describes_the_tables_that_were_written() -> None:
         metrics=[],
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
     legend = build_legend_frame(records=[], request=request)
     columns = {row[0] for row in legend.rows}

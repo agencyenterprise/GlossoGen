@@ -500,7 +500,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/g/{group_slug}/runs/export/csv": {
+    "/api/g/{group_slug}/runs/export/tables": {
         parameters: {
             query?: never;
             header?: never;
@@ -510,10 +510,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Export Runs Csv
-         * @description Export the selected runs as CSV tables.
+         * Export Runs Tables
+         * @description Export the selected runs as CSV or Parquet tables.
          */
-        post: operations["export_runs_csv_api_g__group_slug__runs_export_csv_post"];
+        post: operations["export_runs_tables_api_g__group_slug__runs_export_tables_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1814,36 +1814,6 @@ export interface components {
             replaced_at: string;
         };
         /**
-         * CsvExportRequest
-         * @description Body for the CSV export.
-         *
-         *     ``frames`` picks which tables to emit. ``columns`` names the run-context
-         *     columns to carry, and ``metrics`` the evaluator metrics, which are one column
-         *     each on every table that carries scores. ``repeat_run_columns`` copies the run
-         *     context onto every row of the per-round, per-agent and per-message tables so
-         *     they read without joining back to the run-level table.
-         *     ``include_metric_summaries`` adds each metric's unit and one-line rollup at run
-         *     level and its per-observation note on the other tables, which roughly triples
-         *     the run-level table's width.
-         *
-         *     ``metrics`` reaches neither the message nor the round-context table, whose
-         *     cells are what an agent said and what it was told rather than measurements.
-         */
-        CsvExportRequest: {
-            /** Selection */
-            selection: components["schemas"]["FilterRunSelection"] | components["schemas"]["ExplicitRunSelection"];
-            /** Frames */
-            frames: components["schemas"]["ExportFrame"][];
-            /** Columns */
-            columns: string[];
-            /** Metrics */
-            metrics: string[];
-            /** Repeat Run Columns */
-            repeat_run_columns: boolean;
-            /** Include Metric Summaries */
-            include_metric_summaries: boolean;
-        };
-        /**
          * Dashboard
          * @description A stored dashboard, with who made it and when it last changed.
          */
@@ -2248,7 +2218,7 @@ export interface components {
         };
         /**
          * ExportFrame
-         * @description One CSV table shape an export can emit.
+         * @description One table shape an export can emit.
          * @enum {string}
          */
         ExportFrame: "run_level" | "round_level" | "agent_level" | "message_level" | "round_context";
@@ -3050,8 +3020,8 @@ export interface components {
             max_run_count: number;
             /** Max Raw Bytes */
             max_raw_bytes: number;
-            /** Max Csv Bytes */
-            max_csv_bytes: number;
+            /** Max Table Bytes */
+            max_table_bytes: number;
         };
         /**
          * NoteResponse
@@ -4409,6 +4379,43 @@ export interface components {
             status: components["schemas"]["LaunchStatus"];
         };
         /**
+         * TableExportRequest
+         * @description Body for the table export.
+         *
+         *     ``file_format`` picks CSV or Parquet. ``frames`` picks which tables to emit. ``columns`` names the run-context
+         *     columns to carry, and ``metrics`` the evaluator metrics, which are one column
+         *     each on every table that carries scores. ``repeat_run_columns`` copies the run
+         *     context onto every row of the per-round, per-agent and per-message tables so
+         *     they read without joining back to the run-level table.
+         *     ``include_metric_summaries`` adds each metric's unit and one-line rollup at run
+         *     level and its per-observation note on the other tables, which roughly triples
+         *     the run-level table's width.
+         *
+         *     ``metrics`` reaches neither the message nor the round-context table, whose
+         *     cells are what an agent said and what it was told rather than measurements.
+         */
+        TableExportRequest: {
+            /** Selection */
+            selection: components["schemas"]["FilterRunSelection"] | components["schemas"]["ExplicitRunSelection"];
+            /** Frames */
+            frames: components["schemas"]["ExportFrame"][];
+            /** Columns */
+            columns: string[];
+            /** Metrics */
+            metrics: string[];
+            /** Repeat Run Columns */
+            repeat_run_columns: boolean;
+            /** Include Metric Summaries */
+            include_metric_summaries: boolean;
+            file_format: components["schemas"]["TableFileFormat"];
+        };
+        /**
+         * TableFileFormat
+         * @description The file format a table export writes each table in.
+         * @enum {string}
+         */
+        TableFileFormat: "csv" | "parquet";
+        /**
          * ThinkingPartRecord
          * @description A thinking part with what its provider needs to accept it back.
          *
@@ -5500,7 +5507,7 @@ export interface operations {
             };
         };
     };
-    export_runs_csv_api_g__group_slug__runs_export_csv_post: {
+    export_runs_tables_api_g__group_slug__runs_export_tables_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -5509,11 +5516,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CsvExportRequest"];
+                "application/json": components["schemas"]["TableExportRequest"];
             };
         };
         responses: {
-            /** @description One CSV when a single table was asked for, otherwise a zip of them. */
+            /** @description One CSV or Parquet file when a single table was asked for, otherwise a zip of them. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5521,6 +5528,7 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "text/csv": unknown;
+                    "application/vnd.apache.parquet": unknown;
                     "application/zip": unknown;
                 };
             };

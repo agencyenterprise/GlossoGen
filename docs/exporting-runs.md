@@ -2,8 +2,8 @@
 
 Two exports, both covering any number of runs:
 
-- **CSV tables** — a flat data frame for R, Pandas, or a journal's supplementary
-  materials.
+- **Tables** — flat data frames for R, pandas, or a journal's supplementary
+  materials, as CSV or Parquet files.
 - **Raw run folders** — one zip holding the selected runs' directories, for
   handing to a coding agent or archiving.
 
@@ -18,18 +18,22 @@ pandas against a real cohort, see
 
 | Table | One row per | In `glossogen export`'s default set |
 |---|---|---|
-| `run_level.csv` | run | yes |
-| `round_level.csv` | run and round | yes |
-| `agent_level.csv` | run and agent | yes |
-| `message_level.csv` | message | no, reads event logs |
-| `round_context.csv` | run and round, one column per agent's briefing | no, reads event logs |
+| `run_level` | run | yes |
+| `round_level` | run and round | yes |
+| `agent_level` | run and agent | yes |
+| `message_level` | message | no, reads event logs |
+| `round_context` | run and round, one column per agent's briefing | no, reads event logs |
+
+Each table is one file, `run_level.csv` or `run_level.parquet` and so on, in the
+format chosen: `--file-format` on the CLI, `file_format` over REST, or the File
+format choice in the Export dialog. CSV is the default.
 
 Every table is wide in metrics: a metric is a column, never a value in a
 `metric_name` column. A round row carries every metric measured on that round
 side by side, so a model can be fitted to it directly.
 
-Over REST and from the Export dialog, one table comes back as a bare CSV. Two or more
-come back as a zip with a `columns.csv` legend naming each column's family, its
+Over REST and from the Export dialog, one table comes back as a bare file. Two or more
+come back as a zip with a `columns` legend naming each column's family, its
 unit where it has one, and how many runs filled it. `glossogen export` writes the
 legend beside the tables in `--out` whatever the number of tables. That coverage count matters because a blank is ambiguous: a knob a
 scenario never declared and a knob it declared as null both render empty. The
@@ -108,6 +112,8 @@ means the metric did not run.
 
 ### Cells a spreadsheet would misread
 
+This section covers CSV only. Parquet keeps every cell as written.
+
 Control characters are stripped from text cells and newlines become spaces. Both
 are legal in quoted CSV and both break line-oriented tools.
 
@@ -116,6 +122,19 @@ spreadsheet reads as "this is text" and does not display. Without it, a judge
 note beginning `@ notation established ...` renders as `#NAME?` and is lost with
 no indication. A leading `-` is left alone, since it is far more often a negative
 number.
+
+### CSV or Parquet
+
+In a CSV file every cell is text. In a Parquet file each column has a type, read
+from its values. A column is boolean, integer or float when every filled cell
+parses as that type. The export reads a cell as a number only if the number,
+written out again, is the same text, so a column that holds `007` or `1.50` is a
+string column.
+
+These columns stay strings even when every value is digits: `run_id`,
+`scenario_name`, `run_dir_name`, the agent, channel, team and message ids, message
+text, and the per-agent model, provider, role and briefing columns. A blank cell is
+a null. A metric column with no filled cell is a float column.
 
 ### `message_level.csv`
 
@@ -259,6 +278,7 @@ glossogen export --runs-dir ./runs --out ./export \
 | `--status STATE` | only runs in one state, e.g. `scenario_complete` to skip crashed runs |
 | `--run-id ID` | exactly these runs (repeatable); cannot be combined with any filter flag |
 | `--frames` | which tables, comma-separated; the default is the first three |
+| `--file-format FORMAT` | `csv` (the default) or `parquet` |
 | `--include-metric-summaries` | add each metric's unit and summary at run level, and its per-observation note on the round and agent tables |
 | `--no-repeat-run-columns` | keep the round, agent and message tables narrow |
 | `--raw` | also write `runs.zip` |
@@ -277,14 +297,14 @@ column list a hundred keys, which is more than a query string reliably holds.
 | Endpoint | Returns |
 |---|---|
 | `POST /api/g/{slug}/runs/export/preview` | JSON: run count, scenarios, available columns and metrics with per-column coverage, row counts per metric, and the limits |
-| `POST /api/g/{slug}/runs/export/csv` | one CSV, or a zip of tables plus the legend |
+| `POST /api/g/{slug}/runs/export/tables` | one CSV or Parquet file, or a zip of tables plus the legend |
 | `POST /api/g/{slug}/runs/export/raw` | zip of the run folders |
 
 The preview and the downloads share one selection model, so the preview describes
 exactly what the download produces.
 
 ```bash
-curl -X POST "$API/api/g/local/runs/export/csv" -H 'content-type: application/json' -d '{
+curl -X POST "$API/api/g/local/runs/export/tables" -H 'content-type: application/json' -d '{
   "selection": {"kind":"filters","scenario":["veyru"],"labels":["baseline_oss"],
                 "run_id_contains":null,"status":null,"contains_agent_id":null,
                 "knob":["round_time_budget_seconds>=200"]},
@@ -292,7 +312,8 @@ curl -X POST "$API/api/g/local/runs/export/csv" -H 'content-type: application/js
   "columns": ["status","knob.round_count","label.budget"],
   "metrics": ["round_success","mean_chars_per_round"],
   "repeat_run_columns": false,
-  "include_metric_summaries": false
+  "include_metric_summaries": false,
+  "file_format": "csv"
 }' -o run_level.csv
 ```
 
@@ -310,14 +331,14 @@ preview and download.
 |---|---|---|---|
 | runs per export | 5000 | runs in the selection | before the build |
 | raw zip | 4 GiB | the run folders, **uncompressed** | estimated before the build over REST, counted during the write on both |
-| CSV tables | 512 MiB | bytes the **client receives** | counted during the write |
+| tables | 512 MiB | bytes the **client receives** | counted during the write |
 
 The run ceiling sits above the largest labelled cohort here. The raw ceiling is
 conservative on purpose: it sizes folders on disk, and the delivered zip measured
 5.7x to 7.0x smaller across three scenarios here, so 4 GiB counted is roughly
 600 MiB received.
 
-The CSV ceiling applies to the REST endpoint only. `glossogen export` writes to a
+The table ceiling applies to the REST endpoint only. `glossogen export` writes to a
 directory and holds no table in memory. For a single CSV, counted equals
 delivered, and one cohort's `round_level.csv` alone reaches 273 MiB, which is a
 large object for a browser tab to hold. Anything near that belongs on the CLI.

@@ -20,7 +20,6 @@ import pytest
 from huggingface_hub import DatasetCard
 
 from glossogen.cli.cli_entry import main
-from glossogen.dataset_export.column_kinds import ColumnKind, ColumnKindTracker
 from glossogen.models.agent_model_settings import AgentModelSettings
 from glossogen.models.event import (
     AgentRegistered,
@@ -36,6 +35,7 @@ from glossogen.models.event import (
 )
 from glossogen.models.event_base import TokenUsage
 from glossogen.models.tool_definition import ToolCallRequest
+from glossogen.run_export.column_kinds import ColumnKind, ColumnKindTracker
 
 SCENARIO = "veyru"
 RUN_DIR_NAME = "1700000000"

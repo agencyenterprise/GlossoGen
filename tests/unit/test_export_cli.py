@@ -17,6 +17,7 @@ import zipfile
 from pathlib import Path
 
 import orjson
+import pyarrow.parquet as pq
 import pytest
 
 from glossogen.cli.cli_entry import main
@@ -439,6 +440,38 @@ def test_every_table_plus_the_legend_is_written(
         "round_level.csv",
         "run_level.csv",
     ]
+
+
+def test_parquet_writes_typed_tables_with_the_same_values(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each table is one ``.parquet`` file; numbers and booleans keep their types."""
+    out = tmp_path / "out"
+    export(
+        [
+            "--runs-dir",
+            str(runs_dir),
+            "--out",
+            str(out),
+            "--file-format",
+            "parquet",
+            "--status",
+            "scenario_complete",
+        ],
+        monkeypatch,
+    )
+
+    assert sorted(path.name for path in out.iterdir()) == [
+        "agent_level.parquet",
+        "columns.parquet",
+        "round_level.parquet",
+        "run_level.parquet",
+    ]
+    table = pq.read_table(out / "run_level.parquet")  # pyright: ignore[reportUnknownMemberType]
+    [row] = table.to_pylist()
+    assert row["knob.round_count"] == 15
+    assert row["knob.postmortem_enabled"] is False
+    assert row["metric.round_success"] == 0.6
 
 
 def test_the_run_table_carries_knob_label_and_metric_columns(

@@ -14,17 +14,16 @@ from pathlib import Path
 import orjson
 import pyarrow as pa
 
-from glossogen.dataset_export.column_kinds import (
-    ColumnKind,
-    ColumnKindTracker,
-    arrow_type,
-    typed_cell,
-)
-from glossogen.dataset_export.sharded_parquet_writer import ParquetTableTally, ShardedParquetWriter
 from glossogen.run_export.agent_identity_columns import (
     AGENT_MODEL_COLUMN_PREFIX,
     AGENT_PROVIDER_COLUMN_PREFIX,
     AGENT_ROLE_COLUMN_PREFIX,
+)
+from glossogen.run_export.column_kinds import (
+    ColumnKind,
+    ColumnKindTracker,
+    arrow_type,
+    typed_cell,
 )
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.metric_column_projection import (
@@ -39,6 +38,7 @@ from glossogen.run_export.round_context_frame import (
     POSTMORTEM_INJECTION_COLUMN_PREFIX,
 )
 from glossogen.run_export.run_metadata_columns import IDENTITY_COLUMNS
+from glossogen.run_export.sharded_parquet_writer import ParquetTableTally, ShardedParquetWriter
 
 _TEXT_COLUMNS = frozenset(
     {
@@ -91,9 +91,14 @@ def write_frame_as_parquet(
     frame: CsvFrame,
     table_dir: Path,
     scratch_dir: Path,
-    canary: str,
+    canary: str | None,
+    shard_bytes: int | None,
 ) -> ParquetTableTally:
-    """Write ``frame`` as Parquet files named after it under ``table_dir``."""
+    """Write ``frame`` as Parquet files named after it under ``table_dir``.
+
+    ``canary``, when given, goes into each file's schema metadata. ``shard_bytes``
+    splits the table into several files; ``None`` writes one.
+    """
     scratch_path = scratch_dir / f"{frame.name}.jsonl"
     kinds = _stream_to_scratch_file(frame=frame, scratch_path=scratch_path)
     schema = pa.schema([(column, arrow_type(kind=kind)) for column, kind in kinds.items()])
@@ -102,6 +107,7 @@ def write_frame_as_parquet(
         name=frame.name,
         schema=schema,
         canary=canary,
+        shard_bytes=shard_bytes,
     )
     column_kinds = list(kinds.values())
     batch: list[list[str]] = []

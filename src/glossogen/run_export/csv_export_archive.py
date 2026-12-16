@@ -32,7 +32,7 @@ from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.csv_frame_writer import write_frame
 from glossogen.run_export.export_column_catalog import build_export_preview
 from glossogen.run_export.export_preview_models import ExportMetricColumn
-from glossogen.run_export.export_request_models import CsvExportRequest, ExportFrame
+from glossogen.run_export.export_request_models import ExportFrame, TableExportRequest
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.message_level_frame import (
     MESSAGE_COLUMN_UNITS,
@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 
 def build_export_frames(
     records: list[ExportRunRecord],
-    request: CsvExportRequest,
+    request: TableExportRequest,
 ) -> list[CsvFrame]:
     """Build the frames ``request`` asked for, in a stable order.
 
@@ -124,7 +124,7 @@ _STRUCTURAL_COLUMNS: dict[ExportFrame, tuple[str, ...]] = {
 }
 
 
-def _structural_rows(request: CsvExportRequest) -> list[list[str]]:
+def _structural_rows(request: TableExportRequest) -> list[list[str]]:
     """Describe the columns each requested table emits on every one of its rows.
 
     ``runs_with_value`` is left empty rather than set to the run count: these are
@@ -149,7 +149,7 @@ _NOTE_FRAMES = {ExportFrame.ROUND_LEVEL, ExportFrame.AGENT_LEVEL}
 def _metric_rows(
     name: str,
     metric: ExportMetricColumn | None,
-    request: CsvExportRequest,
+    request: TableExportRequest,
     run_count: int,
 ) -> list[list[str]]:
     """Describe the columns one requested metric adds to the tables ``request`` wrote.
@@ -181,7 +181,7 @@ def _metric_rows(
     return rows
 
 
-def build_legend_frame(records: list[ExportRunRecord], request: CsvExportRequest) -> CsvFrame:
+def build_legend_frame(records: list[ExportRunRecord], request: TableExportRequest) -> CsvFrame:
     """Build the legend naming each column the export wrote, its family, and its coverage."""
     preview = build_export_preview(records=records, missing_run_ids=[], raw_bytes_estimate=None)
     requested_columns = set(request.columns)

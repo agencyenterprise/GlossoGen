@@ -98,7 +98,7 @@ async def test_a_condition_naming_an_unknown_knob_is_not_an_error(
     assert response.status_code == 200
 
 
-@pytest.mark.parametrize("endpoint", ["preview", "csv", "raw"])
+@pytest.mark.parametrize("endpoint", ["preview", "tables", "raw"])
 async def test_every_export_endpoint_refuses_a_malformed_condition(
     client: httpx.AsyncClient,
     endpoint: str,
@@ -116,6 +116,7 @@ async def test_every_export_endpoint_refuses_a_malformed_condition(
         "metrics": [],
         "repeat_run_columns": False,
         "include_metric_summaries": False,
+        "file_format": "csv",
         "include_logs": False,
     }
     async with client:

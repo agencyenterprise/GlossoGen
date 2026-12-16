@@ -8,7 +8,7 @@ and the downloads is also what keeps "the preview describes what the download
 produces" true by construction.
 
 A slow export is answered synchronously, held down by the run-count ceiling and by
-a byte ceiling per shape: run folders get sized before the build, CSV tables get
+a byte ceiling per shape: run folders get sized before the build, tables get
 counted during it. Once a selection can outlive a proxy timeout the answer becomes a
 job that is polled for, and that needs a job store, a worker, and artifact
 retention. None of those exist yet, and the ceilings keep the synchronous path
@@ -33,6 +33,7 @@ from glossogen.run_export.csv_export_archive import (
     write_frames_to_zip,
     write_single_frame,
 )
+from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_column_catalog import (
     build_export_preview,
     estimate_raw_bytes,
@@ -40,18 +41,23 @@ from glossogen.run_export.export_column_catalog import (
 )
 from glossogen.run_export.export_limits import (
     ExportTooLargeError,
-    check_csv_bytes,
     check_raw_bytes,
     check_run_count,
+    check_table_bytes,
 )
 from glossogen.run_export.export_preview_models import MultiRunExportPreview
 from glossogen.run_export.export_request_models import (
-    CsvExportRequest,
     ExportPreviewRequest,
     RawExportRequest,
     RunSelection,
+    TableExportRequest,
+    TableFileFormat,
 )
 from glossogen.run_export.export_run_record import ExportRunRecord, load_export_run_records
+from glossogen.run_export.parquet_export_archive import (
+    write_frames_to_parquet_zip,
+    write_single_frame_as_parquet,
+)
 from glossogen.run_export.run_selection_resolution import ResolvedSelection
 from glossogen.run_export.runs_zip_archive import write_runs_zip
 from glossogen.run_storage.knob_filter import KnobFilterValueError
@@ -62,6 +68,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/g/{group_slug}")
 
+_PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
+
 
 def _stamp() -> str:
     """Return a UTC stamp for an export filename."""
@@ -71,15 +79,15 @@ def _stamp() -> str:
 def _delivered_bytes_check(destination: IO[bytes]) -> Callable[[], None]:
     """Return a check on how many bytes the client would receive so far.
 
-    The destination's position is the delivered size: compressed for a zip, raw for a
-    bare CSV. Counting the rows' own bytes instead would hold the two shapes of this
+    The destination's position is the delivered size: compressed for a zip, as written
+    for a bare file. Counting the rows' own bytes instead would hold the shapes of this
     endpoint to ceilings differing by the compression ratio, and CSV deflates by two
     orders of magnitude.
     """
 
     def check() -> None:
         """Check the bytes written so far against the ceiling."""
-        check_csv_bytes(total_bytes=destination.tell())
+        check_table_bytes(total_bytes=destination.tell())
 
     return check
 
@@ -120,7 +128,7 @@ async def resolve_selection_or_422(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-def _check_requested_columns(body: CsvExportRequest, records: list[ExportRunRecord]) -> None:
+def _check_requested_columns(body: TableExportRequest, records: list[ExportRunRecord]) -> None:
     """Refuse a column or metric name the selection cannot fill.
 
     The frames write a blank cell for a key no run carries, so a mistyped column
@@ -252,22 +260,25 @@ async def export_runs_raw(
 
 
 @router.post(
-    "/runs/export/csv",
-    # The endpoint answers with either a bare CSV or a zip, so the shape is
+    "/runs/export/tables",
+    # The endpoint answers with either one bare table file or a zip, so the shape is
     # declared in ``responses`` and there is no model to infer from the return type.
     response_model=None,
     responses={
         200: {
-            "description": "One CSV when a single table was asked for, otherwise a zip of them.",
-            "content": {"text/csv": {}, "application/zip": {}},
+            "description": (
+                "One CSV or Parquet file when a single table was asked for, otherwise a "
+                "zip of them."
+            ),
+            "content": {"text/csv": {}, _PARQUET_MEDIA_TYPE: {}, "application/zip": {}},
         },
     },
 )
-async def export_runs_csv(
-    body: CsvExportRequest,
+async def export_runs_tables(
+    body: TableExportRequest,
     request: Request,
 ) -> StreamingResponse:
-    """Export the selected runs as CSV tables."""
+    """Export the selected runs as CSV or Parquet tables."""
     if not body.frames:
         raise HTTPException(status_code=422, detail="Choose at least one table to export.")
     if not body.columns and not body.metrics:
@@ -276,35 +287,54 @@ async def export_runs_csv(
     records = await _resolved_records(request=request, selection=body.selection)
     _check_requested_columns(body=body, records=records)
     frames = build_export_frames(records=records, request=body)
-
     if len(frames) == 1:
-        single = frames[0]
-
-        def build_csv(destination: IO[bytes]) -> None:
-            write_single_frame(
-                frame=single,
-                destination=destination,
-                check=_delivered_bytes_check(destination=destination),
-            )
-
-        return await _archive_or_too_large(
-            build=build_csv,
-            filename=f"{single.name}_{_stamp()}.csv",
-            media_type="text/csv",
-        )
-
+        return await _single_table_response(frame=frames[0], file_format=body.file_format)
     legend = build_legend_frame(records=records, request=body)
+    return await _tables_zip_response(frames=frames, legend=legend, file_format=body.file_format)
+
+
+async def _single_table_response(
+    frame: CsvFrame,
+    file_format: TableFileFormat,
+) -> StreamingResponse:
+    """One table as a bare CSV or Parquet file."""
 
     def build(destination: IO[bytes]) -> None:
-        write_frames_to_zip(
-            frames=frames,
-            legend=legend,
-            destination=destination,
-            check=_delivered_bytes_check(destination=destination),
-        )
+        check = _delivered_bytes_check(destination=destination)
+        if file_format == TableFileFormat.PARQUET:
+            write_single_frame_as_parquet(frame=frame, destination=destination, check=check)
+        else:
+            write_single_frame(frame=frame, destination=destination, check=check)
+
+    if file_format == TableFileFormat.PARQUET:
+        media_type = _PARQUET_MEDIA_TYPE
+    else:
+        media_type = "text/csv"
+    return await _archive_or_too_large(
+        build=build,
+        filename=f"{frame.name}_{_stamp()}.{file_format.value}",
+        media_type=media_type,
+    )
+
+
+async def _tables_zip_response(
+    frames: list[CsvFrame],
+    legend: CsvFrame,
+    file_format: TableFileFormat,
+) -> StreamingResponse:
+    """Several tables and the ``columns`` legend as one zip of CSV or Parquet files."""
+
+    def build(destination: IO[bytes]) -> None:
+        check = _delivered_bytes_check(destination=destination)
+        if file_format == TableFileFormat.PARQUET:
+            write_frames_to_parquet_zip(
+                frames=frames, legend=legend, destination=destination, check=check
+            )
+        else:
+            write_frames_to_zip(frames=frames, legend=legend, destination=destination, check=check)
 
     return await _archive_or_too_large(
         build=build,
-        filename=f"glossogen_csv_{_stamp()}.zip",
+        filename=f"glossogen_{file_format.value}_{_stamp()}.zip",
         media_type="application/zip",
     )

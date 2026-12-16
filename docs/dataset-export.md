@@ -42,7 +42,7 @@ GUID covers every version.
 | Path | Holds |
 |---|---|
 | `README.md` | the dataset card |
-| `data/<table>/<table>-NNNNN.parquet` | one folder per table. A file holds up to about 512 MiB of uncompressed data, and a larger table is split into numbered files. |
+| `data/<table>/<table>.parquet` | one folder per table. A table over about 512 MiB of uncompressed data is split into numbered files, `<table>-NNNNN.parquet`. |
 | `raw/<scenario_name>/<run_dir_name>/` | each run's event log, evaluation report, labels and manifests, plus one ATIF file per agent under `atif/` |
 | `event_schemas/<scenario_name>.schema.json` | the JSON Schema of each line of that scenario's event log |
 
@@ -96,16 +96,9 @@ The columns that describe the run itself are in `run_level` only. `round_level`,
 column is left out, because it holds the absolute path of the run on the machine
 that exported it.
 
-Each column gets a type from its values. A column is boolean, integer or float when
-every filled cell parses as that type. The export reads a cell as a number only if
-the number, written out again, is the same text. A column that holds `007` or
-`1.50` is therefore a string column.
-
-These columns stay strings even when every value is digits:
-`run_id`, `scenario_name`, `run_dir_name`, the agent, channel, team and message
-ids, message text, and the per-agent model, provider, role and briefing columns. A
-blank cell is a null. A metric column with no filled cell is a float column.
-Text keeps its newlines. The CSV export replaces them with spaces.
+Each column has a type, read from its values as described in
+[CSV or Parquet](exporting-runs.md#csv-or-parquet). Text keeps its newlines. The
+CSV export replaces them with spaces.
 
 ## `agent_conversations`
 

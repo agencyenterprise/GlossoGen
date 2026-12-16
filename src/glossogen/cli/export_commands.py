@@ -32,10 +32,12 @@ from glossogen.run_export.csv_export_archive import (
 from glossogen.run_export.export_column_catalog import build_export_preview
 from glossogen.run_export.export_limits import MAX_EXPORT_RUN_COUNT, ExportTooLargeError
 from glossogen.run_export.export_request_models import (
-    CsvExportRequest,
     ExportFrame,
+    TableExportRequest,
+    TableFileFormat,
 )
 from glossogen.run_export.export_run_record import load_export_run_records
+from glossogen.run_export.parquet_export_archive import write_frames_to_parquet_directory
 from glossogen.run_export.runs_zip_archive import write_runs_zip
 from glossogen.thread_export.export_agent_thread import (
     ThreadExportFormat,
@@ -49,7 +51,7 @@ def add_export_parser(subparsers: SubcommandParsers) -> None:
     """Add the ``export`` subcommand and its flags."""
     export_parser = subparsers.add_parser(
         "export",
-        help="Export many runs as CSV tables or as a zip of their run folders",
+        help="Export many runs as CSV or Parquet tables, or as a zip of their run folders",
     )
     export_parser.add_argument(
         "--runs-dir",
@@ -72,6 +74,16 @@ def add_export_parser(subparsers: SubcommandParsers) -> None:
             "Comma-separated tables to emit: run_level, round_level, agent_level, "
             "message_level, round_context (default: the first three; the last two "
             "read every run's event log)"
+        ),
+    )
+    export_parser.add_argument(
+        "--file-format",
+        type=str,
+        choices=[file_format.value for file_format in TableFileFormat],
+        default=TableFileFormat.CSV.value,
+        help=(
+            "Write the tables as csv, or as parquet with a type per column and text "
+            "kept as written (default: csv)"
         ),
     )
     export_parser.add_argument(
@@ -260,7 +272,7 @@ def _requested_frames(raw: str) -> list[ExportFrame]:
 
 
 async def handle_export(args: argparse.Namespace) -> None:
-    """Export many runs as CSV tables, and optionally as a zip of their folders.
+    """Export many runs as CSV or Parquet tables, and optionally as a zip of their folders.
 
     Reads the runs directory directly, so it needs no server and no database. It
     covers runs that were never evaluated and runs still in progress; their metric
@@ -295,20 +307,22 @@ async def handle_export(args: argparse.Namespace) -> None:
             len(preview.runs_without_report),
         )
 
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=selection,
         frames=frames_requested,
         columns=list(dict.fromkeys(column.key for column in preview.columns)),
         metrics=[metric.metric_name for metric in preview.metrics],
         repeat_run_columns=args.repeat_run_columns,
         include_metric_summaries=args.include_metric_summaries,
+        file_format=TableFileFormat(args.file_format),
     )
     out_dir = Path(args.out).resolve()
-    written = write_frames_to_directory(
-        frames=build_export_frames(records=records, request=request),
-        legend=build_legend_frame(records=records, request=request),
-        out_dir=out_dir,
-    )
+    frames = build_export_frames(records=records, request=request)
+    legend = build_legend_frame(records=records, request=request)
+    if request.file_format == TableFileFormat.PARQUET:
+        written = write_frames_to_parquet_directory(frames=frames, legend=legend, out_dir=out_dir)
+    else:
+        written = write_frames_to_directory(frames=frames, legend=legend, out_dir=out_dir)
     for path in written:
         print(path)
 

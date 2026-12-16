@@ -26,7 +26,7 @@ from glossogen.run_storage.knob_filter import (
 
 
 class ExportFrame(str, Enum):
-    """One CSV table shape an export can emit."""
+    """One table shape an export can emit."""
 
     RUN_LEVEL = "run_level"
     ROUND_LEVEL = "round_level"
@@ -136,16 +136,23 @@ class RawExportRequest(BaseModel):
     trajectory_format: TrajectoryFormat | None
 
 
-class CsvExportRequest(BaseModel):
-    """Body for the CSV export.
+class TableFileFormat(str, Enum):
+    """The file format a table export writes each table in."""
 
-    ``frames`` picks which tables to emit. ``columns`` names the run-context
-    columns to carry, and ``metrics`` the evaluator metrics, which are one column
-    each on every table that carries scores. ``repeat_run_columns`` copies the run
-    context onto every row of the per-round, per-agent and per-message tables so
-    they read without joining back to the run-level table.
-    ``include_metric_summaries`` adds each metric's unit and one-line rollup at run
-    level and its per-observation note on the other tables, which roughly triples
+    CSV = "csv"
+    PARQUET = "parquet"
+
+
+class TableExportRequest(BaseModel):
+    """Body for the table export.
+
+    ``file_format`` picks CSV or Parquet. ``frames`` picks which tables to emit.
+    ``columns`` names the run-context columns to carry, and ``metrics`` the evaluator
+    metrics, which are one column each on every table that carries scores.
+    ``repeat_run_columns`` copies the run context onto every row of the per-round,
+    per-agent and per-message tables so they read without joining back to the run-level
+    table. ``include_metric_summaries`` adds each metric's unit and one-line rollup at
+    run level and its per-observation note on the other tables, which roughly triples
     the run-level table's width.
 
     ``metrics`` reaches neither the message nor the round-context table, whose
@@ -158,3 +165,4 @@ class CsvExportRequest(BaseModel):
     metrics: list[str]
     repeat_run_columns: bool
     include_metric_summaries: bool
+    file_format: TableFileFormat

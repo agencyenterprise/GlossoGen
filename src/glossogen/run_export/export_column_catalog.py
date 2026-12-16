@@ -170,7 +170,7 @@ def build_export_preview(
         metrics=_metric_columns(records=records),
         max_run_count=export_limits.MAX_EXPORT_RUN_COUNT,
         max_raw_bytes=export_limits.MAX_RAW_EXPORT_BYTES,
-        max_csv_bytes=export_limits.MAX_CSV_EXPORT_BYTES,
+        max_table_bytes=export_limits.MAX_TABLE_EXPORT_BYTES,
     )
 
 
@@ -202,5 +202,5 @@ def oversized_export_preview(
         metrics=[],
         max_run_count=export_limits.MAX_EXPORT_RUN_COUNT,
         max_raw_bytes=export_limits.MAX_RAW_EXPORT_BYTES,
-        max_csv_bytes=export_limits.MAX_CSV_EXPORT_BYTES,
+        max_table_bytes=export_limits.MAX_TABLE_EXPORT_BYTES,
     )

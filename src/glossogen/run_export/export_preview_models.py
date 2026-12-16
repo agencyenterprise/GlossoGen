@@ -89,4 +89,4 @@ class MultiRunExportPreview(BaseModel):
     metrics: list[ExportMetricColumn]
     max_run_count: int
     max_raw_bytes: int
-    max_csv_bytes: int
+    max_table_bytes: int
