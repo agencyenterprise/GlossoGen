@@ -4382,13 +4382,13 @@ export interface components {
          * TableExportRequest
          * @description Body for the table export.
          *
-         *     ``file_format`` picks CSV or Parquet. ``frames`` picks which tables to emit. ``columns`` names the run-context
-         *     columns to carry, and ``metrics`` the evaluator metrics, which are one column
-         *     each on every table that carries scores. ``repeat_run_columns`` copies the run
-         *     context onto every row of the per-round, per-agent and per-message tables so
-         *     they read without joining back to the run-level table.
-         *     ``include_metric_summaries`` adds each metric's unit and one-line rollup at run
-         *     level and its per-observation note on the other tables, which roughly triples
+         *     ``file_format`` picks CSV or Parquet. ``frames`` picks which tables to emit.
+         *     ``columns`` names the run-context columns to carry, and ``metrics`` the evaluator
+         *     metrics, which are one column each on every table that carries scores.
+         *     ``repeat_run_columns`` copies the run context onto every row of the per-round,
+         *     per-agent and per-message tables so they read without joining back to the run-level
+         *     table. ``include_metric_summaries`` adds each metric's unit and one-line rollup at
+         *     run level and its per-observation note on the other tables, which roughly triples
          *     the run-level table's width.
          *
          *     ``metrics`` reaches neither the message nor the round-context table, whose

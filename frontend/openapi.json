@@ -9826,7 +9826,7 @@
           "file_format"
         ],
         "title": "TableExportRequest",
-        "description": "Body for the table export.\n\n``file_format`` picks CSV or Parquet. ``frames`` picks which tables to emit. ``columns`` names the run-context\ncolumns to carry, and ``metrics`` the evaluator metrics, which are one column\neach on every table that carries scores. ``repeat_run_columns`` copies the run\ncontext onto every row of the per-round, per-agent and per-message tables so\nthey read without joining back to the run-level table.\n``include_metric_summaries`` adds each metric's unit and one-line rollup at run\nlevel and its per-observation note on the other tables, which roughly triples\nthe run-level table's width.\n\n``metrics`` reaches neither the message nor the round-context table, whose\ncells are what an agent said and what it was told rather than measurements."
+        "description": "Body for the table export.\n\n``file_format`` picks CSV or Parquet. ``frames`` picks which tables to emit.\n``columns`` names the run-context columns to carry, and ``metrics`` the evaluator\nmetrics, which are one column each on every table that carries scores.\n``repeat_run_columns`` copies the run context onto every row of the per-round,\nper-agent and per-message tables so they read without joining back to the run-level\ntable. ``include_metric_summaries`` adds each metric's unit and one-line rollup at\nrun level and its per-observation note on the other tables, which roughly triples\nthe run-level table's width.\n\n``metrics`` reaches neither the message nor the round-context table, whose\ncells are what an agent said and what it was told rather than measurements."
       },
       "TableFileFormat": {
         "type": "string",
