@@ -93,27 +93,22 @@ class TinkerTraining(Protocol):
         self, *, data: list[types.Datum], loss_fn: str
     ) -> Awaitable[types.ForwardBackwardOutput]:
         """Compute the datums' logprobs and loss without keeping a gradient."""
-        ...
 
     def forward_backward(
         self, *, data: list[types.Datum], loss_fn: str
     ) -> Awaitable[types.ForwardBackwardOutput]:
         """Send datums; the gradient accumulates until the next optimizer step."""
-        ...
 
     def optim_step(self, *, optim_params: types.AdamParams) -> Awaitable[types.OptimStepResponse]:
         """Take one optimizer step."""
-        ...
 
     def save_weights_for_sampler(
         self, *, name: str
     ) -> Awaitable[types.SaveWeightsForSamplerResponse]:
         """Save the adapter for the sampler."""
-        ...
 
     def save_state(self, *, name: str) -> Awaitable[types.SaveWeightsResponse]:
         """Save the adapter and the optimizer state."""
-        ...
 
 
 class TinkerService(Protocol):
@@ -121,27 +116,22 @@ class TinkerService(Protocol):
 
     async def get_server_capabilities_async(self) -> types.GetServerCapabilitiesResponse:
         """The models that the server serves."""
-        ...
 
     def create_lora_training_client(
         self, *, base_model: str, rank: int, train_unembed: bool
     ) -> Awaitable[TinkerTraining]:
         """A training client with a new LoRA adapter."""
-        ...
 
     def create_training_client_from_state(self, *, path: str) -> Awaitable[TinkerTraining]:
         """A training client with the adapter of a saved state and an empty optimizer."""
-        ...
 
     def create_training_client_from_state_with_optimizer(
         self, *, path: str
     ) -> Awaitable[TinkerTraining]:
         """A training client with the adapter and the optimizer state of a saved state."""
-        ...
 
     def close(self, *, status: str) -> Awaitable[None]:
         """End the session."""
-        ...
 
 
 class LoadedTraining(NamedTuple):

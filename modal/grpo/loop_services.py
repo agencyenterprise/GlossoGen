@@ -104,41 +104,33 @@ class Backend(Protocol):
 
     async def start(self) -> None:
         """Connect to the backend, and check that it serves the run's model."""
-        ...
 
     async def stop(self, *, failed: bool) -> None:
         """Release what ``start`` opened; ``failed`` says whether the command ended in an
         error."""
-        ...
 
     async def initialize(self, *, partner: Partner | None, start_from: StartFrom | None) -> str:
         """Create the training run and save adapter 0, a copy of ``start_from`` or the untrained
         adapter; return adapter 0's address. The run's settings hold ``partner``."""
-        ...
 
     async def policy_server(self) -> PolicyServer:
         """The server that the games play on."""
-        ...
 
     async def policy_model(self, *, step: int) -> str:
         """The model name under which the policy server plays adapter ``step``."""
-        ...
 
     async def load_adapter(self, *, step: int, keep: list[int], partner: Partner | None) -> None:
         """Make adapter ``step``, and the partner's adapter if it has one, playable on the policy
         server; let go of each adapter that is neither in ``keep`` nor the partner's."""
-        ...
 
     async def train_step(
         self, *, step: int, sequences: list[TrainingSequence], run_ids: list[str]
     ) -> TrainedStep:
         """Train adapter ``step - 1`` on the sequences of the games ``run_ids``; save adapter
         ``step``. A step whose adapter is saved from the same games returns its saved metrics."""
-        ...
 
     async def run_partner(self) -> Partner | None:
         """The frozen partner that ``init`` saved in the run's settings."""
-        ...
 
 
 class GameLauncher(Protocol):
@@ -146,7 +138,6 @@ class GameLauncher(Protocol):
 
     async def play(self, *, spec: GameSpec) -> Game:
         """Play the game that ``spec`` describes and label its run."""
-        ...
 
 
 class Loop(NamedTuple):
