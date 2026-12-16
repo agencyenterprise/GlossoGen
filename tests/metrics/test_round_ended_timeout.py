@@ -38,7 +38,9 @@ async def test_a_run_where_every_round_finished_scores_zero(
 
     measurement = scored.measurement(metric_name=METRIC)
     assert measurement.score == pytest.approx(0.0)
-    assert measurement.per_round == []
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [
+        (number, 0.0) for number in range(1, ROUND_COUNT + 1)
+    ]
     assert scored.judge.calls == []
 
 
@@ -89,7 +91,7 @@ async def test_idle_and_timeout_partition_the_run(
 
 
 @pytest.mark.parametrize("metric_name", [METRIC, "round_ended_idle"])
-async def test_a_run_predating_round_ended_events_says_so_instead_of_counting(
+async def test_a_run_predating_round_ended_events_writes_no_measurement(
     metric_name: str,
     timed_out_postmortem_run: MetricRun,
     tmp_path: Path,
@@ -97,10 +99,10 @@ async def test_a_run_predating_round_ended_events_says_so_instead_of_counting(
 ) -> None:
     """A log with rounds but no `round_ended` lines cannot be counted either way.
 
-    Its zero says the run is too old to score, in the summary, so it is not
-    read as "no round ended this way". Stripping the lines from a copy of a run
-    that did time out shows the fallback wins over the triggers it can no
-    longer see.
+    A zero would read as "no round ended this way" about rounds whose ending the
+    log does not record, so the run gets no measurement. Stripping the lines from
+    a copy of a run that did time out shows the metric does not guess the triggers
+    it can no longer see.
     """
     run = isolated_run(run=timed_out_postmortem_run, tmp_path=tmp_path)
     kept_lines = [
@@ -119,7 +121,4 @@ async def test_a_run_predating_round_ended_events_says_so_instead_of_counting(
         monkeypatch=monkeypatch,
     )
 
-    measurement = scored.measurement(metric_name=metric_name)
-    assert measurement.score == pytest.approx(0.0)
-    assert measurement.per_round == []
-    assert "predates" in measurement.summary
+    assert not scored.has(metric_name=metric_name)

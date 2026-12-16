@@ -33,9 +33,10 @@ class ContentFilterRefusalMetric(Metric):
     """Counts content-filter refusals across the run.
 
     The headline ``score`` is the total number of refusals. ``per_round``
-    has one observation per round that had at least one refusal, with
-    ``note`` listing the refusing agents. ``per_agent`` records the
-    refusal count for each agent that refused at least once.
+    has one observation per round the run played, valued at that round's
+    refusal count (``0.0`` included), with ``note`` listing the refusing
+    agents. ``per_agent`` records the refusal count for each agent that
+    refused at least once.
     """
 
     name = "content_filter_refusal"
@@ -52,7 +53,7 @@ class ContentFilterRefusalMetric(Metric):
         """Count content-filter refusals from the event log."""
         _ = scenario, llm_provider, run_dir, options
 
-        total_rounds = sum(1 for event in events if isinstance(event, RoundAdvanced))
+        played_rounds = {event.round_number for event in events if isinstance(event, RoundAdvanced)}
         refusals = [
             event
             for event in events
@@ -72,12 +73,10 @@ class ContentFilterRefusalMetric(Metric):
 
         total = len(refusals)
         per_round = [
-            RoundObservation(
-                round_number=rn,
-                value=float(len(agents)),
-                note=f"refused: {', '.join(sorted(agents))}",
+            _round_observation(
+                round_number=rn, refusing_agents=refusing_agents_by_round.get(rn, [])
             )
-            for rn, agents in sorted(refusing_agents_by_round.items())
+            for rn in sorted(played_rounds | set(refusing_agents_by_round))
         ]
         per_agent = [
             AgentObservation(
@@ -90,7 +89,7 @@ class ContentFilterRefusalMetric(Metric):
         ]
         summary = (
             f"{total} content-filter refusals across "
-            f"{len(refusing_agents_by_round)}/{total_rounds} rounds"
+            f"{len(refusing_agents_by_round)}/{len(per_round)} rounds"
         )
 
         logger.info(
@@ -108,3 +107,14 @@ class ContentFilterRefusalMetric(Metric):
                 per_agent=per_agent,
             )
         ]
+
+
+def _round_observation(round_number: int, refusing_agents: list[str]) -> RoundObservation:
+    """One round's refusal count, noting the agent behind each refusal."""
+    if not refusing_agents:
+        return RoundObservation(round_number=round_number, value=0.0, note="no refusals")
+    return RoundObservation(
+        round_number=round_number,
+        value=float(len(refusing_agents)),
+        note=f"refused: {', '.join(sorted(refusing_agents))}",
+    )

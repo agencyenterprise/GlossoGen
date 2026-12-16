@@ -16,6 +16,7 @@ against literals: the point is that the two agree, not what the number is.
 import asyncio
 import csv
 import logging
+import math
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -150,6 +151,7 @@ def make_summary_for(run_dir: Path, scenario_name: str) -> RunSummary:
         replace_agent_source=None,
         cross_run_replace_agent_source=None,
         fork_at_round_source=None,
+        history_transfer_source=None,
         models=["claude-sonnet-4-6"],
         provider="anthropic",
         agent_models=[
@@ -351,6 +353,13 @@ def test_the_per_message_numbers_match_the_metric_helpers(run_dir: Path) -> None
     assert first.gzip_compression_ratio == gzip_compression_ratio(text="AAAA")
 
 
+def test_a_single_repeated_character_scores_positive_zero() -> None:
+    """``-0.0`` would be written into the export as text; the score is a plain ``0.0``."""
+    score = character_entropy_bits(text="AAAA")
+    assert score == 0.0
+    assert math.copysign(1.0, score) == 1.0
+
+
 def test_a_message_with_no_repetition_sidecar_carries_no_factor(run_dir: Path) -> None:
     """The metric writes that sidecar, and most runs never ran it."""
     messages = load_run_messages(summary=make_summary(run_dir=run_dir)).messages
@@ -381,6 +390,61 @@ def test_the_repetition_factor_joins_on_message_id(run_dir: Path) -> None:
     messages = load_run_messages(summary=make_summary(run_dir=run_dir)).messages
 
     assert [message.repetition_factor for message in messages] == [None, 2.5]
+
+
+def test_messages_logged_before_a_fork_are_marked_copied(tmp_path: Path) -> None:
+    """A derived run's log opens with its source's events, logged before its own start."""
+    run_dir = tmp_path / "runs" / SCENARIO / RUN_DIR_NAME
+    own_message = message_event(
+        message_id="m2", round_number=2, channel_id="link", sender_agent_id="yard_lead", text="b"
+    )
+    own_message["timestamp"] = "2026-05-04T18:55:00+00:00"
+    write_log(
+        run_dir=run_dir,
+        lines=[
+            message_event(
+                message_id="m1",
+                round_number=1,
+                channel_id="link",
+                sender_agent_id="yard_lead",
+                text="a",
+            ),
+            own_message,
+        ],
+    )
+    forked_at = datetime(2026, 5, 4, 18, 54, 30, tzinfo=UTC).timestamp()
+    (run_dir / "fork_manifest.json").write_bytes(
+        orjson.dumps({"source_run_id": "x/1", "target_message_id": "m1", "forked_at": forked_at})
+    )
+    messages = load_run_messages(summary=make_summary(run_dir=run_dir)).messages
+
+    assert [message.copied_from_source for message in messages] == [True, False]
+
+
+def test_a_run_that_was_not_derived_copies_nothing(run_dir: Path) -> None:
+    messages = load_run_messages(summary=make_summary(run_dir=run_dir)).messages
+
+    assert [message.copied_from_source for message in messages] == [False, False]
+
+
+def test_a_row_written_before_channels_were_recorded_still_joins(run_dir: Path) -> None:
+    """Older sidecars have no ``channel_id``; the factor is still the metric's."""
+    (run_dir / "language_repetition_messages.jsonl").write_bytes(
+        orjson.dumps(
+            {
+                "round_number": 1,
+                "message_number": 2,
+                "message_id": "m2",
+                "sender_agent_id": "yard_lead",
+                "repetition_factor": 1.5,
+                "replica_factors": [1.5],
+            }
+        )
+        + b"\n"
+    )
+    messages = load_run_messages(summary=make_summary(run_dir=run_dir)).messages
+
+    assert [message.repetition_factor for message in messages] == [None, 1.5]
 
 
 def test_a_malformed_repetition_row_costs_only_its_own_message(run_dir: Path) -> None:

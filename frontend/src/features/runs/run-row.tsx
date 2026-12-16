@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   GitFork,
+  History,
   Package,
   Repeat,
   RotateCcw,
@@ -133,6 +134,17 @@ function buildLineage(run: RunSummary): RunLineage[] {
       tone: "text-emerald-700 dark:text-emerald-400",
     });
   }
+  if (run.history_transfer_source) {
+    const source = run.history_transfer_source;
+    const seats = source.seats.map(seat => seat.agent_id).join(", ");
+    lineage.push({
+      key: "history-transfer",
+      icon: <History className={icon} />,
+      text: `History from ${source.source_run_id}`,
+      detail: `${seats} started with histories from ${source.source_run_id} through round ${source.source_round_end}`,
+      tone: "text-sky-700 dark:text-sky-400",
+    });
+  }
   if (cfg.intern_enabled === true) {
     const round = cfg.intern_takeover_round;
     lineage.push({
@@ -159,7 +171,7 @@ function buildLineage(run: RunSummary): RunLineage[] {
 /** The run's elapsed time: its recorded duration, or the time since it started
  *  while it is still running. Null when the run recorded neither. */
 function resolveDurationText(run: RunSummary): string | null {
-  if (run.duration_seconds > 0) {
+  if (run.duration_seconds !== null && run.duration_seconds > 0) {
     return formatDuration(run.duration_seconds);
   }
   if (run.status === "in_progress") {
@@ -169,14 +181,14 @@ function resolveDurationText(run: RunSummary): string | null {
 }
 
 /** The line under a run's start time: how long it ran and what it cost. Null when
- *  the run recorded neither. */
+ *  neither is known. */
 export function resolveRunDetailLine(run: RunSummary): string | null {
   const parts: string[] = [];
   const duration = resolveDurationText(run);
   if (duration !== null) {
     parts.push(duration);
   }
-  if (run.total_cost_usd > 0) {
+  if (run.total_cost_usd !== null && run.total_cost_usd > 0) {
     parts.push(formatCost(run.total_cost_usd));
   }
   if (parts.length === 0) {

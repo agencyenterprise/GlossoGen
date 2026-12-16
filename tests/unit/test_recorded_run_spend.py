@@ -176,8 +176,8 @@ async def test_a_failed_run_from_an_older_build_costs_the_same_in_the_list_and_t
     assert detail.total_cost_usd == pytest.approx(10.0)
 
 
-def _cached_summary(*, total_cost_usd: float, cost_basis: str | None) -> dict[str, Any]:
-    """A finished run's summary cache in the current shape, ``cost_basis`` left out when None."""
+def _cached_summary(*, total_cost_usd: float, basis: str | None) -> dict[str, Any]:
+    """A finished run's summary cache in the current shape, ``basis`` left out when None."""
     cache: dict[str, Any] = {
         "scenario_name": "smoke",
         "scenario_description": "",
@@ -195,13 +195,14 @@ def _cached_summary(*, total_cost_usd: float, cost_basis: str | None) -> dict[st
         "replace_agent_source": None,
         "cross_run_replace_agent_source": None,
         "fork_at_round_source": None,
+        "history_transfer_source": None,
     }
-    if cost_basis is not None:
-        cache["cost_basis"] = cost_basis
+    if basis is not None:
+        cache["basis"] = basis
     return cache
 
 
-async def test_a_zero_cost_summary_cached_before_the_fallback_is_rescanned(
+async def test_a_summary_cached_under_other_rules_is_rescanned(
     tmp_path: Path,
 ) -> None:
     """A run listed once at ``0.0`` by an older build gets its token cost on the next listing."""
@@ -217,7 +218,7 @@ async def test_a_zero_cost_summary_cached_before_the_fallback_is_rescanned(
         b"\n".join(event.model_dump_json().encode() for event in events) + b"\n"
     )
     (run_dir / "run_summary_cache.json").write_bytes(
-        orjson.dumps(_cached_summary(total_cost_usd=0.0, cost_basis=None))
+        orjson.dumps(_cached_summary(total_cost_usd=0.0, basis=None))
     )
 
     summary = await build_summary(
@@ -228,10 +229,10 @@ async def test_a_zero_cost_summary_cached_before_the_fallback_is_rescanned(
     assert summary.total_cost_usd == pytest.approx(10.0)
 
 
-async def test_a_zero_cost_summary_cached_under_the_fallback_is_not_rescanned(
+async def test_a_zero_cost_summary_cached_under_the_current_rules_is_not_rescanned(
     tmp_path: Path,
 ) -> None:
-    """A run that costs nothing, such as a self-hosted one, is read from its cache.
+    """A run that ended without spending anything is read from its cache.
 
     The log is unparseable, so an answer can only come from the cache.
     """
@@ -239,7 +240,7 @@ async def test_a_zero_cost_summary_cached_under_the_fallback_is_not_rescanned(
     run_dir.mkdir(parents=True)
     (run_dir / "smoke.jsonl").write_text("this is not json\n")
     (run_dir / "run_summary_cache.json").write_bytes(
-        orjson.dumps(_cached_summary(total_cost_usd=0.0, cost_basis="own_events"))
+        orjson.dumps(_cached_summary(total_cost_usd=0.0, basis="last_played_models"))
     )
 
     summary = await build_summary(

@@ -616,6 +616,21 @@ the commit log.
   unchanged, as are the commands and their flags.
 
 ### Fixed
+- A run summary's `total_messages` is the number of `message_sent` events in the
+  run's log. Before, it was the count that the last `simulation_ended` recorded, and
+  that count can be lower than the number of events in the log. A derived run's
+  count includes the messages that it copied from its source.
+- A run summary's `duration_seconds` is null for a run that has not ended.
+  Its `total_cost_usd` is null when the run's spend is not known. The spend is not
+  known when any of the run's own responses was billed to a model without a token
+  price. A self-hosted model's tokens still cost 0. It is also not known when the run's responses
+  logged no token usage and the run recorded no positive total. The runs list, the
+  run page, the MCP browser, the exports and `glossogen analyze` show these values
+  as missing rather than `0`. The server rescans each summary cache that an earlier
+  build wrote.
+- A run whose agents started with another run's history carries
+  `history_transfer_source` in its summary, its run page and `get_run_metadata`. The
+  export gives it `derivation_type` `history_transfer` and `lineage.*` cells.
 - A `self-hosted` model's HTTP client follows redirects. A Modal web endpoint
   answers a request that runs longer than 150 seconds with a 303 redirect to its
   result. The client treated the 303 as an error, and the retry sent the request

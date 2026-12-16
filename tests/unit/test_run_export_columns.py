@@ -33,7 +33,13 @@ from glossogen.run_export.round_level_frame import build_round_level_frame
 from glossogen.run_export.run_level_frame import build_run_level_frame
 from glossogen.run_export.run_selection_resolution import partition_explicit_run_ids
 from glossogen.run_export.table_export_archive import build_export_frames, build_legend_frame
-from glossogen.run_storage.run_summary_models import AgentModelSummary, PlayedModel, RunSummary
+from glossogen.run_storage.run_summary_models import (
+    AgentModelSummary,
+    ForkSource,
+    PlayedModel,
+    ReplaceAgentSource,
+    RunSummary,
+)
 from glossogen.scenario_contract.measurement import (
     AgentObservation,
     Measurement,
@@ -78,6 +84,7 @@ def make_summary(
         replace_agent_source=None,
         cross_run_replace_agent_source=None,
         fork_at_round_source=None,
+        history_transfer_source=None,
         models=["claude-sonnet-4-6"],
         provider="anthropic",
         agent_models=[
@@ -534,6 +541,66 @@ def test_the_round_table_carries_one_row_per_round_observed() -> None:
     assert columns["run_id"] == "veyru/1"
     assert columns["round_number"] == "1"
     assert columns["metric.round_success"] == "1.0"
+
+
+def _round_copied_cells(summary_update: dict[str, object]) -> list[str]:
+    """The round table's copied_from_source cells for rounds 1 to 3 of one run."""
+    record = make_record(
+        run_id="veyru/1", scenario_name="veyru", scenario_config={}, labels=[], measurements=[]
+    )
+    measurement = Measurement(
+        metric_name="round_success",
+        score=1.0,
+        score_unit="rounds",
+        summary="",
+        per_round=[
+            RoundObservation(round_number=round_number, value=1.0, note="")
+            for round_number in (1, 2, 3)
+        ],
+        per_agent=[],
+    )
+    assert record.report is not None
+    record = ExportRunRecord(
+        summary=record.summary.model_copy(update=summary_update),
+        report=record.report.model_copy(update={"measurements": [measurement]}),
+    )
+    frame = build_round_level_frame(
+        records=[record],
+        columns=[],
+        metrics=["round_success"],
+        repeat_run_columns=False,
+        include_metric_summaries=False,
+    )
+    return [dict(zip(frame.header, row))["copied_from_source"] for row in frame.rows]
+
+
+def test_rounds_a_replace_agent_run_copied_are_marked() -> None:
+    source = ReplaceAgentSource(
+        source_run_id="veyru/0",
+        after_round=2,
+        target_event_id="e1",
+        replaced_agent_id="field_observer",
+        replacement_model="gpt-5.4",
+        replacement_provider="openai",
+        replaced_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+
+    cells = _round_copied_cells(summary_update={"replace_agent_source": source})
+
+    assert cells == ["True", "True", "False"]
+
+
+def test_a_run_that_copied_no_rounds_marks_none() -> None:
+    assert _round_copied_cells(summary_update={}) == ["False", "False", "False"]
+
+
+def test_a_fork_leaves_the_copied_round_cell_empty() -> None:
+    """A fork cuts its source at a message, so a round can be part copied."""
+    source = ForkSource(
+        source_run_id="veyru/0", target_message_id="m1", forked_at=datetime(2026, 1, 1, tzinfo=UTC)
+    )
+
+    assert _round_copied_cells(summary_update={"fork_source": source}) == ["", "", ""]
 
 
 def test_the_round_table_gives_each_metric_its_own_column() -> None:

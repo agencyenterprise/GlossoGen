@@ -19,7 +19,7 @@ async def test_a_leak_scores_one_and_names_its_round(tmp_path: Path) -> None:
     [measurement] = await measure(metric=PlanLeakedMetric(), events=events, tmp_path=tmp_path)
 
     assert measurement.score == 1.0
-    assert [observation.round_number for observation in measurement.per_round] == [2]
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [(1, 0.0), (2, 1.0)]
 
 
 async def test_no_leak_scores_zero(tmp_path: Path) -> None:
@@ -30,8 +30,16 @@ async def test_no_leak_scores_zero(tmp_path: Path) -> None:
 
     assert measurement.score == 0.0
     assert "none of 1 checked rounds" in measurement.summary
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [(1, 0.0)]
 
 
 async def test_a_run_that_opened_no_round_gets_no_measurement(tmp_path: Path) -> None:
     """Without a round there is nothing to have leaked in."""
     assert await measure(metric=PlanLeakedMetric(), events=[], tmp_path=tmp_path) == []
+
+
+async def test_a_run_whose_rounds_were_never_checked_gets_no_measurement(tmp_path: Path) -> None:
+    """A round that opened but was never checked says nothing about a leak either way."""
+    events: list[SimulationEvent] = [opened(round_number=1)]
+
+    assert await measure(metric=PlanLeakedMetric(), events=events, tmp_path=tmp_path) == []

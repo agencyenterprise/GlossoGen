@@ -25,6 +25,24 @@ import { toolCallKey } from "./tool-call-key";
  * ``RunDetail`` keeps view state (selection, modals, highlight) and renders
  * from this hook's output.
  */
+/** The run's cost to show, or null when it is not known. ``recorded`` is the
+ *  snapshot's cost, null when the server does not know the run's spend or has not
+ *  answered. ``live`` is the sum of the agents' costs the event stream reported, and
+ *  stands in for an unknown recorded cost only while the run is going. */
+export function resolveTotalCostUsd(
+  recorded: number | null,
+  live: number,
+  inProgress: boolean
+): number | null {
+  if (recorded !== null) {
+    return Math.max(live, recorded);
+  }
+  if (inProgress && live > 0) {
+    return live;
+  }
+  return null;
+}
+
 export function useRunDetailData({
   scenario,
   runDirName,
@@ -331,10 +349,13 @@ export function useRunDetailData({
     e => !e.is_reasoning && !e.is_tool_use && !e.is_notification_result
   ).length;
   const timelineEntries = displayEntries.length;
-  const restCost = restData?.total_cost_usd ?? 0;
-  const totalCostUsd = Math.max(sse.totalCostUsd, restCost);
+  const totalCostUsd = resolveTotalCostUsd(
+    restData?.total_cost_usd ?? null,
+    sse.totalCostUsd,
+    isInProgress
+  );
   const durationSeconds =
-    sse.durationSeconds > 0 ? sse.durationSeconds : (restData?.duration_seconds ?? 0);
+    sse.durationSeconds > 0 ? sse.durationSeconds : (restData?.duration_seconds ?? null);
 
   return {
     runId,

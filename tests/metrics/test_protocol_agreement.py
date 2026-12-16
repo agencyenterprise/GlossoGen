@@ -114,4 +114,4 @@ async def test_only_references_that_exist_become_evidence(
 
     measurement = scored.measurement(metric_name=METRIC)
     assert measurement.score == pytest.approx(1.0)
-    assert [o.round_number for o in measurement.per_round] == [1]
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [(1, 1.0)]

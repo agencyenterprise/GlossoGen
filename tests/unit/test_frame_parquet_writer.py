@@ -5,18 +5,24 @@ Each test writes a small table of text cells to a file and reads its schema back
 
 import io
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pyarrow.parquet as pq
 import pytest
 
+from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_limits import ExportTooLargeError
 from glossogen.run_export.export_request_models import TableFileFormat
-from glossogen.run_export.frame_parquet_writer import DuplicateColumnError, write_frame_as_parquet
+from glossogen.run_export.frame_parquet_writer import (
+    DuplicateColumnError,
+    run_column_kinds,
+    write_frame_as_parquet,
+)
 from glossogen.run_export.run_metadata_columns import RUN_METADATA_COLUMN_KINDS, run_metadata_cells
 from glossogen.run_export.table_export_archive import write_frames_to_directory
-from tests.fakes.export_run_records import make_agent, make_summary
+from tests.fakes.export_run_records import make_agent, make_record, make_summary
 
 
 def written_types(tmp_path: Path, header: list[str], rows: list[list[str]]) -> dict[str, str]:
@@ -26,6 +32,7 @@ def written_types(tmp_path: Path, header: list[str], rows: list[list[str]]) -> d
         write_frame_as_parquet(
             frame=CsvFrame(name="table", header=header, rows=iter(rows)),
             destination=handle,
+            run_kinds={},
             check=None,
             scratch_check=None,
         )
@@ -89,6 +96,65 @@ def test_infinity_and_nan_are_floats(tmp_path: Path) -> None:
     ) == {"v": "double"}
 
 
+def test_utc_times_are_timestamps_and_other_offsets_stay_text(tmp_path: Path) -> None:
+    """A Parquet timestamp drops the offset, so only a UTC time reads back as written."""
+    assert written_types(
+        tmp_path=tmp_path,
+        header=["utc", "offset", "naive"],
+        rows=[
+            ["2026-10-16T14:45:38.879629+00:00", "2026-10-16T16:45:38+02:00", "2026-10-16T14:45"],
+            ["2026-10-16T14:45:32+00:00", "", ""],
+        ],
+    ) == {"utc": "timestamp[us, tz=UTC]", "offset": "string", "naive": "string"}
+
+
+def test_the_run_and_message_times_are_declared_timestamps(tmp_path: Path) -> None:
+    header = ["timestamp", "message_timestamp"]
+    assert written_types(tmp_path=tmp_path, header=header, rows=[["", ""]]) == dict.fromkeys(
+        header, "timestamp[us, tz=UTC]"
+    )
+
+
+def test_a_timestamp_reads_back_as_the_same_moment(tmp_path: Path) -> None:
+    path = tmp_path / "table.parquet"
+    with path.open("wb") as handle:
+        write_frame_as_parquet(
+            frame=CsvFrame(
+                name="table",
+                header=["message_timestamp"],
+                rows=iter([["2026-10-16T14:45:38.879629+00:00"]]),
+            ),
+            destination=handle,
+            run_kinds={},
+            check=None,
+            scratch_check=None,
+        )
+    table = pq.read_table(path)  # pyright: ignore[reportUnknownMemberType]
+    [value] = table.column("message_timestamp").to_pylist()
+    assert value == datetime(2026, 10, 16, 14, 45, 38, 879629, tzinfo=UTC)
+
+
+def test_an_empty_message_keeps_its_empty_text(tmp_path: Path) -> None:
+    """Every message has a text, so a blank there is an empty message, not a missing one."""
+    path = tmp_path / "table.parquet"
+    with path.open("wb") as handle:
+        write_frame_as_parquet(
+            frame=CsvFrame(
+                name="table",
+                header=["text", "delivered_text", "team_id"],
+                rows=iter([["", "", ""], ["hi", "hi", "team_a"]]),
+            ),
+            destination=handle,
+            run_kinds={},
+            check=None,
+            scratch_check=None,
+        )
+    table = pq.read_table(path)  # pyright: ignore[reportUnknownMemberType]
+    assert table.column("text").to_pylist() == ["", "hi"]
+    assert table.column("delivered_text").to_pylist() == ["", "hi"]
+    assert table.column("team_id").to_pylist() == [None, "team_a"]
+
+
 def test_a_repeated_column_name_is_refused(tmp_path: Path) -> None:
     with pytest.raises(DuplicateColumnError, match="timestamp"):
         written_types(tmp_path=tmp_path, header=["timestamp", "timestamp"], rows=[["a", "b"]])
@@ -107,6 +173,7 @@ def test_the_scratch_check_sees_the_scratch_file_grow() -> None:
         write_frame_as_parquet(
             frame=CsvFrame(name="table", header=["v"], rows=iter([["1"], ["2"]])),
             destination=io.BytesIO(),
+            run_kinds={},
             check=None,
             scratch_check=refuse_past_one_byte,
         )
@@ -133,6 +200,7 @@ def test_rows_split_over_several_batches_keep_their_order_and_types(
                 rows=iter([["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5.5"]]),
             ),
             destination=handle,
+            run_kinds={},
             check=None,
             scratch_check=record_size,
         )
@@ -141,6 +209,44 @@ def test_rows_split_over_several_batches_keep_their_order_and_types(
     assert table.column("v").to_pylist() == [1.0, 2.0, 3.0, 4.0, 5.5]
     assert len(sizes) == 3
     assert sizes == sorted(sizes)
+
+
+def test_a_run_column_keeps_its_run_kind_in_a_table_no_row_fills(tmp_path: Path) -> None:
+    """A message table with no message still types a run's integer knob as an integer."""
+    path = tmp_path / "table.parquet"
+    with path.open("wb") as handle:
+        write_frame_as_parquet(
+            frame=CsvFrame(name="message_level", header=["run_id", "knob.k"], rows=iter([])),
+            destination=handle,
+            run_kinds={"knob.k": ColumnKind.INT64},
+            check=None,
+            scratch_check=None,
+        )
+    schema = pq.read_schema(path)  # pyright: ignore[reportUnknownMemberType]
+    assert str(schema.field("knob.k").type) == "int64"
+
+
+def test_run_column_kinds_read_every_selected_run() -> None:
+    """A knob that is whole in one run and fractional in another is a float everywhere."""
+    agent = make_agent(agent_id="field_observer", model="m", provider="p")
+    records = [
+        make_record(
+            run_id=f"veyru/{index}",
+            scenario_name="veyru",
+            scenario_config={"budget": budget, "mode": "fast"},
+            labels=["baseline"],
+            agents=[agent],
+            measurements=None,
+            total_cost_usd=0.5,
+            current_round=3,
+        )
+        for index, budget in enumerate([2, 2.5])
+    ]
+    kinds = run_column_kinds(records=records)
+    assert kinds["knob.budget"] == ColumnKind.FLOAT64
+    assert kinds["knob.mode"] == ColumnKind.STRING
+    assert kinds["label_flag.baseline"] == ColumnKind.BOOL
+    assert kinds["agent_model.field_observer"] == ColumnKind.STRING
 
 
 def test_a_failed_table_is_deleted_from_the_directory(tmp_path: Path) -> None:
@@ -159,6 +265,7 @@ def test_a_failed_table_is_deleted_from_the_directory(tmp_path: Path) -> None:
             legend=CsvFrame(name="columns", header=["column"], rows=iter([])),
             out_dir=tmp_path,
             file_format=TableFileFormat.PARQUET,
+            run_kinds={},
         )
     assert sorted(path.name for path in tmp_path.iterdir()) == ["good.parquet"]
 

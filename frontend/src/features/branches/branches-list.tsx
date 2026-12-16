@@ -102,10 +102,14 @@ export function BranchesList() {
                   {run.total_messages}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted-foreground">
-                  {run.total_cost_usd > 0 ? formatCost(run.total_cost_usd) : "—"}
+                  {run.total_cost_usd !== null && run.total_cost_usd > 0
+                    ? formatCost(run.total_cost_usd)
+                    : "—"}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted-foreground">
-                  {run.duration_seconds > 0 ? formatDuration(run.duration_seconds) : "—"}
+                  {run.duration_seconds !== null && run.duration_seconds > 0
+                    ? formatDuration(run.duration_seconds)
+                    : "—"}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted-foreground">
                   {formatTime(run.timestamp)}

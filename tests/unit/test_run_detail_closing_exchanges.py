@@ -177,4 +177,5 @@ async def test_the_exchange_counts_in_the_run_s_tokens_and_cost(tmp_path: Path) 
         cache_write_tokens=closing.usage.cache_creation_input_tokens,
     )
     assert closing_cost is not None and closing_cost > 0, "the test model must be priced"
+    assert without.total_cost_usd is not None
     assert with_closing.total_cost_usd == pytest.approx(without.total_cost_usd + closing_cost)

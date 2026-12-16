@@ -9,11 +9,18 @@ observations instead, it was usually a bare header.
 An agent that only a metric knows about still gets a row, so an observation is
 never dropped for naming an id the roster is missing. Its identity cells are
 empty, which reads as the roster not carrying it.
+
+``agent_model`` is the model the agent played last. ``agent_models_played`` lists
+every model it played with the round each started, and is empty when it played one.
 """
 
 from collections.abc import Iterator
 
-from glossogen.run_export.agent_identity_columns import agent_model_by_id, roster_identity
+from glossogen.run_export.agent_identity_columns import (
+    agent_model_by_id,
+    models_played_text,
+    roster_identity,
+)
 from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
@@ -37,6 +44,7 @@ AGENT_COLUMN_KINDS: dict[str, ColumnKind] = {
     "agent_role": ColumnKind.STRING,
     "agent_model": ColumnKind.STRING,
     "agent_provider": ColumnKind.STRING,
+    "agent_models_played": ColumnKind.STRING,
 }
 
 AGENT_COLUMNS: tuple[str, ...] = tuple(AGENT_COLUMN_KINDS)
@@ -88,12 +96,17 @@ def build_agent_level_frame(
             )
 
             for agent_id in agent_ids:
-                identity = roster_identity(agent=roster.get(agent_id))
+                agent = roster.get(agent_id)
+                identity = roster_identity(agent=agent)
+                models_played = ""
+                if agent is not None:
+                    models_played = models_played_text(agent=agent)
                 row = prefix + [
                     agent_id,
                     identity.role,
                     identity.model,
                     identity.provider,
+                    models_played,
                 ]
                 row.extend(
                     observation_value_cell(observation=observed.get(name, {}).get(agent_id))

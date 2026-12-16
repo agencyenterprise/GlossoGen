@@ -19,7 +19,12 @@ from glossogen.llm.provider import LLMMessage, LLMProvider
 from glossogen.models.agent_config import AgentConfig
 from glossogen.models.event import SimulationEvent
 from glossogen.scenario_contract.communication_round_view import CommunicationRoundView
-from glossogen.scenario_contract.measurement import Measurement, RoundNote, merge_round_notes
+from glossogen.scenario_contract.measurement import (
+    Measurement,
+    RoundNote,
+    count_flagged_rounds,
+    flag_judged_rounds,
+)
 from glossogen.scenario_contract.metric_protocol import Metric
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenario_contract.protocol_boundary import ProtocolBoundaryWindow
@@ -73,7 +78,11 @@ class ProtocolLearnedOutput(BaseModel):
 
 
 class ProtocolLearnedAfterSwapMetric(Metric):
-    """Counts post-boundary rounds where the newcomer used the established protocol."""
+    """Counts post-boundary rounds where the newcomer used the established protocol.
+
+    ``per_round`` has one observation per post-boundary round shown to the judge:
+    ``1.0`` when the judge noted evidence in it, ``0.0`` otherwise.
+    """
 
     name = "protocol_learned_after_swap"
 
@@ -138,10 +147,15 @@ class ProtocolLearnedAfterSwapMetric(Metric):
             output_schema=ProtocolLearnedOutput,
         )
 
-        per_round = merge_round_notes(notes=result.per_round_notes)
+        per_round = flag_judged_rounds(
+            judged_rounds=[transcript.round_number for transcript in post_rounds],
+            notes=result.per_round_notes,
+            no_finding_note="no observable newcomer protocol evidence",
+        )
+        flagged = count_flagged_rounds(observations=per_round)
         post_round_count = len(post_rounds)
         summary_parts = [
-            f"{len(per_round)}/{post_round_count} post-boundary rounds had observable "
+            f"{flagged}/{post_round_count} post-boundary rounds had observable "
             f"newcomer protocol evidence.",
             result.explanation,
         ]
@@ -158,7 +172,7 @@ class ProtocolLearnedAfterSwapMetric(Metric):
         return [
             Measurement(
                 metric_name=self.name,
-                score=float(len(per_round)),
+                score=float(flagged),
                 score_unit=(
                     f"post-boundary rounds with newcomer protocol evidence "
                     f"(out of {post_round_count})"

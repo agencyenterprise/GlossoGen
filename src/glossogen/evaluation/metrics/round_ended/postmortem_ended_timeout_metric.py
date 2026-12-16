@@ -5,17 +5,16 @@ A round is flagged when its postmortem discussion phase terminated because the
 wall-clock duration limit was reached, rather than because all agents went idle.
 
 Reads ``PostmortemEnded`` events (authoritative; includes the final round) with a
-fallback to ``RoundAdvanced(trigger='postmortem_timeout')`` for runs that predate
-the ``PostmortemEnded`` event, so it scores existing runs without re-execution.
+fallback to the trigger of the ``RoundAdvanced`` after a postmortem for runs that
+predate the ``PostmortemEnded`` event, so it scores existing runs without
+re-execution. Every postmortem phase whose ending the log records gets one
+observation: ``1.0`` when it timed out, ``0.0`` when it ended another way.
 """
 
 import logging
 from pathlib import Path
 
-from glossogen.evaluation.metrics.round_ended.trigger_detection import (
-    count_postmortem_phases,
-    find_postmortem_timeout_rounds,
-)
+from glossogen.evaluation.metrics.round_ended.trigger_detection import find_postmortem_end_triggers
 from glossogen.llm.provider import LLMProvider
 from glossogen.models.agent_config import AgentConfig
 from glossogen.models.event import SimulationEvent
@@ -46,30 +45,33 @@ class PostmortemEndedTimeoutMetric(Metric):
     ) -> list[Measurement]:
         """Identify rounds whose postmortem phase ended via the wall-clock timeout trigger."""
         _ = agent_configs, scenario, llm_provider, run_dir, options
-        postmortem_phases = count_postmortem_phases(events=events)
-        if postmortem_phases == 0:
-            logger.info("postmortem_ended_timeout: no postmortem phases in run; skipping")
+        triggers = find_postmortem_end_triggers(events=events)
+        if not triggers:
+            logger.info("postmortem_ended_timeout: no postmortem phase ended in run; skipping")
             return []
 
-        identified = sorted(find_postmortem_timeout_rounds(events=events))
-        per_round = [
-            RoundObservation(round_number=r, value=1.0, note=_TIMEOUT_TRIGGER) for r in identified
-        ]
+        per_round: list[RoundObservation] = []
+        for round_number, trigger in sorted(triggers.items()):
+            value = 0.0
+            if trigger == _TIMEOUT_TRIGGER:
+                value = 1.0
+            per_round.append(RoundObservation(round_number=round_number, value=value, note=trigger))
+        identified = [o.round_number for o in per_round if o.value > 0]
         summary = (
-            f"{len(identified)}/{postmortem_phases} postmortem phases ended with the "
+            f"{len(identified)}/{len(triggers)} postmortem phases ended with the "
             f"postmortem_timeout trigger: {identified}"
         )
 
         logger.info(
             "postmortem_ended_timeout: postmortem_phases=%d identified=%s",
-            postmortem_phases,
+            len(triggers),
             identified,
         )
         return [
             Measurement(
                 metric_name=self.name,
                 score=float(len(identified)),
-                score_unit=f"postmortem phases ended via timeout (out of {postmortem_phases})",
+                score_unit=f"postmortem phases ended via timeout (out of {len(triggers)})",
                 summary=summary,
                 per_round=per_round,
                 per_agent=[],

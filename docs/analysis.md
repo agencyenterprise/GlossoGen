@@ -43,6 +43,12 @@ carry, or a numeric run column (`total_cost_usd`, `duration_seconds`,
 `total_messages`, `current_round`). Aggregates are `mean`, `median`, `sum`, `count`,
 `min`, `max`, `stddev`, and `sem`.
 
+A run column can be missing for a run. `total_cost_usd` is missing when the run's
+spend is not known, for example a run with a model that the price table lacks. `duration_seconds`
+is missing for a run that has not ended. `total_messages` is the number of
+`message_sent` events in the run's log, so a derived run's count includes the
+messages that it copied from its source.
+
 At the round and keyed grains a row exists only where a metric reported one, so a
 query there needs at least one metric measure. At the keyed grain the metrics on
 offer are the ones that wrote a sidecar, under their registered name

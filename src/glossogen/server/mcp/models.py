@@ -93,6 +93,28 @@ class McpCrossRunReplaceAgentSource(BaseModel):
     replaced_at: datetime
 
 
+class McpHistoryTransferSeat(BaseModel):
+    """One seat of a history-transfer run and the source agent whose history it carries."""
+
+    agent_id: str
+    source_agent_id: str
+    source_model: str
+    source_provider: str
+
+
+class McpHistoryTransferSource(BaseModel):
+    """Provenance for a fresh run whose agents started with histories built in another run.
+
+    ``source_round_end`` is the last source round whose events feed the
+    transferred histories. The run has no timeline parent: it does not continue
+    the source's rounds.
+    """
+
+    source_run_id: str
+    source_round_end: int
+    seats: list[McpHistoryTransferSeat]
+
+
 class McpRunEntry(BaseModel):
     """A single run entry for the list_runs response.
 
@@ -100,6 +122,9 @@ class McpRunEntry(BaseModel):
     replace-agent, fork-at-round, or cross-run source A), or ``None`` for a
     natively-launched run. ``is_forked`` is true only for a run forked at a
     message (``fork_source``); the other derived runs have it false.
+    ``total_messages`` counts the run's ``message_sent`` events, including any a
+    derived run copied from its source. ``total_cost_usd`` is None when the run's
+    spend is not known, and ``duration_seconds`` is None for a run that has not ended.
     """
 
     run_id: str
@@ -107,8 +132,8 @@ class McpRunEntry(BaseModel):
     status: str
     timestamp: datetime
     total_messages: int
-    total_cost_usd: float
-    duration_seconds: float
+    total_cost_usd: float | None
+    duration_seconds: float | None
     provider: str
     models: list[str]
     is_forked: bool
@@ -164,7 +189,7 @@ class McpDerivedRun(BaseModel):
     current_round: int
     target_round_count: int | None
     total_messages: int
-    total_cost_usd: float
+    total_cost_usd: float | None
     labels: list[str]
     has_evaluation: bool
     headline_measurements: list[McpHeadlineMeasurement]
@@ -212,7 +237,9 @@ class McpRunMetadata(BaseModel):
     across the fork / replace-agent / fork-at-round / cross-run (source A)
     provenance variants. The structured ``*_source`` fields carry the full
     boundary detail for whichever derivation produced this run; at most one is
-    non-null.
+    non-null. ``history_transfer_source`` is set for a run whose agents started
+    with histories from another run, which leaves ``parent_run_id`` null. The
+    counts have the meaning :class:`McpRunEntry` gives them.
     """
 
     run_id: str
@@ -220,8 +247,8 @@ class McpRunMetadata(BaseModel):
     status: str
     timestamp: datetime
     total_messages: int
-    total_cost_usd: float
-    duration_seconds: float
+    total_cost_usd: float | None
+    duration_seconds: float | None
     provider: str
     models: list[str]
     is_forked: bool
@@ -231,6 +258,7 @@ class McpRunMetadata(BaseModel):
     replace_agent_source: McpReplaceAgentSource | None
     fork_at_round_source: McpForkAtRoundSource | None
     cross_run_replace_agent_source: McpCrossRunReplaceAgentSource | None
+    history_transfer_source: McpHistoryTransferSource | None
     parent_run_id: str | None
     labels: list[str]
     evaluation: list[McpMeasurement] | None

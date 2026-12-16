@@ -16,7 +16,6 @@ from typing import NamedTuple
 
 import orjson
 
-from glossogen.dataset_export.event_schema_files import EVENT_SCHEMAS_DIR_NAME
 from glossogen.dataset_export.raw_run_folders import RAW_DIR_NAME
 from glossogen.run_storage.run_summary_models import RunSummary
 
@@ -94,8 +93,10 @@ def _overview(summaries: list[RunSummary]) -> str:
     scenarios = sorted({summary.scenario_name for summary in summaries})
     return (
         f"{len(summaries)} runs of {', '.join(scenarios)}, exported with glossogen "
-        f"{version('glossogen')}. The tables of runs, rounds, agents, messages and "
-        "conversations join on `run_id`; `columns` describes their columns."
+        f"{version('glossogen')}. The tables join on `run_id`. `columns` describes the "
+        "columns of every table except `agent_conversations`. A metric's `metric_rounds` "
+        "counts the rounds its evaluation report lists. A report written by an older "
+        "glossogen can list only the rounds where the metric found something."
     )
 
 
@@ -115,9 +116,8 @@ def _files_section() -> str:
             "",
             f"- `{RAW_DIR_NAME}/<scenario_name>/<run_dir_name>/`: each run's event log, "
             "evaluation report and other files, with one ATIF trajectory per agent "
-            "under `atif/`.",
-            f"- `{EVENT_SCHEMAS_DIR_NAME}/<scenario_name>.schema.json`: the JSON Schema "
-            "of each line of that scenario's event log.",
+            "generation under `atif/`. A new generation starts where the seat's agent was "
+            "swapped mid-run or replaced by a derived run.",
         ]
     )
 

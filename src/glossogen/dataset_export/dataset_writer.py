@@ -6,7 +6,6 @@ The folder holds:
   ``agent_level``, ``message_level``, ``round_context``), ``agent_conversations``,
   and the ``columns`` legend;
 - ``raw/<scenario_name>/<run_dir_name>/``: each run's files and ATIF trajectories;
-- ``event_schemas/<scenario_name>.schema.json``;
 - ``README.md``, the dataset card.
 
 The tables carry every column and metric the selection offers, except ``run_dir``,
@@ -36,9 +35,9 @@ from glossogen.dataset_export.dataset_card import (
     CardTable,
     write_dataset_card,
 )
-from glossogen.dataset_export.event_schema_files import write_event_schemas
 from glossogen.dataset_export.raw_run_folders import copy_run_files, raw_run_folder
 from glossogen.dataset_export.runs_folder_paths import RunsFolderPaths
+from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_column_catalog import build_export_preview
 from glossogen.run_export.export_request_models import (
@@ -48,7 +47,7 @@ from glossogen.run_export.export_request_models import (
     TableFileFormat,
 )
 from glossogen.run_export.export_run_record import ExportRunRecord
-from glossogen.run_export.frame_parquet_writer import write_frame_as_parquet
+from glossogen.run_export.frame_parquet_writer import run_column_kinds, write_frame_as_parquet
 from glossogen.run_export.parquet_file_writer import ROW_GROUP_ROWS, open_parquet_writer
 from glossogen.run_export.run_trajectory_loader import load_run_trajectories
 from glossogen.run_export.table_export_archive import build_export_frames, build_legend_frame
@@ -106,8 +105,14 @@ def write_dataset(
     runs_folder_paths = RunsFolderPaths(runs_dir=runs_dir)
     (out_dir / DATA_DIR_NAME).mkdir(parents=True, exist_ok=True)
     request = _export_request(records=records)
+    run_kinds = run_column_kinds(records=records)
     tables = [
-        _write_table(frame=frame, out_dir=out_dir, runs_folder_paths=runs_folder_paths)
+        _write_table(
+            frame=frame,
+            out_dir=out_dir,
+            runs_folder_paths=runs_folder_paths,
+            run_kinds=run_kinds,
+        )
         for frame in build_export_frames(records=records, request=request)
     ]
     raw = _write_runs(records=records, out_dir=out_dir, runs_folder_paths=runs_folder_paths)
@@ -123,14 +128,11 @@ def write_dataset(
             frame=build_legend_frame(records=records, request=request),
             out_dir=out_dir,
             runs_folder_paths=runs_folder_paths,
+            run_kinds=run_kinds,
         )
     )
 
     summaries = [record.summary for record in records]
-    write_event_schemas(
-        dataset_dir=out_dir,
-        scenario_names=sorted({summary.scenario_name for summary in summaries}),
-    )
     card_path = write_dataset_card(
         dataset_dir=out_dir,
         settings=card_settings,
@@ -210,13 +212,19 @@ def _export_request(records: list[ExportRunRecord]) -> TableExportRequest:
     )
 
 
-def _write_table(frame: CsvFrame, out_dir: Path, runs_folder_paths: RunsFolderPaths) -> CardTable:
+def _write_table(
+    frame: CsvFrame,
+    out_dir: Path,
+    runs_folder_paths: RunsFolderPaths,
+    run_kinds: dict[str, ColumnKind],
+) -> CardTable:
     """Write one table as ``data/<name>.parquet``, without the runs folder's path."""
     path = out_dir / DATA_DIR_NAME / f"{frame.name}.parquet"
     with path.open("wb") as handle:
         row_count = write_frame_as_parquet(
             frame=_frame_without_runs_folder(frame=frame, runs_folder_paths=runs_folder_paths),
             destination=handle,
+            run_kinds=run_kinds,
             check=None,
             scratch_check=None,
         )

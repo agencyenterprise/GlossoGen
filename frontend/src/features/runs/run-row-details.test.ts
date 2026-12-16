@@ -121,6 +121,7 @@ function runSummary(overrides: Partial<RunSummary>): RunSummary {
     replace_agent_source: null,
     cross_run_replace_agent_source: null,
     fork_at_round_source: null,
+    history_transfer_source: null,
     models: [],
     provider: "anthropic",
     agent_models: [],

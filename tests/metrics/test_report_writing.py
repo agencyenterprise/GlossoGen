@@ -12,13 +12,15 @@ import pytest
 from pydantic import ValidationError
 
 from glossogen.evaluation.reports.evaluation_report import write_report
+from glossogen.evaluation.scenario_evaluation_runner import reject_repeated_rounds
 from glossogen.scenario_contract.keyed_observation import KeyedObservation
 from glossogen.scenario_contract.measurement import (
     AgentObservation,
     Measurement,
     RoundNote,
     RoundObservation,
-    merge_round_notes,
+    count_flagged_rounds,
+    flag_judged_rounds,
 )
 from glossogen.testing.metric_harness import NO_OPTIONS, MetricRun, score_metrics
 from tests.metrics.conftest import METRIC_RUN_GROUP
@@ -67,16 +69,52 @@ def test_measurement_accepts_repeated_observation_keys_from_existing_reports() -
 
 
 def test_judge_notes_for_the_same_round_contribute_one_observation() -> None:
-    observations = merge_round_notes(
+    observations = flag_judged_rounds(
+        judged_rounds=[1, 2, 3],
         notes=[
             RoundNote(round_number=2, note="first phenomenon"),
             RoundNote(round_number=2, note="second phenomenon"),
             RoundNote(round_number=3, note="third phenomenon"),
-        ]
+        ],
+        no_finding_note="nothing found",
     )
 
-    assert [observation.round_number for observation in observations] == [2, 3]
-    assert observations[0].note == "first phenomenon\nsecond phenomenon"
+    assert [(o.round_number, o.value) for o in observations] == [(1, 0.0), (2, 1.0), (3, 1.0)]
+    assert observations[0].note == "nothing found"
+    assert observations[1].note == "first phenomenon\nsecond phenomenon"
+    assert count_flagged_rounds(observations=observations) == 2
+
+
+def test_a_note_on_a_round_the_judge_was_not_shown_is_dropped() -> None:
+    """A judge that names a round outside the transcript cannot push the count past it."""
+    observations = flag_judged_rounds(
+        judged_rounds=[1],
+        notes=[
+            RoundNote(round_number=1, note="seen"),
+            RoundNote(round_number=7, note="invented"),
+        ],
+        no_finding_note="nothing found",
+    )
+
+    assert [(o.round_number, o.value) for o in observations] == [(1, 1.0)]
+
+
+def test_evaluation_rejects_a_measurement_that_repeats_a_round() -> None:
+    """A repeated round would count twice in the export's round table and its round count."""
+    measurement = Measurement(
+        metric_name="repeats",
+        score=2.0,
+        score_unit="count",
+        summary="",
+        per_round=[
+            RoundObservation(round_number=1, value=1.0, note="first"),
+            RoundObservation(round_number=1, value=1.0, note="second"),
+        ],
+        per_agent=[],
+    )
+
+    with pytest.raises(ValueError, match=r"repeats lists rounds \[1\]"):
+        reject_repeated_rounds(measurements=[measurement])
 
 
 async def test_the_report_reaches_disk_in_the_shape_evaluate_writes(

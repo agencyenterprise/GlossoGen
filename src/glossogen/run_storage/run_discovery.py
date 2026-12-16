@@ -6,19 +6,22 @@ Expects the standard directory layout:
 
 import asyncio
 import logging
+import os
 from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
+from uuid import uuid4
 
 import orjson
-from pydantic import BaseModel, ValidationError, model_validator
+from pydantic import BaseModel, ValidationError
 from pydantic_ai.settings import ThinkingLevel
 
-from glossogen.model_catalog.token_pricing import BilledModel, usage_cost_usd
 from glossogen.models.event import (
     AgentRegistered,
     AgentSwappedMidRun,
+    ClosingPromptAnswered,
+    ClosingPromptFailed,
     LLMResponseReceived,
     RoundAdvanced,
     RoundResultRecorded,
@@ -34,6 +37,7 @@ from glossogen.run_storage.derivation_manifest_reader import (
     read_cross_run_replace_agent_source,
     read_fork_at_round_source,
     read_fork_source,
+    read_history_transfer_source,
     read_replace_agent_source,
 )
 from glossogen.run_storage.eval_manifest import read_eval_manifest
@@ -43,19 +47,21 @@ from glossogen.run_storage.evaluation_score_reader import (
 )
 from glossogen.run_storage.event_parsing import parse_event, scenario_name_of_run
 from glossogen.run_storage.jsonl_lines import JsonObjectLines
-from glossogen.run_storage.replace_manifest import (
-    REPLACE_MANIFEST_FILENAME,
-    boundary_round_of,
-    rounds_after_of,
-)
+from glossogen.run_storage.replace_manifest import REPLACE_MANIFEST_FILENAME
 from glossogen.run_storage.run_file_paths import evaluation_report_path, event_log_path
 from glossogen.run_storage.run_identity import compose_run_id
 from glossogen.run_storage.run_labels_file import read_run_labels
+from glossogen.run_storage.run_model_spend import (
+    ModelSpendFigures,
+    ModelSpendTally,
+    run_total_cost_usd,
+)
 from glossogen.run_storage.run_summary_models import (
     AgentModelSummary,
     CrossRunReplaceAgentSource,
     ForkAtRoundSource,
     ForkSource,
+    HistoryTransferSource,
     JudgedRound,
     PlayedModel,
     ReplaceAgentSource,
@@ -181,7 +187,7 @@ class _SinglePassResult(NamedTuple):
     unique_models: list[str]
     agent_models: list[AgentModelSummary]
     message_count: int
-    cost_usd: float
+    spend: ModelSpendFigures
     current_round: int
     round_results: list[RoundResultTally]
 
@@ -190,6 +196,8 @@ _SCANNED_EVENT_TYPES = frozenset(
     {
         "agent_registered",
         "agent_swapped_mid_run",
+        "closing_prompt_answered",
+        "closing_prompt_failed",
         "llm_response_received",
         "round_advanced",
         "round_result_recorded",
@@ -217,17 +225,15 @@ def _scan_jsonl_sync(file_path: Path) -> _SinglePassResult:
     """Read a JSONL file once, extracting all data needed for the run summary.
 
     Collects the first event, the last SimulationEnded (if present in
-    the final 20 lines), per-agent model info, message count, and
-    token-based cost estimate — all in a single sequential pass.
+    the final 20 lines), per-agent model info, the number of ``message_sent``
+    events, and the run's own model spend, all in a single sequential pass.
 
-    Cost is computed per LLM event using the emitting agent's current
-    model (the latest ``agent_registered`` or ``agent_swapped_mid_run`` for
-    that agent_id seen so far in the chronological scan), at the rates in
-    effect at the event's timestamp. For replace-agent runs, this means
-    the post-resume field_observer is priced at gpt-5.4 / etc. while the
-    non-replaced engineer stays at claude-opus-4-7. LLM events a derived run
-    cloned from its source, logged before :func:`own_events_start`, carry the
-    source's usage and add nothing.
+    The spend prices each model response and closing-prompt exchange with
+    :class:`ModelSpendTally`, at the emitting agent's current model (the latest
+    ``agent_registered`` or ``agent_swapped_mid_run`` for that agent_id seen so
+    far in the chronological scan). For replace-agent runs, this means the
+    post-resume field_observer is priced at gpt-5.4 / etc. while the
+    non-replaced engineer stays at claude-opus-4-7.
 
     Intended to be called via ``asyncio.to_thread`` so CPU and IO run in
     a worker thread, enabling true parallelism across concurrent requests.
@@ -237,14 +243,12 @@ def _scan_jsonl_sync(file_path: Path) -> _SinglePassResult:
     tail: deque[dict[str, Any]] = deque(maxlen=20)
     agents_by_id: dict[str, _AgentModelInfo] = {}
     played_models = _PlayedModels()
-    billed_by_agent: dict[str, BilledModel] = {}
+    spend = ModelSpendTally(own_events_from=own_events_start(run_dir=file_path.parent))
     message_count = 0
-    cost_usd = 0.0
     current_round = 0
     # Keyed by round, so a round judged twice (a crashed run resumed into the
     # round it had already judged) counts once, with its later verdict.
     results_by_team: dict[str | None, dict[int, bool]] = {}
-    own_events_from = own_events_start(run_dir=file_path.parent)
 
     with open(file_path, mode="rb") as f:
         records = JsonObjectLines(lines=f)
@@ -277,9 +281,7 @@ def _scan_jsonl_sync(file_path: Path) -> _SinglePassResult:
                     model=event.model,
                     provider=event.provider,
                 )
-                billed_by_agent[event.agent_id] = BilledModel(
-                    model=event.model, provider=event.provider
-                )
+                spend.bill(agent_id=event.agent_id, model=event.model, provider=event.provider)
                 played_models.register(
                     agent_id=event.agent_id,
                     model=event.model,
@@ -287,9 +289,14 @@ def _scan_jsonl_sync(file_path: Path) -> _SinglePassResult:
                     thinking=event.model_settings.thinking,
                 )
             elif isinstance(event, AgentSwappedMidRun):
+                swapped = agents_by_id.get(event.agent_id)
+                if swapped is not None:
+                    agents_by_id[event.agent_id] = swapped._replace(
+                        model=event.new_model, provider=event.new_provider
+                    )
                 # Responses after the swap are billed at the swapped-in model's rates.
-                billed_by_agent[event.agent_id] = BilledModel(
-                    model=event.new_model, provider=event.new_provider
+                spend.bill(
+                    agent_id=event.agent_id, model=event.new_model, provider=event.new_provider
                 )
                 played_models.swap(
                     agent_id=event.agent_id,
@@ -298,21 +305,10 @@ def _scan_jsonl_sync(file_path: Path) -> _SinglePassResult:
                     thinking=_swapped_in_thinking(event=event),
                     round_number=event.round_number,
                 )
-            elif isinstance(event, LLMResponseReceived):
-                billed = billed_by_agent.get(event.agent_id)
-                cloned = own_events_from is not None and event.timestamp < own_events_from
-                if billed is not None and not cloned:
-                    event_cost = usage_cost_usd(
-                        model=billed.model,
-                        provider=billed.provider,
-                        at=event.timestamp,
-                        input_tokens=event.usage.input_tokens,
-                        output_tokens=event.usage.output_tokens,
-                        cache_read_tokens=event.usage.cache_read_input_tokens,
-                        cache_write_tokens=event.usage.cache_creation_input_tokens,
-                    )
-                    if event_cost is not None:
-                        cost_usd += event_cost
+            elif isinstance(
+                event, (LLMResponseReceived, ClosingPromptAnswered, ClosingPromptFailed)
+            ):
+                spend.add(agent_id=event.agent_id, at=event.timestamp, usage=event.usage)
             elif isinstance(event, RoundAdvanced):
                 current_round = max(current_round, event.round_number)
             elif isinstance(event, RoundResultRecorded):
@@ -358,7 +354,7 @@ def _scan_jsonl_sync(file_path: Path) -> _SinglePassResult:
         unique_models=list(seen),
         agent_models=agent_models,
         message_count=message_count,
-        cost_usd=cost_usd,
+        spend=spend.figures(),
         current_round=current_round,
         round_results=_tally_round_results(results_by_team=results_by_team),
     )
@@ -390,13 +386,17 @@ async def scan_jsonl(file_path: Path) -> _SinglePassResult:
 
 _SUMMARY_CACHE_FILENAME = "run_summary_cache.json"
 
-SummaryCostBasis = Literal["own_events"]
-"""How a cached ``total_cost_usd`` was worked out.
+SummaryBasis = Literal["last_played_models"]
+"""The rules a cached summary's counts were worked out under.
 
-``own_events``: the last ``SimulationEnded`` total, or, when that recorded
-nothing, the run's own token usage, a derived run's cloned source left out. A
-cache without the field cost a zero-total run at ``0.0`` with no fallback.
+``last_played_models``: ``total_messages`` counts the log's ``message_sent``
+events, an agent's model is the one it played last, a self-hosted response costs
+0, and ``total_cost_usd`` is None when the run's spend is not known, as
+:class:`RunSummary` describes. A cache written under other rules, or before caches
+named theirs, is rescanned.
 """
+
+_SUMMARY_BASIS: SummaryBasis = "last_played_models"
 
 
 class _SummaryCache(BaseModel):
@@ -404,59 +404,15 @@ class _SummaryCache(BaseModel):
 
     Every field is mandatory, so a cache with an unrecognized shape fails
     validation and the run is rescanned from its JSONL instead of silently
-    dropping provenance. Caches written before the fork-at-round rename are
-    the one recognized legacy shape: ``_translate_legacy_shape`` maps their
-    ``resume_at_round_source`` / ``round_start`` fields onto the current
-    ones, because invalidating them would rescan every previously recorded
-    run at once.
+    dropping provenance.
     """
-
-    @model_validator(mode="before")
-    @classmethod
-    def _translate_legacy_shape(cls, data: Any) -> Any:
-        """Map a pre-rename cache onto the current field names.
-
-        ``resume_at_round_source`` becomes ``fork_at_round_source`` with
-        ``after_round = round_start - 1`` and ``rounds_after =
-        rounds_after_resume + 1``; the replace-agent and cross-run sources
-        gain ``after_round = round_start - 1``. Caches predating the
-        resume-at-round feature carry neither key and read as no fork.
-        """
-        if not isinstance(data, dict):
-            return data
-        translated = dict(cast(dict[str, Any], data))
-        # A positive cached total came from SimulationEnded, which the current
-        # rule reads the same way; a zero one is rescanned before this runs.
-        if "cost_basis" not in translated:
-            translated["cost_basis"] = "own_events"
-        if "fork_at_round_source" not in translated:
-            legacy_resume = translated.pop("resume_at_round_source", None)
-            if isinstance(legacy_resume, dict):
-                legacy = cast(dict[str, Any], legacy_resume)
-                translated["fork_at_round_source"] = {
-                    "source_run_id": legacy["source_run_id"],
-                    "after_round": boundary_round_of(entry_round=legacy["round_start"]),
-                    "rounds_after": rounds_after_of(stored_window=legacy["rounds_after_resume"]),
-                    "target_event_id": legacy["target_event_id"],
-                    "forked_at": legacy["resumed_at"],
-                }
-            else:
-                translated["fork_at_round_source"] = None
-        for key in ("replace_agent_source", "cross_run_replace_agent_source"):
-            source = translated.get(key)
-            if isinstance(source, dict):
-                typed = dict(cast(dict[str, Any], source))
-                if "after_round" not in typed and "round_start" in typed:
-                    typed["after_round"] = boundary_round_of(entry_round=typed.pop("round_start"))
-                    translated[key] = typed
-        return translated
 
     scenario_name: str
     scenario_description: str
     scenario_config: dict[str, Any]
     provider: str
     total_messages: int
-    total_cost_usd: float
+    total_cost_usd: float | None
     duration_seconds: float
     status: RunStatus
     models: list[str]
@@ -467,65 +423,19 @@ class _SummaryCache(BaseModel):
     replace_agent_source: ReplaceAgentSource | None
     cross_run_replace_agent_source: CrossRunReplaceAgentSource | None
     fork_at_round_source: ForkAtRoundSource | None
-    cost_basis: SummaryCostBasis
+    history_transfer_source: HistoryTransferSource | None
+    basis: SummaryBasis
 
 
-def _is_legacy_cache_shape(raw: Any) -> bool:
-    """Whether a parsed cache file still carries pre-rename field names."""
+def _predates_current_rules(raw: Any) -> bool:
+    """Whether a parsed cache file was written under other summary rules than this build's."""
     if not isinstance(raw, dict):
         return False
-    typed = cast(dict[str, Any], raw)
-    if "fork_at_round_source" not in typed:
-        return True
-    for key in ("replace_agent_source", "cross_run_replace_agent_source"):
-        source = typed.get(key)
-        if isinstance(source, dict) and "round_start" in cast(dict[str, Any], source):
-            return True
-    return False
-
-
-def _predates_current_shape(raw: Any) -> bool:
-    """Whether a parsed cache file was written before summaries carried round results,
-    before each tally carried its judged rounds, before each agent carried the
-    models it played and the reasoning effort of each, or before a zero total
-    fell back to token usage."""
-    if not isinstance(raw, dict):
-        return False
-    typed = cast(dict[str, Any], raw)
-    total_cost_usd = typed.get("total_cost_usd")
-    if "cost_basis" not in typed and isinstance(total_cost_usd, (int, float)):
-        if total_cost_usd <= 0:
-            return True
-    tallies = typed.get("round_results")
-    if not isinstance(tallies, list):
-        return True
-    if any(isinstance(tally, dict) and "rounds" not in tally for tally in cast(list[Any], tallies)):
-        return True
-    agents = typed.get("agent_models")
-    return isinstance(agents, list) and any(
-        _agent_predates_played_thinking(agent=agent) for agent in cast(list[Any], agents)
-    )
-
-
-def _agent_predates_played_thinking(agent: Any) -> bool:
-    """Whether a cached agent lacks its played models, or the reasoning effort of one."""
-    if not isinstance(agent, dict):
-        return False
-    played = cast(dict[str, Any], agent).get("played")
-    if not isinstance(played, list):
-        return True
-    return any(
-        isinstance(entry, dict) and "thinking" not in entry for entry in cast(list[Any], played)
-    )
+    return cast(dict[str, Any], raw).get("basis") != _SUMMARY_BASIS
 
 
 def _read_summary_cache(run_dir: Path) -> _SummaryCache | None:
-    """Read the summary cache for a run directory, returning None if absent or invalid.
-
-    A cache in the pre-rename shape is written back in the current shape after
-    a successful read, so its translation runs once per file rather than on
-    every listing.
-    """
+    """Read the summary cache for a run directory, returning None if absent or invalid."""
     cache_path = run_dir / _SUMMARY_CACHE_FILENAME
     if not cache_path.exists():
         return None
@@ -534,28 +444,32 @@ def _read_summary_cache(run_dir: Path) -> _SummaryCache | None:
     except Exception:
         logger.exception("Failed to read summary cache at %s", cache_path)
         return None
-    if _predates_current_shape(raw=raw):
-        # Written before summaries carried a field they carry now. The caller
-        # rescans the log and rewrites the cache, which is the expected path,
-        # not a failure.
+    if _predates_current_rules(raw=raw):
+        # The caller rescans the log and rewrites the cache, which is the
+        # expected path, not a failure.
         return None
     try:
-        cache = _SummaryCache.model_validate(raw)
+        return _SummaryCache.model_validate(raw)
     except Exception:
         logger.exception("Failed to read summary cache at %s", cache_path)
         return None
-    if _is_legacy_cache_shape(raw=raw):
-        _write_summary_cache(run_dir=run_dir, cache=cache)
-    return cache
 
 
 def _write_summary_cache(run_dir: Path, cache: _SummaryCache) -> None:
-    """Write the summary cache for a completed run. Logs and swallows exceptions."""
+    """Write the summary cache for a completed run. Logs and swallows exceptions.
+
+    The cache is written to a pending file and renamed over the old one, so a
+    reader in another process never sees it half-written.
+    """
     cache_path = run_dir / _SUMMARY_CACHE_FILENAME
+    pending_path = cache_path.with_name(f".{cache_path.name}.{uuid4().hex}.pending")
     try:
-        cache_path.write_bytes(orjson.dumps(cache.model_dump(mode="json")))
+        pending_path.write_bytes(orjson.dumps(cache.model_dump(mode="json")))
+        os.replace(pending_path, cache_path)
     except Exception:
         logger.exception("Failed to write summary cache at %s", cache_path)
+    finally:
+        pending_path.unlink(missing_ok=True)
 
 
 class ResolvedRun(NamedTuple):
@@ -911,6 +825,7 @@ def _completed_summary(
         replace_agent_source=cache.replace_agent_source,
         cross_run_replace_agent_source=cache.cross_run_replace_agent_source,
         fork_at_round_source=cache.fork_at_round_source,
+        history_transfer_source=cache.history_transfer_source,
         models=cache.models,
         provider=cache.provider,
         agent_models=cache.agent_models,
@@ -963,6 +878,7 @@ def _build_summary_sync(
         run_dir=timestamp_dir,
     )
     fork_at_round_source = read_fork_at_round_source(run_dir=timestamp_dir)
+    history_transfer_source = read_history_transfer_source(run_dir=timestamp_dir)
 
     try:
         scan = _scan_jsonl_sync(file_path=jsonl_path)
@@ -978,18 +894,15 @@ def _build_summary_sync(
     live = _live_fields(timestamp_dir=timestamp_dir)
 
     if scan.last_event is not None:
-        # A failed process logged by an older build recorded no spend; the
-        # token-based figure stands in for it, as on the run's detail page.
-        total_cost_usd = scan.last_event.total_cost_usd
-        if total_cost_usd <= 0:
-            total_cost_usd = scan.cost_usd
         cache = _SummaryCache(
             scenario_name=first_event.scenario_name,
             scenario_description=first_event.scenario_description,
             scenario_config=resolved_scenario_config,
             provider=first_event.provider,
-            total_messages=scan.last_event.total_messages,
-            total_cost_usd=total_cost_usd,
+            total_messages=scan.message_count,
+            total_cost_usd=run_total_cost_usd(
+                figures=scan.spend, ended_total_usd=scan.last_event.total_cost_usd
+            ),
             duration_seconds=completed_run_duration_seconds(
                 run_dir=timestamp_dir,
                 started_at=first_event.timestamp,
@@ -1008,7 +921,8 @@ def _build_summary_sync(
             replace_agent_source=replace_agent_source,
             cross_run_replace_agent_source=cross_run_replace_agent_source,
             fork_at_round_source=fork_at_round_source,
-            cost_basis="own_events",
+            history_transfer_source=history_transfer_source,
+            basis=_SUMMARY_BASIS,
         )
         _write_summary_cache(run_dir=timestamp_dir, cache=cache)
         return _completed_summary(
@@ -1029,8 +943,8 @@ def _build_summary_sync(
         scenario_config=resolved_scenario_config,
         timestamp=run_timestamp,
         total_messages=scan.message_count,
-        total_cost_usd=scan.cost_usd,
-        duration_seconds=0.0,
+        total_cost_usd=run_total_cost_usd(figures=scan.spend, ended_total_usd=None),
+        duration_seconds=None,
         status=unended_run_status(run_dir=timestamp_dir),
         has_evaluation=False,
         evaluation_scores=[],
@@ -1040,6 +954,7 @@ def _build_summary_sync(
         replace_agent_source=replace_agent_source,
         cross_run_replace_agent_source=cross_run_replace_agent_source,
         fork_at_round_source=fork_at_round_source,
+        history_transfer_source=history_transfer_source,
         models=scan.unique_models,
         provider=first_event.provider,
         agent_models=scan.agent_models,

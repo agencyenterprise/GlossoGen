@@ -52,10 +52,10 @@ both.
 | `session_id` | the run id, `<scenario>/<run_dir_name>` |
 | `agent` | the agent's `agent_registered` event: role and model, [tool definitions](#tool-definitions); `agent_id`, provider, channels and the agent's `model_settings` (output cap, thinking level) under `extra` |
 | `system` step | the registered system prompt, then each context compaction summary |
-| `user` step | the prompt the runner opens each agent cycle with: the initial prompt on a fresh agent, the continue prompt after that |
-| `agent` step | each LLM response: text, `reasoning_content`, `tool_calls` |
+| `user` step | the prompt the runner opens each agent cycle with: the initial prompt on a fresh agent, the continue prompt after that, or the opening message of a [transferred seat](#history-transfer-seats) |
+| `agent` step | each LLM response: text, `reasoning_content`, `tool_calls`; or one [call with no logged response](#calls-with-no-logged-response) |
 | `observation` | the tool results, matched to their call by `tool_call_id` |
-| root `extra` | scenario name, `scenario_config`, cutoff round, generation |
+| root `extra` | scenario name, `scenario_config`, cutoff round, generation; for a transferred seat, the [source of its history](#history-transfer-seats) |
 
 Scenario injections, world events and the other agents' channel messages are not
 steps of their own. The model receives them as the results of its
@@ -104,11 +104,47 @@ A cycle that raised before producing a response is recorded on the next agent
 step as `extra.failed_cycles`. Cycles that fail after the last response are
 recorded on the trajectory's root `extra` as `failed_cycles_after_last_response`.
 
+### Calls with no logged response
+
+A call with no logged response is a tool call that has a `tool_call_invoked`
+event, and usually a `tool_result_received` event, but that no
+`llm_response_received` event lists. The runner logs a response after the
+response's tool calls have run. Two causes of a missing response are known:
+
+- Before v0.31.31, an agent's cycle could be cancelled or fail while the tool
+  calls of a response ran. The runner then did not log that response. For
+  example, this happened when a run ended while an agent's tool calls were
+  running.
+- A fork-at-round, replace-agent or cross-run run made before v0.31.31 copied its
+  source's log up to the boundary event. When a call ran before the boundary
+  event and the source logged its response after that event, the copy kept the
+  call and left out the response.
+
+The export writes each call with no logged response as an agent step of its own,
+with the time when the call was invoked. The step holds the call and, if the log
+has one, its result. Its `extra.kind` is `unlogged_response`, and its `message`
+is empty. It has no `reasoning_content`, `metrics` or `llm_call_count`. The log
+holds no text, reasoning or token counts for the missing response.
+
+The model may have made several of these calls in one response. The log does not
+say which calls came from the same response, so the export writes one step for
+each call.
+
+A missing response can be the last response of a cycle, which carries the
+cycle's token usage. That usage is then missing from the trajectory, and
+`final_metrics` leaves it out.
+
+In `drive_module_repair/1782822946`, the field technician's last 7 steps are
+calls with no logged response: four `replace_component` calls and three
+`read_notifications` calls in round 15. None of the field technician's 100 steps
+carries `metrics`, so its `final_metrics` holds only `total_steps`.
+
 ## Token usage is per cycle
 
 The runner logs token usage once per agent cycle, on that cycle's last response.
 Only those steps carry `metrics`, and their `llm_call_count` is the number of
-responses in the cycle they close. A cycle can span many rounds: in the run
+logged responses in the cycle that they close. `llm_call_count` does not count
+a [call with no logged response](#calls-with-no-logged-response). A cycle can span many rounds: in the run
 above, the stabilization engineer's 109 steps hold one with metrics, closing a
 cycle of 107 responses:
 
@@ -196,15 +232,50 @@ played in this run. Which steps carry it depends on how the run was made:
 | fork-at-round | every step up to the boundary event its manifest names |
 | replace-agent | the same for the agents that kept their seats, and for the predecessor's generation of the replaced seat, which is all copied. The replaced seat's new generation opens with its seed: the predecessor's tool calls on the channels it was allowed to see |
 | cross-run replace-agent | the same, except the imported seat's seed is its history from the run it came from |
+| history-transfer | the source agent's system prompt, prompts and responses, at the start of each transferred seat's first trajectory. See [History-transfer seats](#history-transfer-seats) |
 | in-run swap | the swapped-in trajectory opens with its seed, built at the swap round |
 | plain `--resume` | none, since it continues the same run |
 
 A seed is rebuilt with the filter the run used when it launched, and its steps
 have no `timestamp` or `metrics`, since the history they come from records
 neither. In the replace-agent run `veyru/1780729770`, the replaced field observer
-has two files: `gen1` holds the predecessor's 71 steps, all copied, and `gen2`
+has two files: `gen1` holds the predecessor's 77 steps, all copied, and `gen2`
 has 78 steps, 71 of them seed, followed by the continue prompt and the steps
 played after the boundary.
+
+### History-transfer seats
+
+A history-transfer run starts some of its agents with the history of an agent
+from a different run, the source run. An agent that starts with such a history is
+a transferred seat. The run directory holds `history_transfer_manifest.json` and
+one `transferred_history_<agent_id>.json` file for each transferred seat.
+
+The first message in a transferred seat's history is the source agent's system
+prompt. The new run's system prompt and initial prompt come after the source
+history, together in one user message. This page calls that message the opening
+message.
+
+The first trajectory of a transferred seat starts with these steps:
+
+1. a `system` step that holds the source agent's system prompt;
+2. one step for each of the source agent's prompts and responses, as for any seed;
+3. a `user` step that holds the opening message, with `extra.kind` set to
+   `history_transfer_prompt`.
+
+The steps in items 1 and 2 have `"is_copied_context": true`. The step in item 3
+does not. The runner sends the opening message as the agent's first request in
+the new run, so no step for the initial prompt follows it.
+
+The trajectory's root `extra` holds `history_transfer` with five fields:
+`source_run_id`, `source_round_end` (the last source round in the history),
+`source_agent_id`, `source_model` and `source_provider`.
+
+In `signal_game/1795538090`, `transferred_history_player_a.json` holds 197
+messages: 98 responses, 97 messages of tool results, and 2 messages with prompts.
+The export writes them as 100 copied steps. Each tool result goes into the step of
+its call. The first message holds the system prompt and the source's initial
+prompt, which become two steps. The last message is the opening message, which is
+step 101. The 117 steps after it were played in the run.
 
 ## Checking a file against the spec
 

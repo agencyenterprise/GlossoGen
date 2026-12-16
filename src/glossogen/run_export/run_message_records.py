@@ -20,6 +20,11 @@ transform the difference is the experiment.
 A canvas drawing has no text: both text columns write the drawing out as its
 size and painted pixels, ``pixels`` counts them, and the text scores are empty.
 
+A derived run's log opens with the events it copied from its source run, logged before
+the run's own events start. Its messages are exported with the rest and marked
+``copied_from_source``, so a table pooling a source with its derived runs can leave
+the copies out.
+
 The three per-message numbers are recomputed here rather than read from a report.
 They are deterministic, stdlib-only, and defined per message, while a report
 carries only their run-level mean. Surprisal (`perplexity`,
@@ -43,6 +48,7 @@ from glossogen.evaluation.metric_core.pristine_text_index import (
 from glossogen.models.event import MessageSent
 from glossogen.run_export.message_event_scan import scan_message_events
 from glossogen.run_export.message_repetition_sidecar import read_repetition_by_message_id
+from glossogen.run_storage.derivation_manifest_reader import own_events_start
 from glossogen.run_storage.run_file_paths import event_log_path
 from glossogen.run_storage.run_summary_models import RunSummary
 from glossogen.scenario_contract.primary_channel_resolution import resolve_recorded_primary_channels
@@ -62,6 +68,7 @@ class ExportMessage(NamedTuple):
     sender_agent_id: str
     sender_display_name: str
     timestamp: datetime
+    copied_from_source: bool
     text: str
     delivered_text: str
     chars: int | None
@@ -135,6 +142,7 @@ def load_run_messages(summary: RunSummary) -> RunMessages:
     )
     pristine = build_pristine_text_index(events=scan.send_results)
     repetition = read_repetition_by_message_id(run_dir=Path(summary.run_dir))
+    own_events_from = own_events_start(run_dir=Path(summary.run_dir))
     primary = resolve_recorded_primary_channels(
         scenario_name=summary.scenario_name,
         scenario_config=summary.scenario_config,
@@ -163,6 +171,9 @@ def load_run_messages(summary: RunSummary) -> RunMessages:
                 sender_agent_id=message.sender_agent_id,
                 sender_display_name=message.sender_display_name,
                 timestamp=message.timestamp,
+                copied_from_source=_is_copied(
+                    logged_at=event.timestamp, own_events_from=own_events_from
+                ),
                 text=content.text,
                 delivered_text=content.delivered_text,
                 chars=content.chars,
@@ -173,6 +184,13 @@ def load_run_messages(summary: RunSummary) -> RunMessages:
             )
         )
     return RunMessages(primary_resolved=primary.resolved, messages=messages)
+
+
+def _is_copied(logged_at: datetime, own_events_from: datetime | None) -> bool:
+    """Whether an event was logged before the run's own events start, so copied from a source."""
+    if own_events_from is None:
+        return False
+    return logged_at < own_events_from
 
 
 def _message_content(event: MessageSent, pristine: dict[str, str]) -> MessageContent:

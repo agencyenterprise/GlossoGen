@@ -481,6 +481,14 @@ logged after it. A process killed before it logged an end leaves only that usage
 behind, so its round judge's calls and its unfinished agent cycles are not
 counted. A fork counts only its own spend, not the source's it was cloned from.
 
+The runs list and the run page show no cost when a run's spend is not known. The
+spend is not known in two cases. In the first, at least one of the run's agent
+responses was billed to a self-hosted model or to a model that the catalog does
+not know. A self-hosted model's GPU time is billed outside the platform. In the
+second, the run's responses logged no token usage and the run recorded no positive
+total. A finished run of the first kind still has a `total_cost_usd` in its
+`simulation_ended`. That number counts only the responses that had a price.
+
 The `evaluation_cost` block in the evaluation report is a different number: what the
 judge and probe calls of `glossogen evaluate` spent. A run scored with deterministic
 metrics only has `evaluation_cost.estimated_cost_usd` of `0.0` however much the

@@ -309,7 +309,7 @@ async def test_a_fork_counts_only_its_own_spend_on_every_surface(
     fork_log.write_bytes(b"\n".join(live_lines) + b"\n")
     listed = await scan_jsonl(file_path=fork_log)
     detail = await load_run_detail(log_path=fork_log, children=[])
-    assert listed.cost_usd == pytest.approx(own_tokens)
+    assert listed.spend.priced_usd == pytest.approx(own_tokens)
     assert detail.total_cost_usd == pytest.approx(own_tokens)
     assert detail.agent_token_usage.input_tokens + detail.agent_token_usage.output_tokens == (
         pytest.approx(own_tokens)

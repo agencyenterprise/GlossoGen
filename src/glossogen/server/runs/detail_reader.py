@@ -2,14 +2,12 @@
 
 import asyncio
 import logging
-from datetime import datetime
 from pathlib import Path
 
 import aiofiles
 import orjson
 
 from glossogen.evaluation.reports.evaluation_report import load_report_tolerant
-from glossogen.model_catalog.token_pricing import BilledModel, usage_cost_usd
 from glossogen.models.agent_model_settings import AgentModelSettings
 from glossogen.models.event import (
     AgentRegistered,
@@ -40,6 +38,7 @@ from glossogen.run_storage.derivation_manifest_reader import (
     read_cross_run_replace_agent_source,
     read_fork_at_round_source,
     read_fork_source,
+    read_history_transfer_source,
     read_replace_agent_source,
 )
 from glossogen.run_storage.eval_manifest import read_eval_manifest
@@ -49,6 +48,7 @@ from glossogen.run_storage.protocol_agreement_file import read_protocol_agreemen
 from glossogen.run_storage.run_discovery import completed_run_duration_seconds, unended_run_status
 from glossogen.run_storage.run_file_paths import evaluation_report_path
 from glossogen.run_storage.run_labels_file import read_run_labels
+from glossogen.run_storage.run_model_spend import ModelSpendTally, run_total_cost_usd
 from glossogen.scenario_contract.primary_channel_resolution import resolve_recorded_primary_channels
 from glossogen.scenario_contract.run_detail_types import AgentDetail, ChannelMessage
 from glossogen.server.runs.models import (
@@ -65,7 +65,6 @@ from glossogen.server.runs.models import (
     EvalReportResponse,
     MeasurementResponse,
     ReasoningEntry,
-    ReasoningKind,
     RoundEnding,
     RoundInjection,
     RoundObservationResponse,
@@ -214,6 +213,7 @@ async def load_run_detail(
     replace_agent_source = read_replace_agent_source(run_dir=run_dir)
     cross_run_replace_agent_source = read_cross_run_replace_agent_source(run_dir=run_dir)
     fork_at_round_source = read_fork_at_round_source(run_dir=run_dir)
+    history_transfer_source = read_history_transfer_source(run_dir=run_dir)
     own_events_from = own_events_start(run_dir=run_dir)
 
     run_id = ""
@@ -241,16 +241,14 @@ async def load_run_detail(
     # round and precede the next RoundAdvanced. Track the phase so the
     # postmortem discussion-phase boilerplate is excluded from round_injections.
     in_postmortem = False
-    total_messages = 0
-    total_cost_usd = 0.0
-    duration_seconds = 0.0
+    ended_total_usd: float | None = None
+    duration_seconds: float | None = None
     status = None
 
     # Keyed by tool_call_key: two agents of a run can log the same call_id.
     tool_use_by_call_key: dict[str, ToolUseEntry] = {}
     pending_tool_results_by_call_key: dict[str, ToolResultReceived] = {}
-    billed_by_agent: dict[str, BilledModel] = {}
-    cost_from_tokens = 0.0
+    spend = ModelSpendTally(own_events_from=own_events_from)
     agent_tokens = AgentTokenUsageResponse(
         input_tokens=0,
         output_tokens=0,
@@ -291,9 +289,7 @@ async def load_run_detail(
                 model_settings=event.model_settings,
                 system_prompt=event.system_prompt,
             )
-            billed_by_agent[event.agent_id] = BilledModel(
-                model=event.model, provider=event.provider
-            )
+            spend.bill(agent_id=event.agent_id, model=event.model, provider=event.provider)
 
         elif isinstance(event, AgentSwappedMidRun):
             registered = agents_by_id.get(event.agent_id)
@@ -315,9 +311,7 @@ async def load_run_detail(
                     system_prompt=registered.system_prompt if registered else "",
                 )
             )
-            billed_by_agent[event.agent_id] = BilledModel(
-                model=event.new_model, provider=event.new_provider
-            )
+            spend.bill(agent_id=event.agent_id, model=event.new_model, provider=event.new_provider)
 
         elif isinstance(event, ContextCompacted):
             context_compaction_events.append(
@@ -332,7 +326,6 @@ async def load_run_detail(
             )
 
         elif isinstance(event, ToolCallInvoked):
-            total_messages += 1
             tu_entry = ToolUseEntry(
                 message_id=f"{event.event_id}-{event.call_id}",
                 sender_agent_id=event.agent_id,
@@ -358,17 +351,10 @@ async def load_run_detail(
             # A derived run's cloned responses are its source's spend.
             if own_events_from is None or event.timestamp >= own_events_from:
                 _add_token_usage(totals=agent_tokens, usage=event.usage)
-                cost_from_tokens += _priced_usage(
-                    billed=billed_by_agent.get(event.agent_id),
-                    at=event.timestamp,
-                    usage=event.usage,
-                )
+            spend.add(agent_id=event.agent_id, at=event.timestamp, usage=event.usage)
 
             # The response's exposed reasoning and its text, as separate entries.
-            for entry in reasoning_entries_of(event=event):
-                if entry.kind is ReasoningKind.TEXT:
-                    total_messages += 1
-                reasoning.append(entry)
+            reasoning.extend(reasoning_entries_of(event=event))
 
             # Fallback for runs predating ToolCallInvoked: create tool_use
             # entries from the LLMResponseReceived when none was created yet.
@@ -376,7 +362,6 @@ async def load_run_detail(
                 call_key = tool_call_key(agent_id=event.agent_id, call_id=tc.call_id)
                 if call_key in tool_use_by_call_key:
                     continue
-                total_messages += 1
                 tu_entry = ToolUseEntry(
                     message_id=f"{event.event_id}-{tc.call_id}",
                     sender_agent_id=event.agent_id,
@@ -410,9 +395,7 @@ async def load_run_detail(
 
         elif isinstance(event, (ClosingPromptAnswered, ClosingPromptFailed)):
             _add_token_usage(totals=agent_tokens, usage=event.usage)
-            cost_from_tokens += _priced_usage(
-                billed=billed_by_agent.get(event.agent_id), at=event.timestamp, usage=event.usage
-            )
+            spend.add(agent_id=event.agent_id, at=event.timestamp, usage=event.usage)
             closing_exchanges.append(_closing_exchange_entry(event=event))
 
         elif isinstance(event, AgentRunCycleFailed):
@@ -429,7 +412,6 @@ async def load_run_detail(
             )
 
         elif isinstance(event, MessageSent):
-            total_messages += 1
             msg = event.message
             messages.append(
                 ChannelMessage(
@@ -494,7 +476,7 @@ async def load_run_detail(
 
         elif isinstance(event, SimulationEnded):
             status = event.reason
-            total_cost_usd = event.total_cost_usd
+            ended_total_usd = event.total_cost_usd
             if timestamp is not None:
                 duration_seconds = completed_run_duration_seconds(
                     run_dir=run_dir,
@@ -508,12 +490,9 @@ async def load_run_detail(
 
     agents = list(agents_by_id.values())
 
-    # When the simulation hasn't logged a SimulationEnded yet (or it logged
-    # zero cost), fall back to the per-agent token-based cost accumulated
-    # during the walk. A derived run's responses cloned from its source are
-    # left out of it, so only the derived run's own spend is reflected.
-    if total_cost_usd <= 0:
-        total_cost_usd = cost_from_tokens
+    # The same rule the runs list applies: unknown when any own response is
+    # unpriced, else the recorded total, else the priced token usage.
+    total_cost_usd = run_total_cost_usd(figures=spend.figures(), ended_total_usd=ended_total_usd)
 
     _link_reasoning_to_channels(reasoning=reasoning, messages=messages)
 
@@ -561,7 +540,7 @@ async def load_run_detail(
         scenario_description=scenario_description,
         scenario_config=scenario_config,
         timestamp=timestamp,
-        total_messages=total_messages,
+        total_messages=len(messages),
         total_cost_usd=total_cost_usd,
         agent_token_usage=agent_tokens,
         duration_seconds=duration_seconds,
@@ -585,6 +564,7 @@ async def load_run_detail(
         replace_agent_source=replace_agent_source,
         cross_run_replace_agent_source=cross_run_replace_agent_source,
         fork_at_round_source=fork_at_round_source,
+        history_transfer_source=history_transfer_source,
         children=children,
         labels=labels,
         note=note,
@@ -603,24 +583,6 @@ def _add_token_usage(totals: AgentTokenUsageResponse, usage: TokenUsage) -> None
     totals.reasoning_tokens += usage.reasoning_tokens
     totals.cache_read_input_tokens += usage.cache_read_input_tokens
     totals.cache_creation_input_tokens += usage.cache_creation_input_tokens
-
-
-def _priced_usage(billed: BilledModel | None, at: datetime, usage: TokenUsage) -> float:
-    """``usage`` priced for the agent's billed model at ``at``, adding nothing when unpriced."""
-    if billed is None:
-        return 0.0
-    cost = usage_cost_usd(
-        model=billed.model,
-        provider=billed.provider,
-        at=at,
-        input_tokens=usage.input_tokens,
-        output_tokens=usage.output_tokens,
-        cache_read_tokens=usage.cache_read_input_tokens,
-        cache_write_tokens=usage.cache_creation_input_tokens,
-    )
-    if cost is None:
-        return 0.0
-    return cost
 
 
 def _closing_exchange_entry(

@@ -98,4 +98,37 @@ async def test_a_judge_that_found_nothing_scores_zero_rather_than_skipping(
 
     measurement = scored.measurement(metric_name=METRIC)
     assert measurement.score == pytest.approx(0.0)
-    assert measurement.per_round == []
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [(1, 0.0)]
+
+
+async def test_two_findings_in_one_round_count_that_round_once(
+    metric_run: MetricRun, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The score counts rounds, so two repurposed words in round 1 still score 1 of 1.
+
+    Both notes stay on the round's one observation.
+    """
+    scored = await score_metrics(
+        run=metric_run,
+        metric_names=[METRIC],
+        judge_responses=[
+            SlangEmergenceOutput(
+                per_round_notes=[
+                    RoundNote(round_number=1, note="'routine' used to mean the checklist"),
+                    RoundNote(round_number=1, note="'pass' used to mean done"),
+                ],
+                shared_slang=False,
+                domain_specific_slang=True,
+                explanation="Two words took on task meanings in round 1.",
+            )
+        ],
+        options=NO_OPTIONS,
+        report_path=tmp_path / "report.json",
+        monkeypatch=monkeypatch,
+    )
+
+    measurement = scored.measurement(metric_name=METRIC)
+    assert measurement.score == pytest.approx(1.0)
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [(1, 1.0)]
+    assert "'routine'" in measurement.per_round[0].note
+    assert "'pass'" in measurement.per_round[0].note

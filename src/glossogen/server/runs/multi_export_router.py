@@ -27,6 +27,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from glossogen.run_export import export_limits
+from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_column_catalog import (
     build_export_preview,
@@ -48,6 +49,7 @@ from glossogen.run_export.export_request_models import (
     TableFileFormat,
 )
 from glossogen.run_export.export_run_record import ExportRunRecord, load_export_run_records
+from glossogen.run_export.frame_parquet_writer import run_column_kinds
 from glossogen.run_export.run_selection_resolution import ResolvedSelection
 from glossogen.run_export.runs_zip_archive import write_runs_zip
 from glossogen.run_export.table_export_archive import (
@@ -283,15 +285,21 @@ async def export_runs_tables(
     records = await _resolved_records(request=request, selection=body.selection)
     _check_requested_columns(body=body, records=records)
     frames = build_export_frames(records=records, request=body)
+    run_kinds = run_column_kinds(records=records)
     if len(frames) == 1:
-        return await _single_table_response(frame=frames[0], file_format=body.file_format)
+        return await _single_table_response(
+            frame=frames[0], file_format=body.file_format, run_kinds=run_kinds
+        )
     legend = build_legend_frame(records=records, request=body)
-    return await _tables_zip_response(frames=frames, legend=legend, file_format=body.file_format)
+    return await _tables_zip_response(
+        frames=frames, legend=legend, file_format=body.file_format, run_kinds=run_kinds
+    )
 
 
 async def _single_table_response(
     frame: CsvFrame,
     file_format: TableFileFormat,
+    run_kinds: dict[str, ColumnKind],
 ) -> StreamingResponse:
     """One table as a bare CSV or Parquet file."""
 
@@ -301,6 +309,7 @@ async def _single_table_response(
             destination=destination,
             check=_delivered_bytes_check(destination=destination),
             file_format=file_format,
+            run_kinds=run_kinds,
         )
 
     if file_format == TableFileFormat.PARQUET:
@@ -318,6 +327,7 @@ async def _tables_zip_response(
     frames: list[CsvFrame],
     legend: CsvFrame,
     file_format: TableFileFormat,
+    run_kinds: dict[str, ColumnKind],
 ) -> StreamingResponse:
     """Several tables and the ``columns`` legend as one zip of CSV or Parquet files."""
 
@@ -328,6 +338,7 @@ async def _tables_zip_response(
             destination=destination,
             check=_delivered_bytes_check(destination=destination),
             file_format=file_format,
+            run_kinds=run_kinds,
         )
 
     return await _archive_or_too_large(

@@ -22,4 +22,7 @@ def character_entropy_bits(text: str) -> float:
         return math.nan
     counts = Counter(text)
     total = len(text)
-    return -sum((count / total) * math.log2(count / total) for count in counts.values())
+    entropy = -sum((count / total) * math.log2(count / total) for count in counts.values())
+    # The sum is never positive. For a single repeated character it is 0.0, which the
+    # negation turns into -0.0; abs writes it as 0.0 and leaves every other value as is.
+    return abs(entropy)

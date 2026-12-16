@@ -22,6 +22,7 @@ from collections.abc import Iterator
 
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
+from glossogen.run_export.lineage_columns import COPIED_FROM_SOURCE_COLUMN, round_copied_cell
 from glossogen.run_export.metric_column_projection import (
     METRIC_COLUMN_PREFIX,
     METRIC_NOTE_COLUMN_PREFIX,
@@ -46,7 +47,7 @@ def round_level_header(
 ) -> list[str]:
     """Return the frame's column names in emission order."""
     header = run_context_header(columns=columns, repeat_run_columns=repeat_run_columns)
-    header.append(ROUND_NUMBER_COLUMN)
+    header.extend([ROUND_NUMBER_COLUMN, COPIED_FROM_SOURCE_COLUMN])
     header.extend(f"{METRIC_COLUMN_PREFIX}{name}" for name in metrics)
     if include_metric_summaries:
         header.extend(f"{METRIC_NOTE_COLUMN_PREFIX}{name}" for name in metrics)
@@ -82,7 +83,10 @@ def build_round_level_frame(
             )
 
             for round_number in round_numbers:
-                row = prefix + [str(round_number)]
+                row = prefix + [
+                    str(round_number),
+                    round_copied_cell(summary=record.summary, round_number=round_number),
+                ]
                 row.extend(
                     observation_value_cell(observation=observed.get(name, {}).get(round_number))
                     for name in wanted

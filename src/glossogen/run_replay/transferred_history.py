@@ -9,7 +9,8 @@ adds an agent's system prompt only to an empty history.
 
 The history is built once, at launch, and saved in the run directory. A resumed run
 and the protocol probes read it back and put it in front of what the agent did in
-the run itself. The ATIF export and the thread export do not read it.
+the run itself. The ATIF export opens a transferred seat's trajectory with it. The
+thread export does not read it.
 """
 
 import asyncio

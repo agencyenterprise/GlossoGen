@@ -111,8 +111,8 @@ def _check_destination(out_dir: Path) -> None:
 def _check_scenarios(summaries: list[RunSummary]) -> None:
     """Exit unless every selected run's scenario is loaded.
 
-    The dataset holds each scenario's event-log schema, and a scenario that this process
-    has not loaded has no schema for its own events.
+    The message table reads a run's primary channels and teams through its scenario's
+    code, so a scenario this process has not loaded leaves those columns empty.
     """
     scenario_names = sorted({summary.scenario_name for summary in summaries})
     missing = [
@@ -121,7 +121,7 @@ def _check_scenarios(summaries: list[RunSummary]) -> None:
     if missing:
         raise SystemExit(
             f"No scenario named {', '.join(missing)} is loaded, so the dataset cannot "
-            "describe those runs' own events. Load it with --scenarios before the "
+            "say which of those runs' channels are primary. Load it with --scenarios before the "
             "subcommand, or leave its runs out of the selection."
         )
 

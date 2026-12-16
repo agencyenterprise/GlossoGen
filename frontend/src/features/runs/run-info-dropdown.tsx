@@ -35,7 +35,7 @@ function buildStats({
   eventCount: number | null;
   agentCount: number;
   totalCostUsd: number | null;
-  durationSeconds: number;
+  durationSeconds: number | null;
   tokenUsage: AgentTokenUsage | null;
 }): Stat[] {
   const stats: Stat[] = [
@@ -50,7 +50,7 @@ function buildStats({
   if (totalCostUsd !== null && totalCostUsd > 0) {
     stats.push({ label: "Cost", value: formatCost(totalCostUsd) });
   }
-  if (durationSeconds > 0) {
+  if (durationSeconds !== null && durationSeconds > 0) {
     stats.push({ label: "Duration", value: formatDuration(durationSeconds) });
   }
   if (tokenUsage === null) {
@@ -141,9 +141,10 @@ export function RunInfoDropdown({
   eventCount: number | null;
   agentCount: number;
   agents: AgentDetail[] | null;
-  /** The run's spend, or null on a page that shows no cost. */
+  /** The run's spend, or null when it is not known or the page shows no cost. */
   totalCostUsd: number | null;
-  durationSeconds: number;
+  /** How long the run took, or null for a run that has not ended. */
+  durationSeconds: number | null;
   tokenUsage: AgentTokenUsage | null;
   align: "left" | "right";
 }) {

@@ -75,6 +75,7 @@ def make_summary(
         replace_agent_source=None,
         cross_run_replace_agent_source=None,
         fork_at_round_source=None,
+        history_transfer_source=None,
         models=sorted({agent.model for agent in agents}),
         provider=agents[0].provider,
         agent_models=agents,

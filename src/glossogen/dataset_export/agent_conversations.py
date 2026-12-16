@@ -11,6 +11,10 @@ The rows are built from the ATIF trajectories, so a swapped seat has one row per
 generation and a step that the agent received as history from another run is marked
 ``is_copied_context``. The other agents' channel messages and the scenario's briefings
 appear where that agent read them: as the results of its own tool calls.
+
+A tool call that the log holds no result for is left out of the conversation, though
+its ATIF step keeps it. The chat format needs every call answered, and an agent that
+resumed after such a call was sent its history without it.
 """
 
 from typing import Literal
@@ -151,25 +155,25 @@ def _plain_message(role: Literal["system", "user"], step: AtifStep) -> ChatMessa
 
 
 def _assistant_message(step: AtifStep) -> ChatMessage:
-    """An agent step's text, reasoning and tool calls."""
-    tool_calls = None
-    if step.tool_calls:
-        tool_calls = [
-            ChatToolCall(
-                id=call.tool_call_id,
-                type="function",
-                function=ChatFunctionCall(
-                    name=call.function_name,
-                    arguments=orjson.dumps(call.arguments).decode("utf-8"),
-                ),
-            )
-            for call in step.tool_calls
-        ]
+    """An agent step's text, reasoning and the tool calls that have a result."""
+    answered = {result.tool_call_id for result in step_tool_results(step=step)}
+    tool_calls = [
+        ChatToolCall(
+            id=call.tool_call_id,
+            type="function",
+            function=ChatFunctionCall(
+                name=call.function_name,
+                arguments=orjson.dumps(call.arguments).decode("utf-8"),
+            ),
+        )
+        for call in step.tool_calls or []
+        if call.tool_call_id in answered
+    ]
     return ChatMessage(
         role="assistant",
         content=step.message,
         reasoning_content=step.reasoning_content,
-        tool_calls=tool_calls,
+        tool_calls=tool_calls or None,
         tool_call_id=None,
         name=None,
         step_id=step.step_id,

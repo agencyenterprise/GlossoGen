@@ -102,4 +102,4 @@ async def test_a_judge_that_found_nothing_scores_zero_rather_than_skipping(
 
     measurement = scored.measurement(metric_name=METRIC)
     assert measurement.score == pytest.approx(0.0)
-    assert measurement.per_round == []
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [(1, 0.0)]

@@ -32,6 +32,7 @@ from glossogen.run_export.export_request_models import (
     TableFileFormat,
 )
 from glossogen.run_export.export_run_record import load_export_run_records
+from glossogen.run_export.frame_parquet_writer import run_column_kinds
 from glossogen.run_export.runs_zip_archive import write_runs_zip
 from glossogen.run_export.table_export_archive import (
     build_export_frames,
@@ -315,7 +316,11 @@ async def handle_export(args: argparse.Namespace) -> None:
     frames = build_export_frames(records=records, request=request)
     legend = build_legend_frame(records=records, request=request)
     written = write_frames_to_directory(
-        frames=frames, legend=legend, out_dir=out_dir, file_format=request.file_format
+        frames=frames,
+        legend=legend,
+        out_dir=out_dir,
+        file_format=request.file_format,
+        run_kinds=run_column_kinds(records=records),
     )
     for path in written:
         print(path)

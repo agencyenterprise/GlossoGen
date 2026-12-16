@@ -176,8 +176,10 @@ round can therefore have a correct answer.
   judge marked wrong. Rounds without a judged answer are left out. The metric's
   summary text says how many rounds had no judged answer. A run without a judged
   answer has no measurement.
-- `plan_leaked` is 1 when any round was a leak round, and 0 otherwise. A run that
-  opened no round has no measurement.
+- `plan_leaked` is 1 when any round was a leak round, and 0 otherwise. Its
+  per-round values are 1 for a round the leak judge ruled a leak and 0 for a
+  round it ruled not a leak. A run in which the leak judge checked no round has no
+  measurement.
 
 Limits of the measures:
 

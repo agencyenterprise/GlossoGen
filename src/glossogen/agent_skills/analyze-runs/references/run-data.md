@@ -25,7 +25,7 @@ A local run lives in `<runs dir>/<scenario>/<run id>/`. The files that an analys
 | `llm_response_received` | an agent's reasoning (`thinking`), text, tool calls and token `usage` |
 | `round_result_recorded` | whether the round succeeded, and why |
 | `round_ended` | what ended the round (`trigger`) |
-| `simulation_ended` | why the run ended (`reason`: `scenario_complete`, `error` or `killed`), and the run's `total_messages` and `total_cost_usd`. A resumed run logs one per process, and the last one holds the total. A run without it has not finished |
+| `simulation_ended` | why the run ended (`reason`: `scenario_complete`, `error` or `killed`), and the run's `total_messages` and `total_cost_usd`. A resumed run logs one per process, and the last one holds the total. A run without it has not finished. The `total_messages` in it is the count that the last process to end recorded. That count can be lower than the number of `message_sent` events in the log. The runs list and the exports count the events |
 | events named after the scenario | the scenario's own records, often including each round's ground truth |
 
 A model's reasoning is in the log only when its provider returned it. An empty `thinking` does not show that the model did not reason.

@@ -156,6 +156,33 @@ async def test_a_mid_run_swap_to_another_model_starts_in_its_round(tmp_path: Pat
     assert await _played(run_dir=run_dir) == played
 
 
+async def test_an_agent_swapped_mid_run_carries_the_model_it_played_last(tmp_path: Path) -> None:
+    run_dir = tmp_path / "1700000000"
+    _write_run(
+        run_dir=run_dir,
+        events=[
+            _registered(
+                agent_id="left", model="claude-opus-5-5", provider="anthropic", thinking=None
+            ),
+            _advanced(round_number=1),
+            _swapped(
+                agent_id="left",
+                model="gpt-5.6-luna",
+                provider="openai",
+                model_settings=None,
+                round_number=1,
+            ),
+        ],
+    )
+
+    summary = await _summary(run_dir=run_dir)
+
+    assert [(agent.model, agent.provider) for agent in summary.agent_models] == [
+        ("gpt-5.6-luna", "openai")
+    ]
+    assert summary.models == ["gpt-5.6-luna"]
+
+
 async def test_a_swap_to_the_same_model_adds_nothing(tmp_path: Path) -> None:
     run_dir = tmp_path / "1700000000"
     _write_run(

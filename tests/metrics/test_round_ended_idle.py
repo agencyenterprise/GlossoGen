@@ -54,4 +54,6 @@ async def test_the_timeout_counterpart_stays_at_zero(
 
     measurement = scored.measurement(metric_name="round_ended_timeout")
     assert measurement.score == pytest.approx(0.0)
-    assert measurement.per_round == []
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [
+        (number, 0.0) for number in range(1, ROUND_COUNT + 1)
+    ]

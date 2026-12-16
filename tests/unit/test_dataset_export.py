@@ -20,7 +20,18 @@ import pyarrow.parquet as pq
 import pytest
 from huggingface_hub import DatasetCard
 
+from glossogen.atif_export.atif_models import (
+    AtifAgent,
+    AtifFinalMetrics,
+    AtifObservation,
+    AtifObservationResult,
+    AtifStep,
+    AtifStepSource,
+    AtifToolCall,
+    AtifTrajectory,
+)
 from glossogen.cli.cli_entry import main
+from glossogen.dataset_export.agent_conversations import agent_conversations_table
 from glossogen.dataset_export.runs_folder_paths import RunsFolderPaths
 from glossogen.models.agent_model_settings import AgentModelSettings
 from glossogen.models.event import (
@@ -306,6 +317,62 @@ def test_an_agent_conversation_is_chat_messages(dataset_dir: Path) -> None:
     assert (tool["tool_call_id"], tool["name"], tool["content"]) == ("c1", "send_message", "sent")
 
 
+def _agent_step(calls: list[str], answered: list[str]) -> AtifStep:
+    return AtifStep(
+        step_id=1,
+        timestamp=None,
+        source=AtifStepSource.AGENT,
+        message="",
+        model_name="claude-sonnet-4-6",
+        reasoning_content=None,
+        tool_calls=[
+            AtifToolCall(tool_call_id=call, function_name="read_notifications", arguments={})
+            for call in calls
+        ],
+        observation=AtifObservation(
+            results=[AtifObservationResult(source_call_id=call, content="") for call in answered]
+        ),
+        metrics=None,
+        is_copied_context=True,
+        llm_call_count=1,
+        extra={},
+    )
+
+
+def test_a_tool_call_with_no_logged_result_is_left_out_of_the_conversation() -> None:
+    """The chat format needs every call answered; the ATIF step still holds the call."""
+    trajectory = AtifTrajectory(
+        schema_version="ATIF-v1.8",
+        session_id=RUN_ID,
+        trajectory_id="t1",
+        agent=AtifAgent(
+            name="glossogen",
+            version="1",
+            model_name="claude-sonnet-4-6",
+            tool_definitions=[],
+            extra={"agent_id": "field_observer", "provider": "anthropic"},
+        ),
+        steps=[
+            _agent_step(calls=["c1", "c2"], answered=["c1"]),
+            _agent_step(calls=["c3"], answered=[]),
+        ],
+        final_metrics=AtifFinalMetrics(
+            total_prompt_tokens=None,
+            total_completion_tokens=None,
+            total_cached_tokens=None,
+            total_cost_usd=None,
+            total_steps=2,
+        ),
+        extra={"scenario_name": "veyru", "generation": 1},
+    )
+
+    messages = agent_conversations_table(trajectories=[trajectory]).to_pylist()[0]["messages"]
+
+    calls = [[call["id"] for call in message["tool_calls"] or []] for message in messages]
+    assert calls == [["c1"], [], []]
+    assert [message["role"] for message in messages] == ["assistant", "tool", "assistant"]
+
+
 # --- the other files ------------------------------------------------------------
 
 
@@ -316,12 +383,6 @@ def test_raw_files_and_trajectories_are_copied_without_the_debug_log(dataset_dir
     assert (run_folder / f"{SCENARIO}_report.json").is_file()
     assert (run_folder / "atif" / "field_observer.json").is_file()
     assert not (run_folder / f"{SCENARIO}_debug.jsonl").exists()
-
-
-def test_each_scenario_gets_its_event_log_schema(dataset_dir: Path) -> None:
-    schema = orjson.loads((dataset_dir / "event_schemas" / f"{SCENARIO}.schema.json").read_bytes())
-
-    assert "SimulationStarted" in schema["$defs"]
 
 
 # --- refusals -------------------------------------------------------------------

@@ -46,8 +46,7 @@ GUID covers every version.
 |---|---|
 | `README.md` | the dataset card |
 | `data/<table>.parquet` | one file per table |
-| `raw/<scenario_name>/<run_dir_name>/` | the files at the top of each run's folder: its event log, evaluation report, labels and manifests. One ATIF file per agent is under `atif/`. |
-| `event_schemas/<scenario_name>.schema.json` | the JSON Schema of each line of that scenario's event log |
+| `raw/<scenario_name>/<run_dir_name>/` | the files at the top of each run's folder: its event log, evaluation report, labels and manifests. One ATIF file per agent generation is under `atif/`. |
 
 An ATIF file records one agent's steps in the Agent Trajectory Interchange Format;
 [ATIF export](atif-export.md) describes how the export builds it.
@@ -149,6 +148,10 @@ message comes from. `is_copied_context` is true for history that the agent recei
 from another run. The other agents' messages and the scenario's briefings appear
 where the agent read them, as the results of its own tool calls.
 
+A tool call that has no result in the log is left out of `messages`. Its ATIF step
+still holds it. Such a call is one that was still open when a derived run cut its
+source's history, and the agent that resumed was sent its history without it.
+
 ## Before publishing
 
 **Read the raw files for secrets and local paths.** The export removes the
@@ -165,8 +168,9 @@ the cache file `run_summary_cache.json`, `.git`, and symlinks. An event log or a
 manifest can name a host or an endpoint.
 
 **Load every scenario that the selection holds.** If a selected run belongs to a
-scenario that is not loaded, the command stops before it writes anything. The
-event schema of that scenario would otherwise miss the scenario's own event types.
+scenario that is not loaded, the command stops before it writes anything. Without
+the scenario's code, the message table's `is_primary_channel` and `team_id` columns
+would be empty for its runs.
 A built-in scenario loads without a flag. A scenario from another package loads with
 `glossogen --scenarios <source> export-dataset ...`, where `<source>` is a folder, a
 `.py` file or a module name, as described in

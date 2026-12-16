@@ -23,12 +23,13 @@ from collections.abc import Iterator
 from glossogen.run_export.agent_identity_columns import (
     AgentIdentity,
     agent_model_by_id,
-    roster_identity,
+    identity_in_round,
 )
 from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_cell_text import render_number
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
+from glossogen.run_export.lineage_columns import COPIED_FROM_SOURCE_COLUMN
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
 from glossogen.run_export.run_message_records import ExportMessage, load_run_messages
@@ -50,7 +51,8 @@ MESSAGE_COLUMN_KINDS: dict[str, ColumnKind] = {
     "sender_model": ColumnKind.STRING,
     "sender_provider": ColumnKind.STRING,
     "sender_display_name": ColumnKind.STRING,
-    "message_timestamp": ColumnKind.STRING,
+    "message_timestamp": ColumnKind.TIMESTAMP,
+    COPIED_FROM_SOURCE_COLUMN: ColumnKind.BOOL,
     "chars": ColumnKind.INT64,
     "pixels": ColumnKind.INT64,
     "character_entropy_bits": ColumnKind.FLOAT64,
@@ -61,6 +63,10 @@ MESSAGE_COLUMN_KINDS: dict[str, ColumnKind] = {
 }
 
 MESSAGE_COLUMNS: tuple[str, ...] = tuple(MESSAGE_COLUMN_KINDS)
+
+# Every message has both texts, so an empty cell in these is an empty message rather
+# than a missing value.
+MESSAGE_TEXT_COLUMNS: tuple[str, ...] = ("text", "delivered_text")
 
 
 # The numeric columns a reader needs a unit for. The rest are identifiers or
@@ -105,6 +111,7 @@ def _message_cells(
         sender.provider,
         message.sender_display_name,
         message.timestamp.isoformat(),
+        str(message.copied_from_source),
         _render_count(value=message.chars),
         _render_count(value=message.pixels),
         render_number(value=message.character_entropy_bits),
@@ -151,7 +158,10 @@ def build_message_level_frame(
                 yield prefix + _message_cells(
                     message=message,
                     primary_resolved=run_messages.primary_resolved,
-                    sender=roster_identity(agent=roster.get(message.sender_agent_id)),
+                    sender=identity_in_round(
+                        agent=roster.get(message.sender_agent_id),
+                        round_number=message.round_number,
+                    ),
                 )
 
     return CsvFrame(

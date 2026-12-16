@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from glossogen.testing.metric_harness import NO_OPTIONS, MetricRun, score_metrics
-from tests.metrics.conftest import METRIC_RUN_GROUP
+from tests.metrics.conftest import METRIC_RUN_GROUP, ROUND_COUNT
 
 pytestmark = METRIC_RUN_GROUP
 
@@ -25,7 +25,8 @@ async def test_a_clean_run_scores_zero_and_still_reports(
     This metric is on the other side of the line from
     `round_success_after_resume`: the count is legitimately zero, so the report
     records it. Dropping the entry would make "no refusals" and "never
-    evaluated" the same thing in the corpus.
+    evaluated" the same thing in the corpus. The same holds per round: every
+    round the run played has a zero.
     """
     scored = await score_metrics(
         run=metric_run,
@@ -38,6 +39,8 @@ async def test_a_clean_run_scores_zero_and_still_reports(
 
     measurement = scored.measurement(metric_name=METRIC)
     assert measurement.score == pytest.approx(0.0)
-    assert measurement.per_round == []
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [
+        (number, 0.0) for number in range(1, ROUND_COUNT + 1)
+    ]
     assert measurement.per_agent == []
     assert scored.judge.calls == []

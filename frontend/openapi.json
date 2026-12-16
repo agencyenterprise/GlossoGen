@@ -2267,7 +2267,7 @@
           "played"
         ],
         "title": "AgentModelSummary",
-        "description": "Per-agent model and provider info for run summary display.\n\n``model`` and ``provider`` are what the agent was last registered with.\n``played`` is every model the agent played, in order, each from the round\nit started: the registered model, then each mid-run swap or replacement\nthat changed it. A swap to the model and reasoning effort already playing\nadds nothing."
+        "description": "Per-agent model and provider info for run summary display.\n\n``model`` and ``provider`` are what the agent played last: its last\nregistration, or a later mid-run swap.\n``played`` is every model the agent played, in order, each from the round\nit started: the registered model, then each mid-run swap or replacement\nthat changed it. A swap to the model and reasoning effort already playing\nadds nothing."
       },
       "AgentObservation": {
         "properties": {
@@ -4571,7 +4571,14 @@
             "title": "Total Messages"
           },
           "total_cost_usd": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Total Cost Usd"
           },
           "labels": {
@@ -4632,7 +4639,7 @@
           "headline_measurements"
         ],
         "title": "DerivedRunReference",
-        "description": "One child run derived from the parent currently being viewed.\n\nA child is any run whose timeline parent is this run: created via\n``replace-agent`` (``derivation_type == \"replace_agent\"``),\n``fork-at-round`` (``\"fork_at_round\"``), or\n``cross-run-replace-agent`` with this run as source A\n(``\"cross_run_replace_agent\"``). Source-B-only usage is not represented.\n``after_round`` is the fork boundary and ``rounds_after`` the number of\nnew rounds the child plays past it."
+        "description": "One child run derived from the parent currently being viewed.\n\nA child is any run whose timeline parent is this run: created via\n``replace-agent`` (``derivation_type == \"replace_agent\"``),\n``fork-at-round`` (``\"fork_at_round\"``), or\n``cross-run-replace-agent`` with this run as source A\n(``\"cross_run_replace_agent\"``). Source-B-only usage is not represented.\n``after_round`` is the fork boundary and ``rounds_after`` the number of\nnew rounds the child plays past it. ``total_messages`` and ``total_cost_usd``\nare the child's run summary values, with the meaning :class:`RunSummary` gives\nthem."
       },
       "DimensionFilter": {
         "properties": {
@@ -5460,6 +5467,62 @@
         "title": "HealthStatus",
         "description": "Health check status values."
       },
+      "HistoryTransferSeat": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "source_agent_id": {
+            "type": "string",
+            "title": "Source Agent Id"
+          },
+          "source_model": {
+            "type": "string",
+            "title": "Source Model"
+          },
+          "source_provider": {
+            "type": "string",
+            "title": "Source Provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "source_agent_id",
+          "source_model",
+          "source_provider"
+        ],
+        "title": "HistoryTransferSeat",
+        "description": "One seat of a history-transfer run and the source agent whose history it carries."
+      },
+      "HistoryTransferSource": {
+        "properties": {
+          "source_run_id": {
+            "type": "string",
+            "title": "Source Run Id"
+          },
+          "source_round_end": {
+            "type": "integer",
+            "title": "Source Round End"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryTransferSeat"
+            },
+            "type": "array",
+            "title": "Seats"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_run_id",
+          "source_round_end",
+          "seats"
+        ],
+        "title": "HistoryTransferSource",
+        "description": "Provenance for a run whose agents started with histories built in another run.\n\nThe run is a fresh run, possibly of another scenario, and its log holds only\nits own events. ``source_round_end`` is the last source round whose events\nfeed the transferred histories. ``seats`` lists the transferred seats; a seat\nnot listed started without a history."
+      },
       "ImportBundleResponse": {
         "properties": {
           "run_id": {
@@ -6027,7 +6090,7 @@
           "per_agent"
         ],
         "title": "Measurement",
-        "description": "Numeric measurement result for a single metric applied to a run.\n\n``score`` is the metric's overall scalar (mean, fraction, count, ...).\n``score_unit`` is a free-form human-readable label describing what\n``score`` represents. ``summary`` is a one-line rollup.\n``per_round`` and ``per_agent`` carry structured breakdowns that\ndownstream tools can plot or filter without re-parsing strings."
+        "description": "Numeric measurement result for a single metric applied to a run.\n\n``score`` is the metric's overall scalar (mean, fraction, count, ...).\n``score_unit`` is a free-form human-readable label describing what\n``score`` represents. ``summary`` is a one-line rollup.\n``per_round`` and ``per_agent`` carry structured breakdowns that\ndownstream tools can plot or filter without re-parsing strings.\n``per_round`` holds one observation per judged round, with no round number\nrepeated, so its length is the number of rounds behind ``score``."
       },
       "MeasurementResponse": {
         "properties": {
@@ -7454,7 +7517,7 @@
           "note"
         ],
         "title": "RoundObservation",
-        "description": "One round's structured contribution to a Measurement.\n\nA metric only emits a RoundObservation for rounds it has something to\nsay about. Pure metrics (perplexity, mlu) emit one per round with\nmessages; flag-style metrics (neologism, round_ended_idle) emit one\nper round where the phenomenon fired."
+        "description": "One round's structured contribution to a Measurement.\n\nA metric emits exactly one RoundObservation for each round it judged,\nincluding a round where it found nothing: that round carries the metric's\nno-finding value (``0.0`` for a flag or a count). A round the metric did not\njudge, such as a round with no messages for a message-size metric, has no\nobservation, because missing is not zero."
       },
       "RoundObservationResponse": {
         "properties": {
@@ -7587,7 +7650,14 @@
             "$ref": "#/components/schemas/AgentTokenUsageResponse"
           },
           "duration_seconds": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Duration Seconds"
           },
           "status": {
@@ -7725,6 +7795,16 @@
               }
             ]
           },
+          "history_transfer_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryTransferSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "labels": {
             "items": {
               "type": "string"
@@ -7821,7 +7901,14 @@
             "title": "Scenario Extras"
           },
           "total_cost_usd": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Total Cost Usd"
           },
           "evaluation": {
@@ -7871,6 +7958,7 @@
           "replace_agent_source",
           "cross_run_replace_agent_source",
           "fork_at_round_source",
+          "history_transfer_source",
           "labels",
           "note",
           "round_endings",
@@ -7883,7 +7971,7 @@
           "children"
         ],
         "title": "RunDetailResponse",
-        "description": "Full detail of a simulation run, with its cost, its evaluation report and its derived runs."
+        "description": "Full detail of a simulation run, with its cost, its evaluation report and its derived runs.\n\n``total_cost_usd`` is None when the run's spend is not known, as in :class:`RunSummary`."
       },
       "RunListResponse": {
         "properties": {
@@ -7960,11 +8048,25 @@
             "title": "Total Messages"
           },
           "total_cost_usd": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Total Cost Usd"
           },
           "duration_seconds": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Duration Seconds"
           },
           "status": {
@@ -8030,6 +8132,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ForkAtRoundSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history_transfer_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryTransferSource"
               },
               {
                 "type": "null"
@@ -8107,6 +8219,7 @@
           "replace_agent_source",
           "cross_run_replace_agent_source",
           "fork_at_round_source",
+          "history_transfer_source",
           "models",
           "provider",
           "agent_models",
@@ -8117,7 +8230,7 @@
           "evaluation_content_hash"
         ],
         "title": "RunSummary",
-        "description": "Summary of a single simulation run for the runs list endpoint.\n\n``evaluation_scores`` holds every measurement in the run's evaluation report,\nin report order. It is empty when ``has_evaluation`` is false and null when\nthe report exists but could not be read or parsed. ``round_results`` holds\none tally per team the scenario judged, and is empty for a scenario that\njudges no rounds."
+        "description": "Summary of a single simulation run for the runs list endpoint.\n\n``evaluation_scores`` holds every measurement in the run's evaluation report,\nin report order. It is empty when ``has_evaluation`` is false and null when\nthe report exists but could not be read or parsed. ``round_results`` holds\none tally per team the scenario judged, and is empty for a scenario that\njudges no rounds.\n\n``total_messages`` is the number of ``message_sent`` events in the run's log.\nA derived run's log opens with the events it copied from its source, so its\ncount includes the source's messages up to the derivation point.\n\n``duration_seconds`` is None for a run whose log has no ``SimulationEnded``.\n\n``total_cost_usd`` is the run's own model spend in USD, events a derived run\ncopied from its source left out. It is None when the spend is not known:\nwhen any of the run's own model responses was billed to a model the price\ntable lacks, and when the run logged no token usage and recorded no positive\ntotal. A self-hosted model's tokens cost 0, because its GPU time is billed\nelsewhere. A run with some priced and some unpriced\nresponses is None rather than the sum of the priced ones."
       },
       "SSEAgentConnected": {
         "properties": {

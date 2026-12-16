@@ -57,3 +57,17 @@ it("leaves the cost out when the run recorded none rather than claiming zero", (
 it("is null when the run recorded nothing at all", () => {
   expect(resolveRunDetailLine(runSummary({ agent_models: agents(1) }))).toBeNull();
 });
+
+it("leaves out a cost the server does not know", () => {
+  const line = resolveRunDetailLine(runSummary({ duration_seconds: 90, total_cost_usd: null }));
+
+  expect(line).toBe("1m 30s");
+});
+
+it("leaves out the duration of a run that has not ended", () => {
+  const line = resolveRunDetailLine(
+    runSummary({ status: "error", duration_seconds: null, total_cost_usd: 2.75 })
+  );
+
+  expect(line).toBe("$2.75");
+});

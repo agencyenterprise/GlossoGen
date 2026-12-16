@@ -10,6 +10,14 @@ from pathlib import Path
 
 import pytest
 
+from glossogen.evaluation.metrics.round_ended.trigger_detection import find_postmortem_end_triggers
+from glossogen.models.event import (
+    PostmortemEnded,
+    PostmortemStarted,
+    RoundAdvanced,
+    SimulationEvent,
+)
+from glossogen.models.round_end_trigger import RoundEndTrigger
 from glossogen.testing.metric_harness import NO_OPTIONS, MetricRun, score_metrics
 from tests.metrics.conftest import METRIC_RUN_GROUP, ROUND_COUNT
 
@@ -38,7 +46,9 @@ async def test_it_counts_the_phases_the_clock_cut_off(
 
     measurement = scored.measurement(metric_name=METRIC)
     assert measurement.score == pytest.approx(float(ROUND_COUNT))
-    assert sorted(o.round_number for o in measurement.per_round) == list(range(1, ROUND_COUNT + 1))
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [
+        (number, 1.0) for number in range(1, ROUND_COUNT + 1)
+    ]
     assert scored.judge.calls == []
 
 
@@ -61,3 +71,36 @@ async def test_a_run_with_no_postmortem_writes_no_measurement(
     )
 
     assert scored.report.measurements == []
+
+
+def test_an_older_run_takes_each_postmortem_ending_from_the_next_advance() -> None:
+    """Before `postmortem_ended`, the advance after a postmortem recorded how it ended.
+
+    Round 1's postmortem went idle and round 2's timed out; both are judged. The
+    fork's opening advance after round 3 ended nothing, and round 3's postmortem
+    has no other record, so it is left out rather than counted as not timed out.
+    """
+    events: list[SimulationEvent] = [
+        PostmortemStarted(round_number=1),
+        RoundAdvanced(round_number=2, trigger=RoundEndTrigger.ALL_AGENTS_IDLE),
+        PostmortemStarted(round_number=2),
+        RoundAdvanced(round_number=3, trigger=RoundEndTrigger.POSTMORTEM_TIMEOUT),
+        PostmortemStarted(round_number=3),
+        RoundAdvanced(round_number=4, trigger=RoundEndTrigger.FORK_AFTER_ROUND),
+    ]
+
+    assert find_postmortem_end_triggers(events=events) == {
+        1: RoundEndTrigger.ALL_AGENTS_IDLE,
+        2: RoundEndTrigger.POSTMORTEM_TIMEOUT,
+    }
+
+
+def test_a_postmortem_ended_event_wins_over_the_advance() -> None:
+    """`postmortem_ended` is the authoritative record when the log has it."""
+    events: list[SimulationEvent] = [
+        PostmortemStarted(round_number=1),
+        PostmortemEnded(round_number=1, trigger=RoundEndTrigger.POSTMORTEM_TIMEOUT),
+        RoundAdvanced(round_number=2, trigger=RoundEndTrigger.ALL_AGENTS_IDLE),
+    ]
+
+    assert find_postmortem_end_triggers(events=events) == {1: RoundEndTrigger.POSTMORTEM_TIMEOUT}

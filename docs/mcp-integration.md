@@ -66,7 +66,7 @@ means signing in again.
 |---|---|
 | `list_scenarios` | Available scenarios with their knobs presets, metrics and supported models |
 | `list_runs` | Paginated, filterable by scenario, model, fork status, run status and labels |
-| `get_run_metadata` | Agents, channels, configuration, evaluation summary, labels, and lineage: `parent_run_id` plus `fork_source`, `replace_agent_source`, `fork_at_round_source` and `cross_run_replace_agent_source` |
+| `get_run_metadata` | Agents, channels, configuration, evaluation summary, labels, and lineage: `parent_run_id` plus `fork_source`, `replace_agent_source`, `fork_at_round_source`, `cross_run_replace_agent_source` and `history_transfer_source` |
 | `list_derived_runs` | Every run derived from a parent, with derivation type, round boundaries and headline scores |
 | `get_run` | Full content with messages; opt-in reasoning, tool use, debug logs, system prompts |
 | `get_knobs_schema` | A scenario's knobs JSON Schema plus its preset names |

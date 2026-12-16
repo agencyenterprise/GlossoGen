@@ -28,6 +28,7 @@ from collections.abc import Iterator
 from glossogen.run_export.agent_identity_columns import agent_model_by_id
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
+from glossogen.run_export.lineage_columns import COPIED_FROM_SOURCE_COLUMN, round_copied_cell
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
 from glossogen.run_export.run_message_records import ExportInjection, load_run_injections
@@ -59,10 +60,16 @@ def round_context_header(
 ) -> list[str]:
     """Return the frame's column names in emission order."""
     header = run_context_header(columns=columns, repeat_run_columns=repeat_run_columns)
-    header.append(ROUND_NUMBER_COLUMN)
-    header.extend(f"{INJECTION_COLUMN_PREFIX}{agent_id}" for agent_id in agent_ids)
-    header.extend(f"{POSTMORTEM_INJECTION_COLUMN_PREFIX}{agent_id}" for agent_id in agent_ids)
+    header.extend([ROUND_NUMBER_COLUMN, COPIED_FROM_SOURCE_COLUMN])
+    header.extend(injection_column_names(agent_ids=agent_ids))
     return header
+
+
+def injection_column_names(agent_ids: list[str]) -> list[str]:
+    """The briefing columns for ``agent_ids``: each agent's main phase, then postmortem."""
+    names = [f"{INJECTION_COLUMN_PREFIX}{agent_id}" for agent_id in agent_ids]
+    names.extend(f"{POSTMORTEM_INJECTION_COLUMN_PREFIX}{agent_id}" for agent_id in agent_ids)
+    return names
 
 
 def _cells_by_round(
@@ -103,10 +110,7 @@ def build_round_context_frame(
     events are held at a time.
     """
     agent_ids = agent_ids_in(records=records)
-    injection_columns = [f"{INJECTION_COLUMN_PREFIX}{agent_id}" for agent_id in agent_ids]
-    injection_columns.extend(
-        f"{POSTMORTEM_INJECTION_COLUMN_PREFIX}{agent_id}" for agent_id in agent_ids
-    )
+    injection_columns = injection_column_names(agent_ids=agent_ids)
     known = set(injection_columns)
 
     def rows() -> Iterator[list[str]]:
@@ -136,7 +140,10 @@ def build_round_context_frame(
                     )
                 yield (
                     prefix
-                    + [str(round_number)]
+                    + [
+                        str(round_number),
+                        round_copied_cell(summary=record.summary, round_number=round_number),
+                    ]
                     + [cells.get(column, "") for column in injection_columns]
                 )
 

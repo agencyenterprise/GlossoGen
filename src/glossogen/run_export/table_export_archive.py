@@ -27,11 +27,12 @@ already compressed, so the zip stores them as they are.
 
 import logging
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import IO
 
 from glossogen.run_export.agent_level_frame import AGENT_COLUMNS, build_agent_level_frame
+from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.csv_frame_writer import write_frame
 from glossogen.run_export.export_column_catalog import build_export_preview
@@ -44,6 +45,7 @@ from glossogen.run_export.export_request_models import (
 )
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.frame_parquet_writer import write_frame_as_parquet
+from glossogen.run_export.lineage_columns import COPIED_FROM_SOURCE_COLUMN
 from glossogen.run_export.message_level_frame import (
     MESSAGE_COLUMN_UNITS,
     MESSAGE_COLUMNS,
@@ -56,7 +58,11 @@ from glossogen.run_export.metric_column_projection import (
     METRIC_SUMMARY_COLUMN_PREFIX,
     METRIC_UNIT_COLUMN_PREFIX,
 )
-from glossogen.run_export.round_context_frame import build_round_context_frame
+from glossogen.run_export.round_context_frame import (
+    agent_ids_in,
+    build_round_context_frame,
+    injection_column_names,
+)
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN, build_round_level_frame
 from glossogen.run_export.run_level_frame import build_run_level_frame
 
@@ -127,16 +133,17 @@ def build_export_frames(
 
 # Which structural columns each table adds, in the order that table emits them.
 _STRUCTURAL_COLUMNS: dict[ExportFrame, tuple[str, ...]] = {
-    ExportFrame.ROUND_LEVEL: (ROUND_NUMBER_COLUMN,),
+    ExportFrame.ROUND_LEVEL: (ROUND_NUMBER_COLUMN, COPIED_FROM_SOURCE_COLUMN),
     ExportFrame.AGENT_LEVEL: AGENT_COLUMNS,
     ExportFrame.MESSAGE_LEVEL: MESSAGE_COLUMNS,
-    ExportFrame.ROUND_CONTEXT: (ROUND_NUMBER_COLUMN,),
+    ExportFrame.ROUND_CONTEXT: (ROUND_NUMBER_COLUMN, COPIED_FROM_SOURCE_COLUMN),
 }
 
 
-def _structural_rows(request: TableExportRequest) -> list[list[str]]:
+def _structural_rows(request: TableExportRequest, agent_ids: list[str]) -> list[list[str]]:
     """Describe the columns each requested table emits on every one of its rows.
 
+    The round-context table adds a briefing column per agent in ``agent_ids``.
     ``runs_with_value`` is left empty rather than set to the run count: these are
     not filled per run, so a coverage number would be answering a question nobody
     asked of them.
@@ -144,7 +151,10 @@ def _structural_rows(request: TableExportRequest) -> list[list[str]]:
     rows: list[list[str]] = []
     seen: set[str] = set()
     for frame in request.frames:
-        for column in _STRUCTURAL_COLUMNS.get(frame, ()):
+        columns = list(_STRUCTURAL_COLUMNS.get(frame, ()))
+        if frame == ExportFrame.ROUND_CONTEXT:
+            columns.extend(injection_column_names(agent_ids=agent_ids))
+        for column in columns:
             if column in seen:
                 continue
             seen.add(column)
@@ -214,7 +224,7 @@ def build_legend_frame(records: list[ExportRunRecord], request: TableExportReque
             )
         )
 
-    rows.extend(_structural_rows(request=request))
+    rows.extend(_structural_rows(request=request, agent_ids=agent_ids_in(records=records)))
 
     return CsvFrame(
         name="columns",
@@ -229,11 +239,13 @@ def write_frames_to_zip(
     destination: IO[bytes],
     check: Callable[[], None],
     file_format: TableFileFormat,
+    run_kinds: Mapping[str, ColumnKind],
 ) -> None:
     """Write every frame plus the legend into one zip, in ``file_format``.
 
-    ``check`` is called periodically during the write and is expected to raise if the
-    export has grown too large.
+    ``run_kinds`` types the run columns of a Parquet export, from
+    :func:`run_column_kinds`. ``check`` is called periodically during the write and is
+    expected to raise if the export has grown too large.
     """
     compression = zipfile.ZIP_DEFLATED
     if file_format == TableFileFormat.PARQUET:
@@ -246,6 +258,7 @@ def write_frames_to_zip(
                     frame=frame,
                     destination=entry,
                     file_format=file_format,
+                    run_kinds=run_kinds,
                     check=check,
                     scratch_check=check_table_scratch_bytes,
                 )
@@ -257,12 +270,14 @@ def write_single_frame(
     destination: IO[bytes],
     check: Callable[[], None],
     file_format: TableFileFormat,
+    run_kinds: Mapping[str, ColumnKind],
 ) -> None:
     """Write one frame as a bare file in ``file_format``, with the same periodic check."""
     row_count = _write_table(
         frame=frame,
         destination=destination,
         file_format=file_format,
+        run_kinds=run_kinds,
         check=check,
         scratch_check=check_table_scratch_bytes,
     )
@@ -276,6 +291,7 @@ def write_frames_to_directory(
     legend: CsvFrame,
     out_dir: Path,
     file_format: TableFileFormat,
+    run_kinds: Mapping[str, ColumnKind],
 ) -> list[Path]:
     """Write every frame plus the legend into ``out_dir``; return the written paths.
 
@@ -291,6 +307,7 @@ def write_frames_to_directory(
                     frame=frame,
                     destination=handle,
                     file_format=file_format,
+                    run_kinds=run_kinds,
                     check=None,
                     scratch_check=None,
                 )
@@ -312,16 +329,21 @@ def _write_table(
     frame: CsvFrame,
     destination: IO[bytes],
     file_format: TableFileFormat,
+    run_kinds: Mapping[str, ColumnKind],
     check: Callable[[], None] | None,
     scratch_check: Callable[[int], None] | None,
 ) -> int:
     """Write one table into ``destination`` in ``file_format`` and return its row count.
 
-    ``scratch_check`` applies to Parquet only, which types its columns from a scratch file.
+    ``run_kinds`` and ``scratch_check`` apply to Parquet only, which types its columns.
     """
     if file_format == TableFileFormat.PARQUET:
         return write_frame_as_parquet(
-            frame=frame, destination=destination, check=check, scratch_check=scratch_check
+            frame=frame,
+            destination=destination,
+            run_kinds=run_kinds,
+            check=check,
+            scratch_check=scratch_check,
         )
     row_count, _ = write_frame(frame=frame, destination=destination, check=check)
     return row_count

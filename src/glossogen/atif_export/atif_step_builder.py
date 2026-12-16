@@ -20,16 +20,25 @@ from glossogen.models.event import (
     AgentRunCycleFailed,
     ContextCompacted,
     LLMResponseReceived,
+    ToolCallInvoked,
     ToolResultReceived,
 )
 from glossogen.models.event_base import TokenUsage
 
 
 class RunnerPromptKind(str, Enum):
-    """Which runner prompt opened a cycle."""
+    """Which runner prompt opened a cycle.
+
+    ``HISTORY_TRANSFER`` is the message that opens a history-transfer run after the
+    transferred history: the new run's system prompt and initial prompt in one.
+    """
 
     INITIAL = "initial_prompt"
     CONTINUE = "continue_prompt"
+    HISTORY_TRANSFER = "history_transfer_prompt"
+
+
+UNLOGGED_RESPONSE_KIND = "unlogged_response"
 
 
 def copied_flag(copied: bool) -> bool | None:
@@ -155,6 +164,56 @@ def build_agent_step(
         metrics=build_step_metrics(usage=event.usage, cost_usd=cost_usd),
         is_copied_context=copied_flag(copied=copied),
         llm_call_count=llm_call_count,
+        extra=extra,
+    )
+
+
+def build_unlogged_response_step(
+    step_id: int,
+    invocation: ToolCallInvoked,
+    result: ToolResultReceived | None,
+    model_name: str,
+    failed_cycles: list[AgentRunCycleFailed],
+    copied: bool,
+) -> AtifStep:
+    """A tool call whose model response the log does not hold, and the result it returned.
+
+    The step holds what the call's own events record: the call, its result when one
+    was logged, and the time it was invoked. It has no text, reasoning or metrics,
+    and ``extra.kind`` is ``unlogged_response``. ``failed_cycles`` are recorded on it
+    as on any agent step.
+    """
+    extra: dict[str, object] = {
+        "kind": UNLOGGED_RESPONSE_KIND,
+        "round_number": invocation.round_number,
+    }
+    if failed_cycles:
+        extra["failed_cycles"] = failed_cycle_records(failures=failed_cycles)
+    observation: AtifObservation | None = None
+    if result is not None:
+        observation = AtifObservation(
+            results=[
+                AtifObservationResult(source_call_id=invocation.call_id, content=result.result)
+            ]
+        )
+    return AtifStep(
+        step_id=step_id,
+        timestamp=invocation.timestamp.isoformat(),
+        source=AtifStepSource.AGENT,
+        message="",
+        model_name=model_name,
+        reasoning_content=None,
+        tool_calls=[
+            AtifToolCall(
+                tool_call_id=invocation.call_id,
+                function_name=invocation.tool_name,
+                arguments=invocation.arguments,
+            )
+        ],
+        observation=observation,
+        metrics=None,
+        is_copied_context=copied_flag(copied=copied),
+        llm_call_count=None,
         extra=extra,
     )
 

@@ -34,7 +34,10 @@ side by side, so a model can be fitted to it directly.
 
 Over REST and from the Export dialog, one table comes back as a bare file. Two or more
 come back as a zip with a `columns` legend naming each column's family, its
-unit where it has one, and how many runs filled it. `glossogen export` writes the
+unit where it has one, and how many runs filled it. A metric's unit in the legend is
+the unit that every run's measurement shares. Units often end with the run's own
+counts, such as `(7/15)`. When those counts differ between runs, the legend drops
+them. `glossogen export` writes the
 legend beside the tables in `--out` whatever the number of tables. That coverage count matters because a blank is ambiguous: a knob a
 scenario never declared and a knob it declared as null both render empty. The
 legend is what says which columns were sparse. It lists every metric column the
@@ -44,7 +47,20 @@ measurement rather than make one.
 
 `agent_level.csv` is keyed on the run's registered agents rather than on what
 the metrics reported. It is the roster of who ran under which model even when no
-metric has a per-agent number to add.
+metric has a per-agent number to add. `agent_model` is the model that the agent
+played last. An agent that played more than one model also has
+`agent_models_played`, which lists each model with the round where it started, for
+example `opus from round 1, gpt-5.4 from round 15`. A swap or a replace-agent run
+changes an agent's model, and a derived run keeps the rounds that the source's model
+played. An agent's metric value covers every round of the run, whichever model
+played it, so grouping the agent table by `agent_model` gives the last model the
+rounds that an earlier model played.
+
+`round_level.csv` and `round_context.csv` carry `copied_from_source` on each row.
+It is `True` for a round that a derived run copied whole from its source: rounds 1
+to `lineage.after_round` of a replace-agent, cross-run replace-agent or fork-at-round
+run. It is `False` for each round of a run that copied no rounds. A fork cuts its
+source at a message rather than at a round, so its cells are empty.
 
 `repeat_run_columns` copies the run context onto every row of the round, agent
 and message tables, so each row stands alone without a join back to
@@ -58,15 +74,21 @@ and a metric name.
 
 | Prefix | Holds |
 |---|---|
-| *(none)* | `run_id`, `scenario_name`, and run metadata: `run_dir_name`, `run_dir`, status, timestamp, round reached, message count, cost, duration, provider, models, labels, `model_class`, `has_evaluation`, `has_note` |
+| *(none)* | `run_id`, `scenario_name`, and run metadata: `run_dir_name`, `run_dir`, status, timestamp, round reached, message count, cost, duration, `provider`, `model_changes`, models, labels, `model_class`, `has_evaluation`, `has_note` |
 | `knob.` | the run's recorded `scenario_config`, flattened |
 | `label.` | labels of the form `key=value`, split out (`budget=800` becomes `label.budget` = `800`) |
 | `label_flag.` | bare tags, `True` where the run carries one (`baseline_oss` becomes `label_flag.baseline_oss`) |
-| `agent_model.` / `agent_provider.` / `agent_role.` | one column per agent id |
-| `lineage.` | where a derived run came from, plus `derivation_type` |
+| `agent_model.` / `agent_provider.` / `agent_role.` | one column per agent id; the model and provider are the ones that the agent played last |
+| `lineage.` | where a derived run came from. `derivation_type` names the kind: `fork`, `replace_agent`, `cross_run_replace_agent`, `fork_at_round` or `history_transfer`. A history-transfer run fills `lineage.source_run_id`, `lineage.source_round_end` and `lineage.seats`, a JSON list of the transferred seats |
 | `metric.` | one column per evaluator |
 | `metric_rounds.` | how many rounds that evaluator reported, the denominator behind a fraction |
 | `metric_unit.` / `metric_summary.` / `metric_note.` | with `--include-metric-summaries`: each metric's unit and one-line summary on the run table, its per-observation note on the round and agent tables |
+
+`total_messages` counts the run's `message_sent` events, the ones a derived run
+copied from its source included. `total_cost_usd` is empty when any of the run's own
+responses has no known price, or when the run logged no usage. A model missing
+from the price table has no known price. A self-hosted model's tokens cost 0. `duration_seconds` is empty for a run that never
+logged `simulation_ended`.
 
 Neither the knob columns nor the metric columns come from a list anyone
 maintains: knobs come from what each run recorded, metrics from the names its
@@ -78,6 +100,10 @@ into dotted keys, so `model_overrides` becomes
 `knob.model_overrides.field_observer.model`. A list stays one column of compact
 JSON: a list like `scheduled_events` varies in length per run, and exploding it
 by index would invent columns that mean different things in different rows.
+
+`provider` lists every provider that the run's agents played on, sorted.
+`model_changes` lists each agent that played more than one model, with each model
+and the round where it started. It is empty when no agent changed model.
 
 `model_class` is `open`, `closed`, or `mixed`, read from the providers the run's
 agents used, each classified by its weights in the
@@ -110,6 +136,14 @@ lets `cbind(successes, failures) ~ ...` skip parsing the unit string. A
 `metric_rounds` of `0` means a run-level score with nothing per round. Empty
 means the metric did not run.
 
+A metric reports one value for each round that it judged, `0.0` included. Reports
+written before that rule left out some rounds where the metric found nothing, and
+listed some rounds once per finding. For those reports a blank round cell can mean
+`0`, and `metric_rounds` counts only the rounds that the report lists. A round listed
+more than once becomes one cell: its values are added up and its notes are joined.
+`metric_rounds` counts that round once. Evaluating the run again writes a report
+under the current rule.
+
 ### Cells a spreadsheet would misread
 
 This section covers CSV only. Parquet keeps every cell as written.
@@ -120,16 +154,17 @@ are legal in quoted CSV and both break line-oriented tools.
 A cell beginning `=`, `+`, `@`, or a tab is prefixed with an apostrophe, which a
 spreadsheet reads as "this is text" and does not display. Without it, a judge
 note beginning `@ notation established ...` renders as `#NAME?` and is lost with
-no indication. A leading `-` is left alone, since it is far more often a negative
-number.
+no indication. A cell beginning `-` gets the apostrophe too, unless the cell is a
+number. So `-1.5` stays as it is, and a briefing that begins `--- NEW ROUND ---` is
+prefixed.
 
 ### CSV or Parquet
 
 In a CSV file every cell is text. In a Parquet file each column has a type.
 
 The columns that the export defines itself have a declared type: counts are
-integers, measures and costs are floats, flags are booleans, and ids, names,
-timestamps and text are strings. A metric's score column is a float column, and its
+integers, measures and costs are floats, flags are booleans, the run's `timestamp`
+and `message_timestamp` are UTC timestamps, and ids, names and text are strings. A metric's score column is a float column, and its
 round count column is an integer column. The values can still widen a declared
 type: an integer column that holds a decimal value is written as a float column.
 
@@ -137,13 +172,17 @@ These columns are strings whatever values they hold: the per-agent model, provid
 and role columns, each metric's note, summary and unit, and the briefing columns.
 
 Every other column, such as a knob, label or lineage column, takes its type from its
-values. A column is boolean, integer or float when every filled cell parses as that
-type, and a mix of integers and floats is a float column. The export reads a cell as
-a number only if the number, written out again, is the same text. So a column that
-holds `007` or `1.50` is a string column. `nan` and `inf` are floats.
+values. A column is boolean, integer, float or timestamp when every filled cell
+parses as that type, and a mix of integers and floats is a float column. The export
+reads a cell as a number or a time only if the value, written out again, is the same
+text. So a column that holds `007` or `1.50` is a string column. `nan` and `inf` are
+floats. A time must end in `+00:00`, because a Parquet timestamp keeps the moment in
+UTC and drops the offset it was written with. `lineage.forked_at` is a timestamp
+column this way.
 
-A blank cell is a null. A column of this last kind with no filled cell is a string
-column. So the type of such a column can differ between two exports that select
+A blank cell is a null. The exception is `text` and `delivered_text`: every message
+has both, so a blank cell there is an empty message and stays an empty string. A
+column of the last kind with no filled cell is a string column. So the type of such a column can differ between two exports that select
 different runs.
 
 ### `message_level.csv`
@@ -158,17 +197,25 @@ scores.
 | `round_number`, `channel_id`, `message_index_in_round` | where in the run it sits; the index restarts per round and channel |
 | `is_primary_channel`, `team_id` | from the scenario's `get_primary_channels`; both empty when it could not be resolved |
 | `message_id`, `message_timestamp` | from the message event |
+| `copied_from_source` | `True` for a message that a derived run copied from its source run, logged before the run's own events start |
 | `sender_agent_id`, `sender_display_name` | from the message event |
-| `sender_role`, `sender_model`, `sender_provider` | resolved from the run's roster, which the message event does not carry |
+| `sender_role`, `sender_model`, `sender_provider` | resolved from the run's roster, which the message event does not carry; the model and provider are the ones that the sender played in the message's round |
 | `text` | what the sender composed; for a canvas drawing, its size and every painted pixel written out, in both text columns |
 | `delivered_text` | what the channel delivered, which differs under a transform like veyru's noise |
 | `chars` | `len(text)`, the per-message value `mean_chars_per_message` averages; empty for a canvas drawing |
 | `pixels` | the painted pixels of a canvas drawing; empty for a text message |
-| `character_entropy_bits`, `gzip_compression_ratio` | recomputed here with the same helpers those metrics use; empty for a canvas drawing |
-| `repetition_factor` | joined by `message_id` from the `language_repetition` sidecar, empty when the metric never ran |
+| `character_entropy_bits`, `gzip_compression_ratio` | recomputed here with the same helpers those metrics use; empty for a canvas drawing and for a message with no text |
+| `repetition_factor` | joined by `message_id` from the `language_repetition` sidecar, empty when the metric never ran or did not score the message |
 
 Every channel is exported, so filter on `is_primary_channel` rather than having
-the export decide. Surprisal is not
+the export decide. To leave out the messages that derived runs copied, filter on
+`copied_from_source`.
+
+The table holds `message_sent` events only. In some scenarios the agents send
+nothing through a channel and act through other tools, such as moves on a grid,
+radio transmissions or files. For those runs the table has no rows and
+`total_messages` is `0`. Their tool calls are in the agents' trajectories and in the
+event log. Surprisal is not
 recomputed here, because it needs the `metrics-ml` extra a browsing server does
 not install. Its per-round means are on `round_level.csv`.
 

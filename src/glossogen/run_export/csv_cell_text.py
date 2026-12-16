@@ -23,8 +23,9 @@ begin `@ notation established: '@B' means ...`, and Excel renders a cell startin
 with `@` as `#NAME?`, losing the note without saying so. Such cells are prefixed
 with an apostrophe, which Excel treats as "this is text" and does not display.
 
-`-` is deliberately not guarded: a leading minus is far more often a negative
-number than a formula.
+A leading `-` is guarded unless the cell is a number. A negative number keeps its
+minus, and a cell such as `--- NEW ROUND ---`, which a spreadsheet would also read as
+a formula, gets the apostrophe.
 
 Floats keep their full repr. Rounding to a fixed number of decimals here would
 silently discard precision a metric computed.
@@ -50,13 +51,15 @@ _NEWLINE_RE = re.compile(r"\r\n|\r|\n")
 
 MULTI_VALUE_SEPARATOR = "; "
 
-# `-` is absent on purpose: see the module docstring.
 _FORMULA_LEAD_CHARS = ("=", "+", "@", "\t")
+_NUMBER_RE = re.compile(r"-(?:inf|[0-9]+\.?[0-9]*(?:e[-+]?[0-9]+)?|\.[0-9]+(?:e[-+]?[0-9]+)?)")
 
 
 def guard_spreadsheet_formula(text: str) -> str:
     """Prefix an apostrophe when a spreadsheet would read the cell as a formula."""
     if text.startswith(_FORMULA_LEAD_CHARS):
+        return f"'{text}"
+    if text.startswith("-") and _NUMBER_RE.fullmatch(text) is None:
         return f"'{text}"
     return text
 

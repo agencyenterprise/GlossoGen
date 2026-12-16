@@ -45,6 +45,8 @@ from glossogen.server.mcp.models import (
     McpGetKnobsSchemaResult,
     McpGetRunResult,
     McpHeadlineMeasurement,
+    McpHistoryTransferSeat,
+    McpHistoryTransferSource,
     McpListDerivedRunsResult,
     McpListRunsResult,
     McpListScenariosResult,
@@ -205,6 +207,26 @@ def _cross_run_source_of(run: RunSummary) -> McpCrossRunReplaceAgentSource | Non
     )
 
 
+def _history_transfer_source_of(run: RunSummary) -> McpHistoryTransferSource | None:
+    """Convert a run's history-transfer provenance, or None if no seat carries a history."""
+    source = run.history_transfer_source
+    if source is None:
+        return None
+    return McpHistoryTransferSource(
+        source_run_id=source.source_run_id,
+        source_round_end=source.source_round_end,
+        seats=[
+            McpHistoryTransferSeat(
+                agent_id=seat.agent_id,
+                source_agent_id=seat.source_agent_id,
+                source_model=seat.source_model,
+                source_provider=seat.source_provider,
+            )
+            for seat in source.seats
+        ],
+    )
+
+
 def _derived_run_to_entry(reference: DerivedRunReference) -> McpDerivedRun:
     """Convert a DerivedRunReference to an McpDerivedRun."""
     return McpDerivedRun(
@@ -318,7 +340,12 @@ Pass `agent_id` to narrow them to one agent.
 `parent_run_id` (the timeline parent for derived runs, else null).
 - `get_run_metadata` carries full lineage provenance: `parent_run_id` plus \
 the structured `fork_source` / `replace_agent_source` / \
-`fork_at_round_source` / `cross_run_replace_agent_source` (at most one set).
+`fork_at_round_source` / `cross_run_replace_agent_source` (at most one set). \
+`history_transfer_source` names the run a fresh run's agents took their \
+histories from; such a run has no `parent_run_id`.
+- `total_cost_usd` is null when a run's spend is not known (a self-hosted or \
+unpriced model, or no token usage logged), and `duration_seconds` is null for \
+a run that has not ended.
 - `parent_run_id` reflects the run's registered timeline parent. Lineage \
 grouping labels like `src=<run_id>` are separate orchestrator tags that may \
 span an entire experiment family, so they can match more runs than \
@@ -437,6 +464,7 @@ async def _tool_get_run_metadata(run_id: str) -> McpRunMetadata:
         replace_agent_source=_replace_agent_source_of(run=run),
         fork_at_round_source=_fork_at_round_source_of(run=run),
         cross_run_replace_agent_source=_cross_run_source_of(run=run),
+        history_transfer_source=_history_transfer_source_of(run=run),
         parent_run_id=timeline_parent_run_id(summary=run),
         labels=run.labels,
         evaluation=await _load_evaluation_measurements(run_summary=run),
@@ -514,6 +542,7 @@ async def _tool_get_run(
             replace_agent_source=detail.replace_agent_source,
             cross_run_replace_agent_source=detail.cross_run_replace_agent_source,
             fork_at_round_source=detail.fork_at_round_source,
+            history_transfer_source=detail.history_transfer_source,
             children=detail.children,
             labels=detail.labels,
             note=detail.note,
