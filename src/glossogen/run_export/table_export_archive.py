@@ -1,10 +1,10 @@
 """Assembling the requested frames, and delivering them as a zip or a directory.
 
-A multi-frame export is a zip carrying a `columns.csv` legend alongside the
-tables. The legend records each column's family and how many runs filled it,
-which is the recoverable half of a blank cell: a knob a scenario never declared
-and a knob it declared as null both render empty, and only the legend says which
-columns were sparse.
+Each table is written as CSV or as Parquet. A multi-frame export is a zip carrying a
+`columns` legend alongside the tables. The legend records each column's family and
+how many runs filled it, which is the recoverable half of a blank cell: a knob a
+scenario never declared and a knob it declared as null both render empty, and only
+the legend says which columns were sparse.
 
 It covers every metric column the tables carry: the score, the `metric_rounds`
 denominator, and with summaries on, the unit, summary and note text. The text
@@ -17,8 +17,12 @@ every row of their table by construction, but they do carry the units: nothing
 else in the export says that `character_entropy_bits` is bits per character or
 that `repetition_factor` counts encodings per information unit.
 
-A single-frame export is the bare CSV, so a double-click opens it. It has no
+A single-frame export is the bare file, so a double-click opens a CSV. It has no
 legend, which is the tradeoff a caller accepts by asking for one table.
+
+The zip and the single file are downloads, so they check their size as they grow. A
+Parquet table also checks the scratch file that types its columns. Parquet files are
+already compressed, so the zip stores them as they are.
 """
 
 import logging
@@ -31,9 +35,15 @@ from glossogen.run_export.agent_level_frame import AGENT_COLUMNS, build_agent_le
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.csv_frame_writer import write_frame
 from glossogen.run_export.export_column_catalog import build_export_preview
+from glossogen.run_export.export_limits import check_table_scratch_bytes
 from glossogen.run_export.export_preview_models import ExportMetricColumn
-from glossogen.run_export.export_request_models import ExportFrame, TableExportRequest
+from glossogen.run_export.export_request_models import (
+    ExportFrame,
+    TableExportRequest,
+    TableFileFormat,
+)
 from glossogen.run_export.export_run_record import ExportRunRecord
+from glossogen.run_export.frame_parquet_writer import write_frame_as_parquet
 from glossogen.run_export.message_level_frame import (
     MESSAGE_COLUMN_UNITS,
     MESSAGE_COLUMNS,
@@ -217,42 +227,101 @@ def write_frames_to_zip(
     frames: list[CsvFrame],
     legend: CsvFrame,
     destination: IO[bytes],
-    check: Callable[[], None] | None,
+    check: Callable[[], None],
+    file_format: TableFileFormat,
 ) -> None:
-    """Write every frame plus the legend into one zip.
+    """Write every frame plus the legend into one zip, in ``file_format``.
 
     ``check`` is called periodically during the write and is expected to raise if the
-    export has grown too large. ``None`` writes without a ceiling.
+    export has grown too large.
     """
-    with zipfile.ZipFile(destination, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for frame in list(frames) + [legend]:
-            with archive.open(f"{frame.name}.csv", mode="w") as entry:
-                row_count, frame_bytes = write_frame(frame=frame, destination=entry, check=check)
-            logger.info("Wrote %s.csv (%d rows, %d bytes)", frame.name, row_count, frame_bytes)
+    compression = zipfile.ZIP_DEFLATED
+    if file_format == TableFileFormat.PARQUET:
+        compression = zipfile.ZIP_STORED
+    with zipfile.ZipFile(destination, mode="w", compression=compression) as archive:
+        for frame in [*frames, legend]:
+            name = table_file_name(frame=frame, file_format=file_format)
+            with archive.open(name=name, mode="w", force_zip64=True) as entry:
+                row_count = _write_table(
+                    frame=frame,
+                    destination=entry,
+                    file_format=file_format,
+                    check=check,
+                    scratch_check=check_table_scratch_bytes,
+                )
+            logger.info("Wrote %s (%d rows)", name, row_count)
 
 
 def write_single_frame(
     frame: CsvFrame,
     destination: IO[bytes],
-    check: Callable[[], None] | None,
+    check: Callable[[], None],
+    file_format: TableFileFormat,
 ) -> None:
-    """Write one frame as a bare CSV, with the same periodic check."""
-    row_count, frame_bytes = write_frame(frame=frame, destination=destination, check=check)
-    logger.info("Wrote %s.csv (%d rows, %d bytes)", frame.name, row_count, frame_bytes)
+    """Write one frame as a bare file in ``file_format``, with the same periodic check."""
+    row_count = _write_table(
+        frame=frame,
+        destination=destination,
+        file_format=file_format,
+        check=check,
+        scratch_check=check_table_scratch_bytes,
+    )
+    logger.info(
+        "Wrote %s (%d rows)", table_file_name(frame=frame, file_format=file_format), row_count
+    )
 
 
 def write_frames_to_directory(
     frames: list[CsvFrame],
     legend: CsvFrame,
     out_dir: Path,
+    file_format: TableFileFormat,
 ) -> list[Path]:
-    """Write every frame plus the legend into ``out_dir``; return the written paths."""
+    """Write every frame plus the legend into ``out_dir``; return the written paths.
+
+    A table whose write fails is deleted; the tables written before it stay.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
-    for frame in list(frames) + [legend]:
-        path = out_dir / f"{frame.name}.csv"
-        with path.open("wb") as handle:
-            row_count, _ = write_frame(frame=frame, destination=handle, check=None)
+    for frame in [*frames, legend]:
+        path = out_dir / table_file_name(frame=frame, file_format=file_format)
+        try:
+            with path.open("wb") as handle:
+                row_count = _write_table(
+                    frame=frame,
+                    destination=handle,
+                    file_format=file_format,
+                    check=None,
+                    scratch_check=None,
+                )
+        except BaseException:
+            logger.exception("Writing %s failed; deleting it", path)
+            path.unlink(missing_ok=True)
+            raise
         logger.info("Wrote %s (%d rows)", path, row_count)
         written.append(path)
     return written
+
+
+def table_file_name(frame: CsvFrame, file_format: TableFileFormat) -> str:
+    """The file name of one table: its name and the format's extension."""
+    return f"{frame.name}.{file_format.value}"
+
+
+def _write_table(
+    frame: CsvFrame,
+    destination: IO[bytes],
+    file_format: TableFileFormat,
+    check: Callable[[], None] | None,
+    scratch_check: Callable[[int], None] | None,
+) -> int:
+    """Write one table into ``destination`` in ``file_format`` and return its row count.
+
+    ``scratch_check`` applies to Parquet only, which types its columns from a scratch file.
+    """
+    if file_format == TableFileFormat.PARQUET:
+        return write_frame_as_parquet(
+            frame=frame, destination=destination, check=check, scratch_check=scratch_check
+        )
+    row_count, _ = write_frame(frame=frame, destination=destination, check=check)
+    return row_count

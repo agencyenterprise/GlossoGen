@@ -6,8 +6,9 @@ with, so each event's fields, types and docstring are as this glossogen version 
 them. Older logs can lack a field that the schema marks as required, since the
 readers fill some fields in on such lines.
 
-A scenario that this process has not loaded has no schema for its own events, so a
-dataset holding its runs is refused rather than written with a partial schema.
+A scenario that this process has not loaded has no schema for its own events, so
+``glossogen export-dataset`` refuses a selection that holds its runs rather than write a
+partial schema.
 """
 
 from pathlib import Path
@@ -17,23 +18,6 @@ import orjson
 from glossogen.run_storage.event_parsing import run_event_parser
 
 EVENT_SCHEMAS_DIR_NAME = "event_schemas"
-
-
-class ScenariosNotLoaded(Exception):
-    """Raised when a dataset would hold runs of scenarios this process has not loaded."""
-
-
-def check_scenarios_loaded(scenario_names: list[str]) -> None:
-    """Raise :class:`ScenariosNotLoaded` naming every scenario in ``scenario_names`` not loaded."""
-    missing = [
-        name for name in scenario_names if not run_event_parser(scenario_name=name).scenario_loaded
-    ]
-    if missing:
-        raise ScenariosNotLoaded(
-            f"No scenario named {', '.join(missing)} is loaded, so the dataset cannot "
-            "describe those runs' own events. Load it with --scenarios before the "
-            "subcommand, or leave its runs out of the selection."
-        )
 
 
 def write_event_schemas(dataset_dir: Path, scenario_names: list[str]) -> None:

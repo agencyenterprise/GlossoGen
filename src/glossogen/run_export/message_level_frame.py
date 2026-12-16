@@ -29,6 +29,7 @@ from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_cell_text import render_number
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
+from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
 from glossogen.run_export.run_message_records import ExportMessage, load_run_messages
 
@@ -38,7 +39,7 @@ MESSAGE_LEVEL_FRAME_NAME = "message_level"
 
 # Each column's type in a Parquet export, in emission order.
 MESSAGE_COLUMN_KINDS: dict[str, ColumnKind] = {
-    "round_number": ColumnKind.INT64,
+    ROUND_NUMBER_COLUMN: ColumnKind.INT64,
     "channel_id": ColumnKind.STRING,
     "is_primary_channel": ColumnKind.BOOL,
     "team_id": ColumnKind.STRING,

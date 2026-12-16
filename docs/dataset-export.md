@@ -45,17 +45,21 @@ GUID covers every version.
 | Path | Holds |
 |---|---|
 | `README.md` | the dataset card |
-| `data/<table>/<table>.parquet` | one folder per table. A table over about 512 MiB of uncompressed data is split into numbered files, `<table>-NNNNN.parquet`. |
-| `raw/<scenario_name>/<run_dir_name>/` | each run's event log, evaluation report, labels and manifests, plus one ATIF file per agent under `atif/` |
+| `data/<table>.parquet` | one file per table |
+| `raw/<scenario_name>/<run_dir_name>/` | the files at the top of each run's folder: its event log, evaluation report, labels and manifests. One ATIF file per agent is under `atif/`. |
 | `event_schemas/<scenario_name>.schema.json` | the JSON Schema of each line of that scenario's event log |
 
 An ATIF file records one agent's steps in the Agent Trajectory Interchange Format;
 [ATIF export](atif-export.md) describes how the export builds it.
 
-The `raw/` folder holds the files that the [raw zip](exporting-runs.md#what-the-raw-zip-holds)
-holds without `--include-logs`, plus the `atif/` files. `raw/` has the layout of a
-runs directory, so `glossogen export --runs-dir ./veyru-dataset/raw` and the other
-commands that take `--runs-dir` read it.
+The `raw/` folder holds the top-level files that the
+[raw zip](exporting-runs.md#what-the-raw-zip-holds) holds without `--include-logs`,
+plus the `atif/` files. It leaves out the subfolders of each run's folder. Those hold
+what other tools wrote during the run, such as an agent harness's configuration, its
+machine identifiers and its installed plugins. The command logs how many files it
+left out. `raw/` has the layout of a runs directory, so
+`glossogen export --runs-dir ./veyru-dataset/raw` and the other commands that take
+`--runs-dir` read it.
 
 ## The card
 
@@ -148,15 +152,17 @@ where the agent read them, as the results of its own tool calls.
 ## Before publishing
 
 **Read the raw files for secrets and local paths.** The export removes the
-absolute path of the runs folder from the tables, the ATIF files and the raw files,
-and from the raw files' names. A path such as `/home/me/runs/veyru/1797426214`
-becomes `veyru/1797426214`. A path outside the runs folder stays as it is. The
-export leaves out the `run_dir` column. It leaves out the log files
-`*_debug.jsonl`, `*_stdout.log`, `*_start.log` and `eval_stdout.log`, the
-live-state files `stream.json` and `eval_in_progress.json`, the cache file
-`run_summary_cache.json`, `.git`, and symlinks. Apart from the path, it copies the
-other files of each run unchanged. An event log or a manifest can name a host or an
-endpoint.
+absolute path of the runs folder from the tables, the ATIF files and the raw text
+files, and from the raw files' names. A path such as `/home/me/runs/veyru/1797426214`
+becomes `veyru/1797426214`. A path outside the runs folder stays as it is. A binary
+file, one with a NUL byte in its first 8 KiB, is copied unchanged, because removing
+bytes from a database or an image breaks it.
+
+The export leaves out the `run_dir` column and the subfolders of each run's folder.
+It leaves out the log files `*_debug.jsonl`, `*_stdout.log`, `*_start.log` and
+`eval_stdout.log`, the live-state files `stream.json` and `eval_in_progress.json`,
+the cache file `run_summary_cache.json`, `.git`, and symlinks. An event log or a
+manifest can name a host or an endpoint.
 
 **Load every scenario that the selection holds.** If a selected run belongs to a
 scenario that is not loaded, the command stops before it writes anything. The

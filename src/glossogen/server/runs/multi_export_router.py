@@ -27,12 +27,6 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from glossogen.run_export import export_limits
-from glossogen.run_export.csv_export_archive import (
-    build_export_frames,
-    build_legend_frame,
-    write_frames_to_zip,
-    write_single_frame,
-)
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_column_catalog import (
     build_export_preview,
@@ -54,12 +48,14 @@ from glossogen.run_export.export_request_models import (
     TableFileFormat,
 )
 from glossogen.run_export.export_run_record import ExportRunRecord, load_export_run_records
-from glossogen.run_export.parquet_export_archive import (
-    write_frames_to_parquet_zip,
-    write_single_frame_as_parquet,
-)
 from glossogen.run_export.run_selection_resolution import ResolvedSelection
 from glossogen.run_export.runs_zip_archive import write_runs_zip
+from glossogen.run_export.table_export_archive import (
+    build_export_frames,
+    build_legend_frame,
+    write_frames_to_zip,
+    write_single_frame,
+)
 from glossogen.run_storage.knob_filter import KnobFilterValueError
 from glossogen.server.runs.archive_streaming_response import build_temp_file_archive_response
 from glossogen.server.runs.export_selection import resolve_export_selection
@@ -300,11 +296,12 @@ async def _single_table_response(
     """One table as a bare CSV or Parquet file."""
 
     def build(destination: IO[bytes]) -> None:
-        check = _delivered_bytes_check(destination=destination)
-        if file_format == TableFileFormat.PARQUET:
-            write_single_frame_as_parquet(frame=frame, destination=destination, check=check)
-        else:
-            write_single_frame(frame=frame, destination=destination, check=check)
+        write_single_frame(
+            frame=frame,
+            destination=destination,
+            check=_delivered_bytes_check(destination=destination),
+            file_format=file_format,
+        )
 
     if file_format == TableFileFormat.PARQUET:
         media_type = _PARQUET_MEDIA_TYPE
@@ -325,13 +322,13 @@ async def _tables_zip_response(
     """Several tables and the ``columns`` legend as one zip of CSV or Parquet files."""
 
     def build(destination: IO[bytes]) -> None:
-        check = _delivered_bytes_check(destination=destination)
-        if file_format == TableFileFormat.PARQUET:
-            write_frames_to_parquet_zip(
-                frames=frames, legend=legend, destination=destination, check=check
-            )
-        else:
-            write_frames_to_zip(frames=frames, legend=legend, destination=destination, check=check)
+        write_frames_to_zip(
+            frames=frames,
+            legend=legend,
+            destination=destination,
+            check=_delivered_bytes_check(destination=destination),
+            file_format=file_format,
+        )
 
     return await _archive_or_too_large(
         build=build,

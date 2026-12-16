@@ -3,23 +3,21 @@
 import argparse
 import asyncio
 import logging
-import uuid
+import re
 from pathlib import Path
 
 from glossogen.cli.local_run_selection import add_run_selection_flags, resolved_local_runs
 from glossogen.cli.subcommand_parsers import SubcommandParsers
 from glossogen.dataset_export.dataset_card import CardSettings
-from glossogen.dataset_export.dataset_writer import (
-    DatasetFolderNotEmpty,
-    check_dataset_folder_is_empty,
-    write_dataset,
-)
-from glossogen.dataset_export.event_schema_files import ScenariosNotLoaded, check_scenarios_loaded
+from glossogen.dataset_export.dataset_writer import write_dataset
 from glossogen.models.event import RunStatus
 from glossogen.run_export.export_run_record import load_export_run_records
+from glossogen.run_storage.event_parsing import run_event_parser
 from glossogen.run_storage.run_summary_models import RunSummary
 
 logger = logging.getLogger(__name__)
+
+_GUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 def add_export_dataset_parser(subparsers: SubcommandParsers) -> None:
@@ -77,11 +75,10 @@ def add_export_dataset_parser(subparsers: SubcommandParsers) -> None:
 
 def _canary(raw: str) -> str:
     """The canary as a lowercase GUID, refusing a value that is not one."""
-    try:
-        return str(uuid.UUID(raw))
-    except ValueError as exc:
-        logger.exception("--canary is not a GUID")
-        raise SystemExit(f"--canary must be a GUID, got {raw!r}") from exc
+    canary = raw.lower()
+    if _GUID_RE.fullmatch(canary) is None:
+        raise SystemExit(f"--canary must be a GUID, got {raw!r}")
+    return canary
 
 
 def _finished_runs(summaries: list[RunSummary]) -> list[RunSummary]:
@@ -104,23 +101,29 @@ def _finished_runs(summaries: list[RunSummary]) -> list[RunSummary]:
 
 
 def _check_destination(out_dir: Path) -> None:
-    """Exit cleanly unless ``out_dir`` is absent or an empty folder."""
-    try:
-        check_dataset_folder_is_empty(out_dir=out_dir)
-    except DatasetFolderNotEmpty as exc:
-        logger.exception("Refusing to write the dataset into %s", out_dir)
-        raise SystemExit(str(exc)) from exc
+    """Exit unless ``out_dir`` is absent or an empty folder."""
+    if out_dir.exists() and not out_dir.is_dir():
+        raise SystemExit(f"{out_dir} is a file; a dataset is written into a folder")
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise SystemExit(f"{out_dir} is not empty; a dataset is written into an empty folder")
 
 
 def _check_scenarios(summaries: list[RunSummary]) -> None:
-    """Exit cleanly unless every selected run's scenario is loaded."""
-    try:
-        check_scenarios_loaded(
-            scenario_names=sorted({summary.scenario_name for summary in summaries})
+    """Exit unless every selected run's scenario is loaded.
+
+    The dataset holds each scenario's event-log schema, and a scenario that this process
+    has not loaded has no schema for its own events.
+    """
+    scenario_names = sorted({summary.scenario_name for summary in summaries})
+    missing = [
+        name for name in scenario_names if not run_event_parser(scenario_name=name).scenario_loaded
+    ]
+    if missing:
+        raise SystemExit(
+            f"No scenario named {', '.join(missing)} is loaded, so the dataset cannot "
+            "describe those runs' own events. Load it with --scenarios before the "
+            "subcommand, or leave its runs out of the selection."
         )
-    except ScenariosNotLoaded as exc:
-        logger.exception("A selected run's scenario is not loaded")
-        raise SystemExit(str(exc)) from exc
 
 
 async def handle_export_dataset(args: argparse.Namespace) -> None:
@@ -151,5 +154,9 @@ async def handle_export_dataset(args: argparse.Namespace) -> None:
     )
     for table in tally.tables:
         logger.info("%s: %d rows", table.name, table.row_count)
-    logger.info("Copied %d raw files", tally.raw_file_count)
+    logger.info(
+        "Copied %d raw files; left out %d files in run subfolders",
+        tally.raw_file_count,
+        tally.raw_files_left_out,
+    )
     print(tally.card_path)

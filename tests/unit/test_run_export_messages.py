@@ -27,7 +27,6 @@ from glossogen.evaluation.metric_core.character_entropy import character_entropy
 from glossogen.evaluation.metric_core.gzip_compression import gzip_compression_ratio
 from glossogen.evaluation.metrics.language_repetition_sidecar import MessageRepetitionRow
 from glossogen.models.event import RunStatus
-from glossogen.run_export.csv_export_archive import build_legend_frame
 from glossogen.run_export.export_request_models import (
     ExportFrame,
     FilterRunSelection,
@@ -41,6 +40,7 @@ from glossogen.run_export.message_level_frame import build_message_level_frame
 from glossogen.run_export.model_weight_class import model_class_of
 from glossogen.run_export.round_context_frame import build_round_context_frame
 from glossogen.run_export.run_message_records import load_run_injections, load_run_messages
+from glossogen.run_export.table_export_archive import build_legend_frame
 from glossogen.run_storage.event_log_reader import load_events
 from glossogen.run_storage.run_summary_models import AgentModelSummary, PlayedModel, RunSummary
 from glossogen.scenario_contract.loader import get_scenario_class

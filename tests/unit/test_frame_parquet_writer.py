@@ -1,27 +1,35 @@
-"""How `write_frame_as_parquet` types a table's columns, and what it refuses or cleans up.
+"""How `write_frame_as_parquet` types a table's columns, and what it refuses.
 
-Each test writes a small table of text cells and reads the written file's schema back.
+Each test writes a small table of text cells to a file and reads its schema back.
 """
 
+import io
+from collections.abc import Iterator
 from pathlib import Path
 
 import pyarrow.parquet as pq
 import pytest
 
-from glossogen.run_export import frame_parquet_writer
 from glossogen.run_export.csv_frame import CsvFrame
+from glossogen.run_export.export_limits import ExportTooLargeError
+from glossogen.run_export.export_request_models import TableFileFormat
 from glossogen.run_export.frame_parquet_writer import DuplicateColumnError, write_frame_as_parquet
+from glossogen.run_export.run_metadata_columns import RUN_METADATA_COLUMN_KINDS, run_metadata_cells
+from glossogen.run_export.table_export_archive import write_frames_to_directory
+from tests.fakes.export_run_records import make_agent, make_summary
 
 
 def written_types(tmp_path: Path, header: list[str], rows: list[list[str]]) -> dict[str, str]:
     """Each column of the table written from ``rows`` and its Arrow type."""
-    tally = write_frame_as_parquet(
-        frame=CsvFrame(name="table", header=header, rows=iter(rows)),
-        table_dir=tmp_path / "out",
-        scratch_dir=tmp_path,
-        shard_bytes=None,
-    )
-    schema = pq.read_schema(tally.files[0])  # pyright: ignore[reportUnknownMemberType]
+    path = tmp_path / "table.parquet"
+    with path.open("wb") as handle:
+        write_frame_as_parquet(
+            frame=CsvFrame(name="table", header=header, rows=iter(rows)),
+            destination=handle,
+            check=None,
+            scratch_check=None,
+        )
+    schema = pq.read_schema(path)  # pyright: ignore[reportUnknownMemberType]
     return {str(field.name): str(field.type) for field in schema}
 
 
@@ -86,20 +94,55 @@ def test_a_repeated_column_name_is_refused(tmp_path: Path) -> None:
         written_types(tmp_path=tmp_path, header=["timestamp", "timestamp"], rows=[["a", "b"]])
 
 
-def test_a_failed_write_deletes_its_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The first batch is written to a file before the second one fails."""
-    monkeypatch.setattr(frame_parquet_writer, "_BATCH_ROWS", 1)
-    real_typed_table = frame_parquet_writer._typed_table  # pyright: ignore[reportPrivateUsage]
-    calls: list[int] = []
+def test_the_scratch_check_sees_the_scratch_file_grow() -> None:
+    """A download is refused while its rows are typed, before any Parquet is written."""
+    sizes: list[int] = []
 
-    def fail_on_second_batch(**kwargs: object) -> object:
-        calls.append(1)
-        if len(calls) == 2:
-            raise RuntimeError("disk full")
-        return real_typed_table(**kwargs)  # type: ignore[arg-type]
+    def refuse_past_one_byte(total_bytes: int) -> None:
+        sizes.append(total_bytes)
+        if total_bytes > 1:
+            raise ExportTooLargeError("too large")
 
-    monkeypatch.setattr(frame_parquet_writer, "_typed_table", fail_on_second_batch)
+    with pytest.raises(ExportTooLargeError):
+        write_frame_as_parquet(
+            frame=CsvFrame(name="table", header=["v"], rows=iter([["1"], ["2"]])),
+            destination=io.BytesIO(),
+            check=None,
+            scratch_check=refuse_past_one_byte,
+        )
+    assert sizes and sizes[-1] > 1
 
-    with pytest.raises(RuntimeError, match="disk full"):
-        written_types(tmp_path=tmp_path, header=["v"], rows=[["1"], ["2"]])
-    assert list((tmp_path / "out").iterdir()) == []
+
+def test_a_failed_table_is_deleted_from_the_directory(tmp_path: Path) -> None:
+    """The tables written before it stay."""
+
+    def failing_rows() -> Iterator[list[str]]:
+        yield ["1"]
+        raise RuntimeError("event log unreadable")
+
+    with pytest.raises(RuntimeError, match="event log unreadable"):
+        write_frames_to_directory(
+            frames=[
+                CsvFrame(name="good", header=["v"], rows=iter([["1"]])),
+                CsvFrame(name="bad", header=["v"], rows=failing_rows()),
+            ],
+            legend=CsvFrame(name="columns", header=["column"], rows=iter([])),
+            out_dir=tmp_path,
+            file_format=TableFileFormat.PARQUET,
+        )
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["good.parquet"]
+
+
+def test_every_run_metadata_column_declares_a_kind() -> None:
+    summary = make_summary(
+        run_id="veyru/1",
+        scenario_name="veyru",
+        scenario_config={},
+        labels=[],
+        agents=[make_agent(agent_id="field_observer", model="m", provider="p")],
+        total_cost_usd=0.5,
+        current_round=3,
+        has_evaluation=True,
+    )
+
+    assert list(run_metadata_cells(summary=summary)) == list(RUN_METADATA_COLUMN_KINDS)

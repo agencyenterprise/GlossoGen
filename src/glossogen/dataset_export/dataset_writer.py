@@ -2,10 +2,9 @@
 
 The folder holds:
 
-- ``data/<table>/<table>.parquet``: the export's tables (``run_level``,
-  ``round_level``, ``agent_level``, ``message_level``, ``round_context``), the
-  ``columns`` legend, and ``agent_conversations``. A table over 512 MiB is split into
-  numbered files;
+- ``data/<table>.parquet``: the export's tables (``run_level``, ``round_level``,
+  ``agent_level``, ``message_level``, ``round_context``), ``agent_conversations``,
+  and the ``columns`` legend;
 - ``raw/<scenario_name>/<run_dir_name>/``: each run's files and ATIF trajectories;
 - ``event_schemas/<scenario_name>.schema.json``;
 - ``README.md``, the dataset card.
@@ -22,7 +21,6 @@ to the system's temporary directory. A failed write leaves the folder partly wri
 """
 
 import logging
-import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -41,7 +39,6 @@ from glossogen.dataset_export.dataset_card import (
 from glossogen.dataset_export.event_schema_files import write_event_schemas
 from glossogen.dataset_export.raw_run_folders import copy_run_files, raw_run_folder
 from glossogen.dataset_export.runs_folder_paths import RunsFolderPaths
-from glossogen.run_export.csv_export_archive import build_export_frames, build_legend_frame
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_column_catalog import build_export_preview
 from glossogen.run_export.export_request_models import (
@@ -52,8 +49,9 @@ from glossogen.run_export.export_request_models import (
 )
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.frame_parquet_writer import write_frame_as_parquet
+from glossogen.run_export.parquet_file_writer import ROW_GROUP_ROWS, open_parquet_writer
 from glossogen.run_export.run_trajectory_loader import load_run_trajectories
-from glossogen.run_export.sharded_parquet_writer import ShardedParquetWriter
+from glossogen.run_export.table_export_archive import build_export_frames, build_legend_frame
 
 logger = logging.getLogger(__name__)
 
@@ -76,30 +74,22 @@ _ROW_GRAINS: dict[str, str] = {
 
 _PROGRESS_EVERY_RUNS = 100
 
-# Uncompressed Arrow bytes per Parquet file, so that no file is too large to upload.
-_SHARD_BYTES = 512 * 1024 * 1024
-
-
-class DatasetFolderNotEmpty(Exception):
-    """Raised when the folder a dataset is written into already holds files."""
-
-
-def check_dataset_folder_is_empty(out_dir: Path) -> None:
-    """Raise :class:`DatasetFolderNotEmpty` unless ``out_dir`` is absent or an empty folder."""
-    if out_dir.exists() and not out_dir.is_dir():
-        raise DatasetFolderNotEmpty(f"{out_dir} is a file; a dataset is written into a folder")
-    if out_dir.exists() and any(out_dir.iterdir()):
-        raise DatasetFolderNotEmpty(
-            f"{out_dir} is not empty; a dataset is written into an empty folder"
-        )
-
 
 class DatasetTally(NamedTuple):
     """What a dataset write produced."""
 
     tables: list[CardTable]
     raw_file_count: int
+    raw_files_left_out: int
     card_path: Path
+
+
+class _RawTally(NamedTuple):
+    """The conversations table's row count and the raw files copied and left out."""
+
+    conversation_rows: int
+    copied: int
+    left_out: int
 
 
 def write_dataset(
@@ -114,42 +104,26 @@ def write_dataset(
     loaded.
     """
     runs_folder_paths = RunsFolderPaths(runs_dir=runs_dir)
-    tables = _write_export_tables(
-        records=records, out_dir=out_dir, runs_folder_paths=runs_folder_paths
-    )
-    conversations_writer = ShardedParquetWriter(
-        table_dir=out_dir / DATA_DIR_NAME / AGENT_CONVERSATIONS_TABLE_NAME,
-        name=AGENT_CONVERSATIONS_TABLE_NAME,
-        schema=AGENT_CONVERSATIONS_SCHEMA,
-        shard_bytes=_SHARD_BYTES,
-    )
-    raw_file_count = 0
-    for index, record in enumerate(records, start=1):
-        summary = record.summary
-        trajectories = [
-            _without_runs_folder(trajectory=trajectory, runs_folder_paths=runs_folder_paths)
-            for trajectory in load_run_trajectories(
-                run_dir=Path(summary.run_dir), scenario_name=summary.scenario_name
-            )
-        ]
-        raw_file_count += copy_run_files(
-            summary=summary,
-            trajectories=trajectories,
-            destination=raw_run_folder(dataset_dir=out_dir, summary=summary),
-            runs_folder_paths=runs_folder_paths,
-        )
-        conversations_writer.write(table=agent_conversations_table(trajectories=trajectories))
-        if index % _PROGRESS_EVERY_RUNS == 0:
-            logger.info("Copied %d of %d runs", index, len(records))
-    conversations = conversations_writer.close()
-    # Before the legend, which stays last because it describes the tables above it.
-    tables.insert(
-        len(tables) - 1,
+    (out_dir / DATA_DIR_NAME).mkdir(parents=True, exist_ok=True)
+    request = _export_request(records=records)
+    tables = [
+        _write_table(frame=frame, out_dir=out_dir, runs_folder_paths=runs_folder_paths)
+        for frame in build_export_frames(records=records, request=request)
+    ]
+    raw = _write_runs(records=records, out_dir=out_dir, runs_folder_paths=runs_folder_paths)
+    tables.append(
         CardTable(
             name=AGENT_CONVERSATIONS_TABLE_NAME,
             row_grain=_ROW_GRAINS[AGENT_CONVERSATIONS_TABLE_NAME],
-            row_count=conversations.row_count,
-        ),
+            row_count=raw.conversation_rows,
+        )
+    )
+    tables.append(
+        _write_table(
+            frame=build_legend_frame(records=records, request=request),
+            out_dir=out_dir,
+            runs_folder_paths=runs_folder_paths,
+        )
     )
 
     summaries = [record.summary for record in records]
@@ -163,7 +137,47 @@ def write_dataset(
         tables=tables,
         summaries=summaries,
     )
-    return DatasetTally(tables=tables, raw_file_count=raw_file_count, card_path=card_path)
+    return DatasetTally(
+        tables=tables,
+        raw_file_count=raw.copied,
+        raw_files_left_out=raw.left_out,
+        card_path=card_path,
+    )
+
+
+def _write_runs(
+    records: list[ExportRunRecord],
+    out_dir: Path,
+    runs_folder_paths: RunsFolderPaths,
+) -> _RawTally:
+    """Copy each run's files and write ``agent_conversations``, one run at a time."""
+    conversation_rows = 0
+    copied = 0
+    left_out = 0
+    path = out_dir / DATA_DIR_NAME / f"{AGENT_CONVERSATIONS_TABLE_NAME}.parquet"
+    with open_parquet_writer(where=path, schema=AGENT_CONVERSATIONS_SCHEMA) as writer:
+        for index, record in enumerate(records, start=1):
+            summary = record.summary
+            trajectories = [
+                _without_runs_folder(trajectory=trajectory, runs_folder_paths=runs_folder_paths)
+                for trajectory in load_run_trajectories(
+                    run_dir=Path(summary.run_dir), scenario_name=summary.scenario_name
+                )
+            ]
+            tally = copy_run_files(
+                summary=summary,
+                trajectories=trajectories,
+                destination=raw_run_folder(dataset_dir=out_dir, summary=summary),
+                runs_folder_paths=runs_folder_paths,
+            )
+            copied += tally.copied
+            left_out += tally.left_out
+            table = agent_conversations_table(trajectories=trajectories)
+            writer.write_table(table=table, row_group_size=ROW_GROUP_ROWS)
+            conversation_rows += table.num_rows
+            if index % _PROGRESS_EVERY_RUNS == 0:
+                logger.info("Copied %d of %d runs", index, len(records))
+    return _RawTally(conversation_rows=conversation_rows, copied=copied, left_out=left_out)
 
 
 def _without_runs_folder(
@@ -196,33 +210,18 @@ def _export_request(records: list[ExportRunRecord]) -> TableExportRequest:
     )
 
 
-def _write_export_tables(
-    records: list[ExportRunRecord],
-    out_dir: Path,
-    runs_folder_paths: RunsFolderPaths,
-) -> list[CardTable]:
-    """Write the export's tables and the legend as Parquet, in that order."""
-    request = _export_request(records=records)
-    frames = build_export_frames(records=records, request=request)
-    frames.append(build_legend_frame(records=records, request=request))
-    tables: list[CardTable] = []
-    with tempfile.TemporaryDirectory(prefix="glossogen-dataset-") as scratch:
-        for frame in frames:
-            tally = write_frame_as_parquet(
-                frame=_frame_without_runs_folder(frame=frame, runs_folder_paths=runs_folder_paths),
-                table_dir=out_dir / DATA_DIR_NAME / frame.name,
-                scratch_dir=Path(scratch),
-                shard_bytes=_SHARD_BYTES,
-            )
-            logger.info("Wrote %s (%d rows)", frame.name, tally.row_count)
-            tables.append(
-                CardTable(
-                    name=frame.name,
-                    row_grain=_ROW_GRAINS[frame.name],
-                    row_count=tally.row_count,
-                )
-            )
-    return tables
+def _write_table(frame: CsvFrame, out_dir: Path, runs_folder_paths: RunsFolderPaths) -> CardTable:
+    """Write one table as ``data/<name>.parquet``, without the runs folder's path."""
+    path = out_dir / DATA_DIR_NAME / f"{frame.name}.parquet"
+    with path.open("wb") as handle:
+        row_count = write_frame_as_parquet(
+            frame=_frame_without_runs_folder(frame=frame, runs_folder_paths=runs_folder_paths),
+            destination=handle,
+            check=None,
+            scratch_check=None,
+        )
+    logger.info("Wrote %s (%d rows)", frame.name, row_count)
+    return CardTable(name=frame.name, row_grain=_ROW_GRAINS[frame.name], row_count=row_count)
 
 
 def _frame_without_runs_folder(frame: CsvFrame, runs_folder_paths: RunsFolderPaths) -> CsvFrame:

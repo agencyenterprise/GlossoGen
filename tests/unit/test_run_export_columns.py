@@ -18,7 +18,6 @@ from glossogen.evaluation.reports.evaluation_report import EvaluationReport
 from glossogen.llm.judge_cost import EvaluationCost, EvaluationTokenUsage
 from glossogen.models.event import RunStatus
 from glossogen.run_export.agent_level_frame import build_agent_level_frame
-from glossogen.run_export.csv_export_archive import build_export_frames, build_legend_frame
 from glossogen.run_export.export_column_catalog import build_export_preview
 from glossogen.run_export.export_request_models import (
     ExportFrame,
@@ -33,6 +32,7 @@ from glossogen.run_export.metric_column_projection import measurements_by_name, 
 from glossogen.run_export.round_level_frame import build_round_level_frame
 from glossogen.run_export.run_level_frame import build_run_level_frame
 from glossogen.run_export.run_selection_resolution import partition_explicit_run_ids
+from glossogen.run_export.table_export_archive import build_export_frames, build_legend_frame
 from glossogen.run_storage.run_summary_models import AgentModelSummary, PlayedModel, RunSummary
 from glossogen.scenario_contract.measurement import (
     AgentObservation,

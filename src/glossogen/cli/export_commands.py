@@ -24,11 +24,6 @@ from glossogen.atif_export.inspect_log_builder import (
 from glossogen.atif_export.trajectory_format import TrajectoryFormat
 from glossogen.cli.local_run_selection import add_run_selection_flags, resolved_local_runs
 from glossogen.cli.subcommand_parsers import SubcommandParsers
-from glossogen.run_export.csv_export_archive import (
-    build_export_frames,
-    build_legend_frame,
-    write_frames_to_directory,
-)
 from glossogen.run_export.export_column_catalog import build_export_preview
 from glossogen.run_export.export_limits import ExportTooLargeError
 from glossogen.run_export.export_request_models import (
@@ -37,8 +32,12 @@ from glossogen.run_export.export_request_models import (
     TableFileFormat,
 )
 from glossogen.run_export.export_run_record import load_export_run_records
-from glossogen.run_export.parquet_export_archive import write_frames_to_parquet_directory
 from glossogen.run_export.runs_zip_archive import write_runs_zip
+from glossogen.run_export.table_export_archive import (
+    build_export_frames,
+    build_legend_frame,
+    write_frames_to_directory,
+)
 from glossogen.thread_export.export_agent_thread import (
     ThreadExportFormat,
     export_agent_thread_from_run_dir,
@@ -311,12 +310,13 @@ async def handle_export(args: argparse.Namespace) -> None:
         file_format=TableFileFormat(args.file_format),
     )
     out_dir = Path(args.out).resolve()
+    if out_dir.exists() and not out_dir.is_dir():
+        raise SystemExit(f"{out_dir} is a file; the export is written into a folder")
     frames = build_export_frames(records=records, request=request)
     legend = build_legend_frame(records=records, request=request)
-    if request.file_format == TableFileFormat.PARQUET:
-        written = write_frames_to_parquet_directory(frames=frames, legend=legend, out_dir=out_dir)
-    else:
-        written = write_frames_to_directory(frames=frames, legend=legend, out_dir=out_dir)
+    written = write_frames_to_directory(
+        frames=frames, legend=legend, out_dir=out_dir, file_format=request.file_format
+    )
     for path in written:
         print(path)
 

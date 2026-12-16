@@ -127,14 +127,11 @@ number.
 
 In a CSV file every cell is text. In a Parquet file each column has a type.
 
-The fixed columns of the run, round, agent and message tables have a declared type.
-`round_number`, `current_round`, `total_messages`, `chars` and `pixels` are
-integers. `total_cost_usd`, `duration_seconds`, `character_entropy_bits`,
-`gzip_compression_ratio` and `repetition_factor` are floats. `is_primary_channel`,
-`has_evaluation` and `has_note` are booleans. The ids, names, timestamps and message
-text are strings. A metric's score column is a float column, and a metric's round
-count column is an integer column. The values can still widen a declared type: an
-integer column that holds a decimal value is written as a float column.
+The columns that the export defines itself have a declared type: counts are
+integers, measures and costs are floats, flags are booleans, and ids, names,
+timestamps and text are strings. A metric's score column is a float column, and its
+round count column is an integer column. The values can still widen a declared
+type: an integer column that holds a decimal value is written as a float column.
 
 These columns are strings whatever values they hold: the per-agent model, provider
 and role columns, each metric's note, summary and unit, and the briefing columns.
@@ -345,13 +342,18 @@ preview and download.
 | runs per export | 5000 | runs in the selection | before the build |
 | raw zip | 4 GiB | the run folders, **uncompressed** | estimated before the build over REST, counted during the write on both |
 | tables | 512 MiB | bytes the **client receives** | counted during the write |
+| table scratch | 4 GiB | one Parquet table's rows as uncompressed JSON lines | counted while the rows are typed |
 
 The run ceiling sits above the largest labelled cohort here. The raw ceiling is
 conservative on purpose: it sizes folders on disk, and the delivered zip measured
 5.7x to 7.0x smaller across three scenarios here, so 4 GiB counted is roughly
 600 MiB received.
 
-The table ceiling applies to the REST endpoint only. `glossogen export` writes to a
+A Parquet table is typed from a scratch file of its rows in the server's temporary
+directory, written before the Parquet file. The table scratch ceiling bounds that file,
+so a request too large to deliver is refused before it fills the disk.
+
+The table ceilings apply to the REST endpoint only. `glossogen export` writes to a
 directory and holds no table in memory. For a single CSV, counted equals
 delivered, and one cohort's `round_level.csv` alone reaches 273 MiB, which is a
 large object for a browser tab to hold. Anything near that belongs on the CLI.

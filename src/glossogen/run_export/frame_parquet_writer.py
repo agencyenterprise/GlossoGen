@@ -12,14 +12,13 @@ round count at integer; the cells can still widen it. Briefings, metric notes an
 per-agent identity columns are always text. Any other column takes the narrowest kind
 its cells allow, and a column with no value at all is text.
 
-The scratch file keeps text verbatim. An empty cell is written as a null.
+The scratch file is an anonymous temporary file that keeps text verbatim. An empty
+cell is written as a null.
 """
 
-import logging
-from collections.abc import Callable, Generator, Iterator
-from contextlib import contextmanager
-from pathlib import Path
-from typing import IO, NamedTuple
+import tempfile
+from collections.abc import Callable, Iterator
+from typing import IO
 
 import orjson
 import pyarrow as pa
@@ -47,20 +46,13 @@ from glossogen.run_export.metric_column_projection import (
     METRIC_SUMMARY_COLUMN_PREFIX,
     METRIC_UNIT_COLUMN_PREFIX,
 )
+from glossogen.run_export.parquet_file_writer import ROW_GROUP_ROWS, open_parquet_writer
 from glossogen.run_export.round_context_frame import (
     INJECTION_COLUMN_PREFIX,
     POSTMORTEM_INJECTION_COLUMN_PREFIX,
 )
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_metadata_columns import RUN_METADATA_COLUMN_KINDS
-from glossogen.run_export.sharded_parquet_writer import (
-    ROW_GROUP_ROWS,
-    ParquetTableTally,
-    ShardedParquetWriter,
-    open_parquet_writer,
-)
-
-logger = logging.getLogger(__name__)
 
 _DECLARED_KINDS: dict[str, ColumnKind] = {
     **RUN_METADATA_COLUMN_KINDS,
@@ -87,88 +79,44 @@ _TEXT_COLUMN_PREFIXES = (
 _BATCH_ROWS = 5000
 _BATCH_BYTES = 64 * 1024 * 1024
 
+# How often the scratch pass reports its size, in rows.
+_SCRATCH_CHECK_EVERY_ROWS = 500
+
 
 class DuplicateColumnError(ValueError):
     """Raised when a table names a column more than once, which Parquet cannot hold."""
 
 
-class _TypedFrame(NamedTuple):
-    """A table's Parquet schema and its rows as typed Arrow batches."""
-
-    schema: pa.Schema
-    batches: Iterator[pa.Table]
-
-
 def write_frame_as_parquet(
     frame: CsvFrame,
-    table_dir: Path,
-    scratch_dir: Path,
-    shard_bytes: int | None,
-) -> ParquetTableTally:
-    """Write ``frame`` as Parquet files named after it under ``table_dir``.
-
-    ``shard_bytes`` splits the table into several files; ``None`` writes one. A failed
-    write deletes the files it started.
-    """
-    with _typed_frame(frame=frame, scratch_dir=scratch_dir) as typed:
-        writer = ShardedParquetWriter(
-            table_dir=table_dir,
-            name=frame.name,
-            schema=typed.schema,
-            shard_bytes=shard_bytes,
-        )
-        try:
-            for batch in typed.batches:
-                writer.write(table=batch)
-            return writer.close()
-        except BaseException:
-            logger.exception("Writing %s as Parquet failed; deleting its files", frame.name)
-            writer.discard()
-            raise
-
-
-def write_frame_to_stream(
-    frame: CsvFrame,
-    sink: IO[bytes],
-    scratch_dir: Path,
-    check: Callable[[], None],
+    destination: IO[bytes],
+    check: Callable[[], None] | None,
+    scratch_check: Callable[[int], None] | None,
 ) -> int:
-    """Write ``frame`` as one Parquet file into ``sink`` and return its row count.
+    """Write ``frame`` as one Parquet file into ``destination`` and return its row count.
 
-    ``check`` is called after each batch, and is expected to raise if the delivery
-    has grown too large.
+    ``scratch_check`` is called with the scratch file's size every few hundred rows of
+    the first pass, and ``check`` after each batch of the second. Each is expected to
+    raise if the export has grown too large; ``None`` writes without that ceiling.
     """
-    row_count = 0
-    with (
-        _typed_frame(frame=frame, scratch_dir=scratch_dir) as typed,
-        open_parquet_writer(where=sink, schema=typed.schema) as writer,
-    ):
-        for batch in typed.batches:
-            writer.write_table(table=batch, row_group_size=ROW_GROUP_ROWS)
-            row_count += batch.num_rows
-            check()
-    return row_count
-
-
-@contextmanager
-def _typed_frame(frame: CsvFrame, scratch_dir: Path) -> Generator[_TypedFrame]:
-    """Read ``frame`` once to type its columns, then yield its rows as typed batches."""
     _check_unique_columns(frame=frame)
-    scratch_path = scratch_dir / f"{frame.name}.jsonl"
-    try:
-        kinds = _stream_to_scratch_file(frame=frame, scratch_path=scratch_path)
+    with tempfile.TemporaryFile() as scratch:
+        kinds = _stream_to_scratch_file(frame=frame, scratch=scratch, scratch_check=scratch_check)
+        scratch.seek(0)
         schema = pa.schema(
             [
                 (column, arrow_type(kind=kind))
                 for column, kind in zip(frame.header, kinds, strict=True)
             ]
         )
-        yield _TypedFrame(
-            schema=schema,
-            batches=_typed_batches(scratch_path=scratch_path, kinds=kinds, schema=schema),
-        )
-    finally:
-        scratch_path.unlink(missing_ok=True)
+        row_count = 0
+        with open_parquet_writer(where=destination, schema=schema) as writer:
+            for batch in _typed_batches(scratch=scratch, kinds=kinds, schema=schema):
+                writer.write_table(table=batch, row_group_size=ROW_GROUP_ROWS)
+                row_count += batch.num_rows
+                if check is not None:
+                    check()
+    return row_count
 
 
 def _check_unique_columns(frame: CsvFrame) -> None:
@@ -200,16 +148,23 @@ def _starting_kind(column: str) -> ColumnKind | None:
     return None
 
 
-def _stream_to_scratch_file(frame: CsvFrame, scratch_path: Path) -> list[ColumnKind]:
-    """Write the frame's rows to ``scratch_path`` and return each column's kind, in order."""
+def _stream_to_scratch_file(
+    frame: CsvFrame,
+    scratch: IO[bytes],
+    scratch_check: Callable[[int], None] | None,
+) -> list[ColumnKind]:
+    """Write the frame's rows to ``scratch`` and return each column's kind, in order."""
     kinds = [_starting_kind(column=column) for column in frame.header]
-    with scratch_path.open("wb") as handle:
-        for row in frame.rows:
-            for index, cell in enumerate(row):
-                if cell == "" or kinds[index] == ColumnKind.STRING:
-                    continue
-                kinds[index] = merged_kind(current=kinds[index], cell_kind=kind_of_cell(cell=cell))
-            handle.write(orjson.dumps(row) + b"\n")
+    for row_count, row in enumerate(frame.rows, start=1):
+        for index, cell in enumerate(row):
+            if cell == "" or kinds[index] == ColumnKind.STRING:
+                continue
+            kinds[index] = merged_kind(current=kinds[index], cell_kind=kind_of_cell(cell=cell))
+        scratch.write(orjson.dumps(row) + b"\n")
+        if scratch_check is not None and row_count % _SCRATCH_CHECK_EVERY_ROWS == 0:
+            scratch_check(scratch.tell())
+    if scratch_check is not None:
+        scratch_check(scratch.tell())
     return [_kind_or_text(kind=kind) for kind in kinds]
 
 
@@ -221,21 +176,20 @@ def _kind_or_text(kind: ColumnKind | None) -> ColumnKind:
 
 
 def _typed_batches(
-    scratch_path: Path,
+    scratch: IO[bytes],
     kinds: list[ColumnKind],
     schema: pa.Schema,
 ) -> Iterator[pa.Table]:
     """Read the scratch file back as Arrow tables of typed cells."""
     batch: list[list[str]] = []
     batch_bytes = 0
-    with scratch_path.open("rb") as handle:
-        for line in handle:
-            batch.append(orjson.loads(line))
-            batch_bytes += len(line)
-            if len(batch) >= _BATCH_ROWS or batch_bytes >= _BATCH_BYTES:
-                yield _typed_table(rows=batch, kinds=kinds, schema=schema)
-                batch = []
-                batch_bytes = 0
+    for line in scratch:
+        batch.append(orjson.loads(line))
+        batch_bytes += len(line)
+        if len(batch) >= _BATCH_ROWS or batch_bytes >= _BATCH_BYTES:
+            yield _typed_table(rows=batch, kinds=kinds, schema=schema)
+            batch = []
+            batch_bytes = 0
     if batch:
         yield _typed_table(rows=batch, kinds=kinds, schema=schema)
 

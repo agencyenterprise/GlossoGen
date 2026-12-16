@@ -205,22 +205,21 @@ def dataset_dir_fixture(runs_dir: Path, tmp_path: Path, monkeypatch: pytest.Monk
     return out
 
 
-def table_files(dataset_dir: Path, name: str) -> list[Path]:
-    """One table's Parquet files, in order."""
-    return sorted((dataset_dir / "data" / name).glob("*.parquet"))
+def table_file(dataset_dir: Path, name: str) -> Path:
+    """One table's Parquet file."""
+    return dataset_dir / "data" / f"{name}.parquet"
 
 
 def read_rows(dataset_dir: Path, name: str) -> list[dict[str, Any]]:
     """Every row of one table, as plain Python values."""
     rows: list[dict[str, Any]] = []
-    for path in table_files(dataset_dir=dataset_dir, name=name):
-        rows.extend(pq.read_table(path).to_pylist())
+    rows.extend(pq.read_table(table_file(dataset_dir=dataset_dir, name=name)).to_pylist())
     return rows
 
 
 def column_types(dataset_dir: Path, name: str) -> dict[str, str]:
     """Each column of one table and its Arrow type, read from the table's first file."""
-    schema = pq.read_schema(table_files(dataset_dir=dataset_dir, name=name)[0])
+    schema = pq.read_schema(table_file(dataset_dir=dataset_dir, name=name))
     return {str(field.name): str(field.type) for field in schema}
 
 
@@ -467,16 +466,14 @@ def test_a_selection_of_only_unfinished_runs_is_refused(
 def test_the_runs_folder_path_is_removed_from_raw_files_and_their_names(
     runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A derived run's manifest and a harness's transcripts name folders on this machine."""
+    """A derived run's manifest names its source run's folder on this machine."""
     root = str(runs_dir.resolve())
     run_dir = runs_dir / SCENARIO / RUN_DIR_NAME
     (run_dir / "source.json").write_bytes(
         orjson.dumps({"source_run_dir": f"{root}/{SCENARIO}/1699999999"})
     )
     dashed = re.sub(r"[^A-Za-z0-9]", "-", root)
-    transcripts = run_dir / "harness" / f"{dashed}-{SCENARIO}-{RUN_DIR_NAME}-workspace"
-    transcripts.mkdir(parents=True)
-    (transcripts / "session.jsonl").write_text(f'{{"cwd": "{root}/{SCENARIO}/{RUN_DIR_NAME}"}}\n')
+    (run_dir / f"{dashed}-{SCENARIO}-notes.txt").write_text(f"cwd {root}/{SCENARIO}\n")
     out = tmp_path / "dataset"
 
     export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, extra=[], monkeypatch=monkeypatch)
@@ -485,12 +482,40 @@ def test_the_runs_folder_path_is_removed_from_raw_files_and_their_names(
     assert orjson.loads((copied / "source.json").read_bytes()) == {
         "source_run_dir": f"{SCENARIO}/1699999999"
     }
-    session = copied / "harness" / f"{SCENARIO}-{RUN_DIR_NAME}-workspace" / "session.jsonl"
-    assert session.read_text() == f'{{"cwd": "{SCENARIO}/{RUN_DIR_NAME}"}}\n'
+    assert (copied / f"{SCENARIO}-notes.txt").read_text() == f"cwd {SCENARIO}\n"
     for path in out.rglob("*"):
         assert root not in str(path.relative_to(out))
         if path.is_file():
             assert root.encode() not in path.read_bytes(), path
+
+
+def test_a_binary_file_is_copied_unchanged(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Removing bytes from a database file would break it."""
+    payload = b"SQLite format 3\0" + str(runs_dir.resolve()).encode() + b"\0tail"
+    (runs_dir / SCENARIO / RUN_DIR_NAME / "state.sqlite").write_bytes(payload)
+    out = tmp_path / "dataset"
+
+    export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, extra=[], monkeypatch=monkeypatch)
+
+    assert (out / "raw" / SCENARIO / RUN_DIR_NAME / "state.sqlite").read_bytes() == payload
+
+
+def test_subfolders_of_a_run_are_left_out(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An agent harness keeps its configuration and identifiers in the run's folder."""
+    harness = runs_dir / SCENARIO / RUN_DIR_NAME / "harness" / "field_observer"
+    harness.mkdir(parents=True)
+    (harness / ".claude.json").write_text('{"userID": "abc"}')
+    out = tmp_path / "dataset"
+
+    export_dataset(runs_dir=runs_dir, out=out, canary=CANARY, extra=[], monkeypatch=monkeypatch)
+
+    copied = out / "raw" / SCENARIO / RUN_DIR_NAME
+    assert not (copied / "harness").exists()
+    assert (copied / f"{SCENARIO}.jsonl").is_file()
 
 
 def test_the_runs_folder_path_is_removed_in_both_forms(tmp_path: Path) -> None:
