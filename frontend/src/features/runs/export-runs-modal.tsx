@@ -445,6 +445,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
           <label className="flex cursor-pointer items-start gap-2 text-xs">
             <input
               type="radio"
+              name="export-run-selection"
               checked={mode === "filters"}
               onChange={() => setMode("filters")}
               className="mt-0.5"
@@ -461,6 +462,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
             <label className="flex cursor-pointer items-start gap-2 text-xs">
               <input
                 type="radio"
+                name="export-run-selection"
                 checked={mode === "explicit"}
                 onChange={() => setMode("explicit")}
                 className="mt-0.5"
@@ -564,6 +566,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
                     >
                       <input
                         type="radio"
+                        name="export-trajectory-format"
                         checked={trajectoryFormat === choice.format}
                         onChange={() => setTrajectoryFormat(choice.format)}
                         className="mt-0.5"
@@ -604,6 +607,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
                     >
                       <input
                         type="radio"
+                        name="export-file-format"
                         checked={fileFormat === choice.format}
                         onChange={() => setFileFormat(choice.format)}
                         className="mt-0.5"
