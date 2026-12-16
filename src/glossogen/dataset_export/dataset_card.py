@@ -100,7 +100,8 @@ def _overview(summaries: list[RunSummary]) -> str:
     scenarios = sorted({summary.scenario_name for summary in summaries})
     return (
         f"{len(summaries)} runs of {', '.join(scenarios)}, exported with glossogen "
-        f"{version('glossogen')}. Every table joins on `run_id`."
+        f"{version('glossogen')}. The tables of runs, rounds, agents, messages and "
+        "conversations join on `run_id`; `columns` describes their columns."
     )
 
 
