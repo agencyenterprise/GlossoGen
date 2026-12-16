@@ -1,10 +1,10 @@
 """Assembling the requested frames, and delivering them as a zip or a directory.
 
-A multi-frame export is a zip carrying a `columns.csv` legend alongside the
-tables. The legend records each column's family and how many runs filled it,
-which is the recoverable half of a blank cell: a knob a scenario never declared
-and a knob it declared as null both render empty, and only the legend says which
-columns were sparse.
+Each table is written as CSV or as Parquet. A multi-frame export is a zip carrying a
+`columns` legend alongside the tables. The legend records each column's family and
+how many runs filled it, which is the recoverable half of a blank cell: a knob a
+scenario never declared and a knob it declared as null both render empty, and only
+the legend says which columns were sparse.
 
 It covers every metric column the tables carry: the score, the `metric_rounds`
 denominator, and with summaries on, the unit, summary and note text. The text
@@ -17,23 +17,35 @@ every row of their table by construction, but they do carry the units: nothing
 else in the export says that `character_entropy_bits` is bits per character or
 that `repetition_factor` counts encodings per information unit.
 
-A single-frame export is the bare CSV, so a double-click opens it. It has no
+A single-frame export is the bare file, so a double-click opens a CSV. It has no
 legend, which is the tradeoff a caller accepts by asking for one table.
+
+The zip and the single file are downloads, so they check their size as they grow. A
+Parquet table also checks the scratch file that types its columns. Parquet files are
+already compressed, so the zip stores them as they are.
 """
 
 import logging
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import IO
 
 from glossogen.run_export.agent_level_frame import AGENT_COLUMNS, build_agent_level_frame
+from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.csv_frame_writer import write_frame
 from glossogen.run_export.export_column_catalog import build_export_preview
+from glossogen.run_export.export_limits import check_table_scratch_bytes
 from glossogen.run_export.export_preview_models import ExportMetricColumn
-from glossogen.run_export.export_request_models import CsvExportRequest, ExportFrame
+from glossogen.run_export.export_request_models import (
+    ExportFrame,
+    TableExportRequest,
+    TableFileFormat,
+)
 from glossogen.run_export.export_run_record import ExportRunRecord
+from glossogen.run_export.frame_parquet_writer import write_frame_as_parquet
+from glossogen.run_export.lineage_columns import COPIED_FROM_SOURCE_COLUMN
 from glossogen.run_export.message_level_frame import (
     MESSAGE_COLUMN_UNITS,
     MESSAGE_COLUMNS,
@@ -46,7 +58,11 @@ from glossogen.run_export.metric_column_projection import (
     METRIC_SUMMARY_COLUMN_PREFIX,
     METRIC_UNIT_COLUMN_PREFIX,
 )
-from glossogen.run_export.round_context_frame import build_round_context_frame
+from glossogen.run_export.round_context_frame import (
+    agent_ids_in,
+    build_round_context_frame,
+    injection_column_names,
+)
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN, build_round_level_frame
 from glossogen.run_export.run_level_frame import build_run_level_frame
 
@@ -55,7 +71,7 @@ logger = logging.getLogger(__name__)
 
 def build_export_frames(
     records: list[ExportRunRecord],
-    request: CsvExportRequest,
+    request: TableExportRequest,
 ) -> list[CsvFrame]:
     """Build the frames ``request`` asked for, in a stable order.
 
@@ -117,16 +133,17 @@ def build_export_frames(
 
 # Which structural columns each table adds, in the order that table emits them.
 _STRUCTURAL_COLUMNS: dict[ExportFrame, tuple[str, ...]] = {
-    ExportFrame.ROUND_LEVEL: (ROUND_NUMBER_COLUMN,),
+    ExportFrame.ROUND_LEVEL: (ROUND_NUMBER_COLUMN, COPIED_FROM_SOURCE_COLUMN),
     ExportFrame.AGENT_LEVEL: AGENT_COLUMNS,
     ExportFrame.MESSAGE_LEVEL: MESSAGE_COLUMNS,
-    ExportFrame.ROUND_CONTEXT: (ROUND_NUMBER_COLUMN,),
+    ExportFrame.ROUND_CONTEXT: (ROUND_NUMBER_COLUMN, COPIED_FROM_SOURCE_COLUMN),
 }
 
 
-def _structural_rows(request: CsvExportRequest) -> list[list[str]]:
+def _structural_rows(request: TableExportRequest, agent_ids: list[str]) -> list[list[str]]:
     """Describe the columns each requested table emits on every one of its rows.
 
+    The round-context table adds a briefing column per agent in ``agent_ids``.
     ``runs_with_value`` is left empty rather than set to the run count: these are
     not filled per run, so a coverage number would be answering a question nobody
     asked of them.
@@ -134,7 +151,10 @@ def _structural_rows(request: CsvExportRequest) -> list[list[str]]:
     rows: list[list[str]] = []
     seen: set[str] = set()
     for frame in request.frames:
-        for column in _STRUCTURAL_COLUMNS.get(frame, ()):
+        columns = list(_STRUCTURAL_COLUMNS.get(frame, ()))
+        if frame == ExportFrame.ROUND_CONTEXT:
+            columns.extend(injection_column_names(agent_ids=agent_ids))
+        for column in columns:
             if column in seen:
                 continue
             seen.add(column)
@@ -149,7 +169,7 @@ _NOTE_FRAMES = {ExportFrame.ROUND_LEVEL, ExportFrame.AGENT_LEVEL}
 def _metric_rows(
     name: str,
     metric: ExportMetricColumn | None,
-    request: CsvExportRequest,
+    request: TableExportRequest,
     run_count: int,
 ) -> list[list[str]]:
     """Describe the columns one requested metric adds to the tables ``request`` wrote.
@@ -181,7 +201,7 @@ def _metric_rows(
     return rows
 
 
-def build_legend_frame(records: list[ExportRunRecord], request: CsvExportRequest) -> CsvFrame:
+def build_legend_frame(records: list[ExportRunRecord], request: TableExportRequest) -> CsvFrame:
     """Build the legend naming each column the export wrote, its family, and its coverage."""
     preview = build_export_preview(records=records, missing_run_ids=[], raw_bytes_estimate=None)
     requested_columns = set(request.columns)
@@ -204,7 +224,7 @@ def build_legend_frame(records: list[ExportRunRecord], request: CsvExportRequest
             )
         )
 
-    rows.extend(_structural_rows(request=request))
+    rows.extend(_structural_rows(request=request, agent_ids=agent_ids_in(records=records)))
 
     return CsvFrame(
         name="columns",
@@ -217,42 +237,113 @@ def write_frames_to_zip(
     frames: list[CsvFrame],
     legend: CsvFrame,
     destination: IO[bytes],
-    check: Callable[[], None] | None,
+    check: Callable[[], None],
+    file_format: TableFileFormat,
+    run_kinds: Mapping[str, ColumnKind],
 ) -> None:
-    """Write every frame plus the legend into one zip.
+    """Write every frame plus the legend into one zip, in ``file_format``.
 
-    ``check`` is called periodically during the write and is expected to raise if the
-    export has grown too large. ``None`` writes without a ceiling.
+    ``run_kinds`` types the run columns of a Parquet export, from
+    :func:`run_column_kinds`. ``check`` is called periodically during the write and is
+    expected to raise if the export has grown too large.
     """
-    with zipfile.ZipFile(destination, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for frame in list(frames) + [legend]:
-            with archive.open(f"{frame.name}.csv", mode="w") as entry:
-                row_count, frame_bytes = write_frame(frame=frame, destination=entry, check=check)
-            logger.info("Wrote %s.csv (%d rows, %d bytes)", frame.name, row_count, frame_bytes)
+    compression = zipfile.ZIP_DEFLATED
+    if file_format == TableFileFormat.PARQUET:
+        compression = zipfile.ZIP_STORED
+    with zipfile.ZipFile(destination, mode="w", compression=compression) as archive:
+        for frame in [*frames, legend]:
+            name = table_file_name(frame=frame, file_format=file_format)
+            with archive.open(name=name, mode="w", force_zip64=True) as entry:
+                row_count = _write_table(
+                    frame=frame,
+                    destination=entry,
+                    file_format=file_format,
+                    run_kinds=run_kinds,
+                    check=check,
+                    scratch_check=check_table_scratch_bytes,
+                )
+            logger.info("Wrote %s (%d rows)", name, row_count)
 
 
 def write_single_frame(
     frame: CsvFrame,
     destination: IO[bytes],
-    check: Callable[[], None] | None,
+    check: Callable[[], None],
+    file_format: TableFileFormat,
+    run_kinds: Mapping[str, ColumnKind],
 ) -> None:
-    """Write one frame as a bare CSV, with the same periodic check."""
-    row_count, frame_bytes = write_frame(frame=frame, destination=destination, check=check)
-    logger.info("Wrote %s.csv (%d rows, %d bytes)", frame.name, row_count, frame_bytes)
+    """Write one frame as a bare file in ``file_format``, with the same periodic check."""
+    row_count = _write_table(
+        frame=frame,
+        destination=destination,
+        file_format=file_format,
+        run_kinds=run_kinds,
+        check=check,
+        scratch_check=check_table_scratch_bytes,
+    )
+    logger.info(
+        "Wrote %s (%d rows)", table_file_name(frame=frame, file_format=file_format), row_count
+    )
 
 
 def write_frames_to_directory(
     frames: list[CsvFrame],
     legend: CsvFrame,
     out_dir: Path,
+    file_format: TableFileFormat,
+    run_kinds: Mapping[str, ColumnKind],
 ) -> list[Path]:
-    """Write every frame plus the legend into ``out_dir``; return the written paths."""
+    """Write every frame plus the legend into ``out_dir``; return the written paths.
+
+    A table whose write fails is deleted; the tables written before it stay.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
-    for frame in list(frames) + [legend]:
-        path = out_dir / f"{frame.name}.csv"
-        with path.open("wb") as handle:
-            row_count, _ = write_frame(frame=frame, destination=handle, check=None)
+    for frame in [*frames, legend]:
+        path = out_dir / table_file_name(frame=frame, file_format=file_format)
+        try:
+            with path.open("wb") as handle:
+                row_count = _write_table(
+                    frame=frame,
+                    destination=handle,
+                    file_format=file_format,
+                    run_kinds=run_kinds,
+                    check=None,
+                    scratch_check=None,
+                )
+        except BaseException:
+            logger.exception("Writing %s failed; deleting it", path)
+            path.unlink(missing_ok=True)
+            raise
         logger.info("Wrote %s (%d rows)", path, row_count)
         written.append(path)
     return written
+
+
+def table_file_name(frame: CsvFrame, file_format: TableFileFormat) -> str:
+    """The file name of one table: its name and the format's extension."""
+    return f"{frame.name}.{file_format.value}"
+
+
+def _write_table(
+    frame: CsvFrame,
+    destination: IO[bytes],
+    file_format: TableFileFormat,
+    run_kinds: Mapping[str, ColumnKind],
+    check: Callable[[], None] | None,
+    scratch_check: Callable[[int], None] | None,
+) -> int:
+    """Write one table into ``destination`` in ``file_format`` and return its row count.
+
+    ``run_kinds`` and ``scratch_check`` apply to Parquet only, which types its columns.
+    """
+    if file_format == TableFileFormat.PARQUET:
+        return write_frame_as_parquet(
+            frame=frame,
+            destination=destination,
+            run_kinds=run_kinds,
+            check=check,
+            scratch_check=scratch_check,
+        )
+    row_count, _ = write_frame(frame=frame, destination=destination, check=check)
+    return row_count

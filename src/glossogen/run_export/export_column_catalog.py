@@ -9,6 +9,7 @@ cannot change, the agent roster and the message total, are attached to the
 selection instead.
 """
 
+import re
 from pathlib import Path
 
 from glossogen.models.event import RunStatus
@@ -19,6 +20,7 @@ from glossogen.run_export.agent_identity_columns import (
     AGENT_ROLE_COLUMN_PREFIX,
     agent_model_by_id,
 )
+from glossogen.run_export.csv_cell_text import render_string_list
 from glossogen.run_export.export_preview_models import (
     ExportMetricColumn,
     ExportValueColumn,
@@ -31,11 +33,14 @@ from glossogen.run_export.label_value_columns import (
     LABEL_FLAG_COLUMN_PREFIX,
 )
 from glossogen.run_export.lineage_columns import DERIVATION_TYPE_COLUMN, LINEAGE_COLUMN_PREFIX
-from glossogen.run_export.metric_column_projection import measurements_by_name
+from glossogen.run_export.metric_column_projection import measurements_by_name, rounds_by_number
 from glossogen.run_export.run_context_columns import collect_context_keys
 from glossogen.run_export.run_metadata_columns import IDENTITY_COLUMNS
-from glossogen.run_storage.archive_member_filter import should_include_in_archive
+from glossogen.run_storage.archive_member_filter import included_run_files
 from glossogen.scenario_contract.measurement import Measurement
+
+# A trailing bracket holding a count, such as "(7/15)" or "(out of 15)".
+_TRAILING_COUNT_RE = re.compile(r"\s*\([^()]*[0-9][^()]*\)\s*$")
 
 COLUMN_GROUP_IDENTITY = "identity"
 COLUMN_GROUP_RUN_METADATA = "run_metadata"
@@ -86,24 +91,41 @@ def _measurement_index(record: ExportRunRecord) -> dict[str, Measurement]:
     return measurements_by_name(measurements=record.report.measurements)
 
 
+def shared_unit(units: list[str]) -> str:
+    """The unit every run's measurement shares, for a column that spans the runs.
+
+    A unit often ends with its run's own counts, such as ``(7/15)`` or ``(out of 15)``.
+    When the runs' units differ, that trailing count is dropped. Units that still
+    differ are listed, each once.
+    """
+    distinct = list(dict.fromkeys(units))
+    if len(distinct) == 1:
+        return distinct[0]
+    without_counts = list(
+        dict.fromkeys(_TRAILING_COUNT_RE.sub("", unit).strip() for unit in distinct)
+    )
+    return render_string_list(values=without_counts)
+
+
 def _metric_columns(records: list[ExportRunRecord]) -> list[ExportMetricColumn]:
     """Return one entry per metric name any selected run's report carries."""
     runs_with_value: dict[str, int] = {}
     round_rows: dict[str, int] = {}
-    units: dict[str, str] = {}
+    units: dict[str, list[str]] = {}
 
     for record in records:
         for name, measurement in _measurement_index(record=record).items():
             runs_with_value[name] = runs_with_value.get(name, 0) + 1
-            round_rows[name] = round_rows.get(name, 0) + len(measurement.per_round)
-            if name not in units:
-                units[name] = measurement.score_unit
+            round_rows[name] = round_rows.get(name, 0) + len(
+                rounds_by_number(measurement=measurement)
+            )
+            units.setdefault(name, []).append(measurement.score_unit)
 
     return [
         ExportMetricColumn(
             metric_name=name,
             label=humanize_column_key(key=name),
-            score_unit=units[name],
+            score_unit=shared_unit(units=units[name]),
             runs_with_value=runs_with_value[name],
             rounds_reported=round_rows[name],
         )
@@ -131,15 +153,7 @@ def estimate_raw_bytes(records: list[ExportRunRecord], include_logs: bool) -> in
     total = 0
     for record in records:
         run_dir = Path(record.summary.run_dir)
-        for path in run_dir.rglob("*"):
-            if path.is_symlink() or not path.is_file():
-                continue
-            if not should_include_in_archive(
-                path=path,
-                run_dir=run_dir,
-                include_logs=include_logs,
-            ):
-                continue
+        for path in included_run_files(run_dir=run_dir, include_logs=include_logs):
             total += path.stat().st_size
     return total
 
@@ -170,7 +184,7 @@ def build_export_preview(
         metrics=_metric_columns(records=records),
         max_run_count=export_limits.MAX_EXPORT_RUN_COUNT,
         max_raw_bytes=export_limits.MAX_RAW_EXPORT_BYTES,
-        max_csv_bytes=export_limits.MAX_CSV_EXPORT_BYTES,
+        max_table_bytes=export_limits.MAX_TABLE_EXPORT_BYTES,
     )
 
 
@@ -202,5 +216,5 @@ def oversized_export_preview(
         metrics=[],
         max_run_count=export_limits.MAX_EXPORT_RUN_COUNT,
         max_raw_bytes=export_limits.MAX_RAW_EXPORT_BYTES,
-        max_csv_bytes=export_limits.MAX_CSV_EXPORT_BYTES,
+        max_table_bytes=export_limits.MAX_TABLE_EXPORT_BYTES,
     )

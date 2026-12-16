@@ -23,11 +23,14 @@ from collections.abc import Iterator
 from glossogen.run_export.agent_identity_columns import (
     AgentIdentity,
     agent_model_by_id,
-    roster_identity,
+    identity_in_round,
 )
-from glossogen.run_export.csv_cell_text import render_cell, render_number
+from glossogen.run_export.column_kinds import ColumnKind
+from glossogen.run_export.csv_cell_text import render_number
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
+from glossogen.run_export.lineage_columns import COPIED_FROM_SOURCE_COLUMN
+from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
 from glossogen.run_export.run_message_records import ExportMessage, load_run_messages
 
@@ -35,27 +38,35 @@ logger = logging.getLogger(__name__)
 
 MESSAGE_LEVEL_FRAME_NAME = "message_level"
 
-MESSAGE_COLUMNS: tuple[str, ...] = (
-    "round_number",
-    "channel_id",
-    "is_primary_channel",
-    "team_id",
-    "message_index_in_round",
-    "message_id",
-    "sender_agent_id",
-    "sender_role",
-    "sender_model",
-    "sender_provider",
-    "sender_display_name",
-    "timestamp",
-    "chars",
-    "pixels",
-    "character_entropy_bits",
-    "gzip_compression_ratio",
-    "repetition_factor",
-    "text",
-    "delivered_text",
-)
+# Each column's type in a Parquet export, in emission order.
+MESSAGE_COLUMN_KINDS: dict[str, ColumnKind] = {
+    ROUND_NUMBER_COLUMN: ColumnKind.INT64,
+    "channel_id": ColumnKind.STRING,
+    "is_primary_channel": ColumnKind.BOOL,
+    "team_id": ColumnKind.STRING,
+    "message_index_in_round": ColumnKind.INT64,
+    "message_id": ColumnKind.STRING,
+    "sender_agent_id": ColumnKind.STRING,
+    "sender_role": ColumnKind.STRING,
+    "sender_model": ColumnKind.STRING,
+    "sender_provider": ColumnKind.STRING,
+    "sender_display_name": ColumnKind.STRING,
+    "message_timestamp": ColumnKind.TIMESTAMP,
+    COPIED_FROM_SOURCE_COLUMN: ColumnKind.BOOL,
+    "chars": ColumnKind.INT64,
+    "pixels": ColumnKind.INT64,
+    "character_entropy_bits": ColumnKind.FLOAT64,
+    "gzip_compression_ratio": ColumnKind.FLOAT64,
+    "repetition_factor": ColumnKind.FLOAT64,
+    "text": ColumnKind.STRING,
+    "delivered_text": ColumnKind.STRING,
+}
+
+MESSAGE_COLUMNS: tuple[str, ...] = tuple(MESSAGE_COLUMN_KINDS)
+
+# Every message has both texts, so an empty cell in these is an empty message rather
+# than a missing value.
+MESSAGE_TEXT_COLUMNS: tuple[str, ...] = ("text", "delivered_text")
 
 
 # The numeric columns a reader needs a unit for. The rest are identifiers or
@@ -86,27 +97,28 @@ def _message_cells(
     team_id = ""
     if primary_resolved:
         is_primary = str(message.is_primary)
-        team_id = render_cell(text=message.team_id)
+        team_id = message.team_id
     return [
         str(message.round_number),
-        render_cell(text=message.channel_id),
+        message.channel_id,
         is_primary,
         team_id,
         str(message.index_in_round),
-        render_cell(text=message.message_id),
-        render_cell(text=message.sender_agent_id),
-        render_cell(text=sender.role),
-        render_cell(text=sender.model),
-        render_cell(text=sender.provider),
-        render_cell(text=message.sender_display_name),
+        message.message_id,
+        message.sender_agent_id,
+        sender.role,
+        sender.model,
+        sender.provider,
+        message.sender_display_name,
         message.timestamp.isoformat(),
+        str(message.copied_from_source),
         _render_count(value=message.chars),
         _render_count(value=message.pixels),
         render_number(value=message.character_entropy_bits),
         render_number(value=message.gzip_compression_ratio),
         render_number(value=message.repetition_factor),
-        render_cell(text=message.text),
-        render_cell(text=message.delivered_text),
+        message.text,
+        message.delivered_text,
     ]
 
 
@@ -146,7 +158,10 @@ def build_message_level_frame(
                 yield prefix + _message_cells(
                     message=message,
                     primary_resolved=run_messages.primary_resolved,
-                    sender=roster_identity(agent=roster.get(message.sender_agent_id)),
+                    sender=identity_in_round(
+                        agent=roster.get(message.sender_agent_id),
+                        round_number=message.round_number,
+                    ),
                 )
 
     return CsvFrame(

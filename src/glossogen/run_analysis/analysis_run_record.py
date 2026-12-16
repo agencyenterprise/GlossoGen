@@ -61,7 +61,7 @@ class AnalysisRunRecord(NamedTuple):
     has_report: bool
     dimensions: dict[str, str]
     agents: list[AnalysisAgent]
-    run_columns: dict[str, float]
+    run_columns: dict[str, float | None]
     metrics: dict[str, MetricValues]
     keyed: dict[str, list[KeyedObservation]]
 

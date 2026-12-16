@@ -26,7 +26,7 @@ from glossogen.run_storage.event_log_reader import (
     extract_simulation_id,
     load_events,
 )
-from glossogen.scenario_contract.measurement import Measurement
+from glossogen.scenario_contract.measurement import Measurement, repeated_round_numbers
 from glossogen.scenario_contract.metric_protocol import Metric
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenario_contract.protocol import SimulationScenario
@@ -77,6 +77,7 @@ async def run_scenario_evaluation(
                 run_dir=log_path.parent,
                 options=options,
             )
+            reject_repeated_rounds(measurements=measurements)
         except Exception:
             logger.exception("Metric %s failed; continuing with remaining metrics", metric_name)
             failed_metrics.append(metric_name)
@@ -137,3 +138,17 @@ async def run_scenario_evaluation(
             report_path=str(report_path),
         )
     return report
+
+
+def reject_repeated_rounds(measurements: list[Measurement]) -> None:
+    """Raise when a measurement lists a round more than once in ``per_round``.
+
+    ``per_round`` holds one observation per judged round, so a repeated round
+    would count twice in anything that reads its length or sums its values.
+    """
+    for measurement in measurements:
+        repeated = repeated_round_numbers(measurement=measurement)
+        if repeated:
+            raise ValueError(
+                f"{measurement.metric_name} lists rounds {repeated} more than once in per_round"
+            )

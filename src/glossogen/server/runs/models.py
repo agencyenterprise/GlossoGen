@@ -20,6 +20,7 @@ from glossogen.run_storage.run_summary_models import (
     EvaluationScore,
     ForkAtRoundSource,
     ForkSource,
+    HistoryTransferSource,
     ReplaceAgentSource,
     RunSummary,
 )
@@ -37,7 +38,9 @@ class DerivedRunReference(BaseModel):
     ``cross-run-replace-agent`` with this run as source A
     (``"cross_run_replace_agent"``). Source-B-only usage is not represented.
     ``after_round`` is the fork boundary and ``rounds_after`` the number of
-    new rounds the child plays past it.
+    new rounds the child plays past it. ``total_messages`` and ``total_cost_usd``
+    are the child's run summary values, with the meaning :class:`RunSummary` gives
+    them.
     """
 
     run_id: str
@@ -56,7 +59,7 @@ class DerivedRunReference(BaseModel):
     current_round: int
     target_round_count: int | None
     total_messages: int
-    total_cost_usd: float
+    total_cost_usd: float | None
     labels: list[str]
     has_evaluation: bool
     evaluation_scores: list[EvaluationScore] | None
@@ -364,6 +367,9 @@ class RunDetailFields(BaseModel):
     :class:`RunDetailResponse` adds the run's cost, its evaluation report and the
     runs derived from it, each of which carries its own cost. A route that serves a
     run without its cost builds its response model on this class.
+
+    ``total_messages`` is the number of ``message_sent`` events in the log, and
+    ``duration_seconds`` is None for a run that has not ended, as in :class:`RunSummary`.
     """
 
     run_id: str
@@ -373,7 +379,7 @@ class RunDetailFields(BaseModel):
     timestamp: datetime
     total_messages: int
     agent_token_usage: AgentTokenUsageResponse
-    duration_seconds: float
+    duration_seconds: float | None
     status: RunStatus
     channel_ids: list[str]
     # The channels the scenario scores, from its own `get_primary_channels()`.
@@ -400,6 +406,7 @@ class RunDetailFields(BaseModel):
     replace_agent_source: ReplaceAgentSource | None
     cross_run_replace_agent_source: CrossRunReplaceAgentSource | None
     fork_at_round_source: ForkAtRoundSource | None
+    history_transfer_source: HistoryTransferSource | None
     labels: list[str]
     note: str | None
     round_endings: list[RoundEnding]
@@ -415,9 +422,12 @@ class RunDetailFields(BaseModel):
 
 
 class RunDetailResponse(RunDetailFields):
-    """Full detail of a simulation run, with its cost, its evaluation report and its derived runs."""
+    """Full detail of a simulation run, with its cost, its evaluation report and its derived runs.
 
-    total_cost_usd: float
+    ``total_cost_usd`` is None when the run's spend is not known, as in :class:`RunSummary`.
+    """
+
+    total_cost_usd: float | None
     evaluation: EvalReportResponse | None
     children: list[DerivedRunReference]
 

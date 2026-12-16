@@ -75,6 +75,29 @@ class CrossRunReplaceAgentSource(BaseModel):
     replaced_at: datetime
 
 
+class HistoryTransferSeat(BaseModel):
+    """One seat of a history-transfer run and the source agent whose history it carries."""
+
+    agent_id: str
+    source_agent_id: str
+    source_model: str
+    source_provider: str
+
+
+class HistoryTransferSource(BaseModel):
+    """Provenance for a run whose agents started with histories built in another run.
+
+    The run is a fresh run, possibly of another scenario, and its log holds only
+    its own events. ``source_round_end`` is the last source round whose events
+    feed the transferred histories. ``seats`` lists the transferred seats; a seat
+    not listed started without a history.
+    """
+
+    source_run_id: str
+    source_round_end: int
+    seats: list[HistoryTransferSeat]
+
+
 class EvaluationScore(BaseModel):
     """One metric's overall score and one-line summary from a run's evaluation report.
 
@@ -104,7 +127,8 @@ class PlayedModel(BaseModel):
 class AgentModelSummary(BaseModel):
     """Per-agent model and provider info for run summary display.
 
-    ``model`` and ``provider`` are what the agent was last registered with.
+    ``model`` and ``provider`` are what the agent played last: its last
+    registration, or a later mid-run swap.
     ``played`` is every model the agent played, in order, each from the round
     it started: the registered model, then each mid-run swap or replacement
     that changed it. A swap to the model and reasoning effort already playing
@@ -148,6 +172,20 @@ class RunSummary(BaseModel):
     the report exists but could not be read or parsed. ``round_results`` holds
     one tally per team the scenario judged, and is empty for a scenario that
     judges no rounds.
+
+    ``total_messages`` is the number of ``message_sent`` events in the run's log.
+    A derived run's log opens with the events it copied from its source, so its
+    count includes the source's messages up to the derivation point.
+
+    ``duration_seconds`` is None for a run whose log has no ``SimulationEnded``.
+
+    ``total_cost_usd`` is the run's own model spend in USD, events a derived run
+    copied from its source left out. It is None when the spend is not known:
+    when any of the run's own model responses was billed to a model the price
+    table lacks, and when the run logged no token usage and recorded no positive
+    total. A self-hosted model's tokens cost 0, because its GPU time is billed
+    elsewhere. A run with some priced and some unpriced
+    responses is None rather than the sum of the priced ones.
     """
 
     run_id: str
@@ -156,8 +194,8 @@ class RunSummary(BaseModel):
     scenario_config: dict[str, Any]
     timestamp: datetime
     total_messages: int
-    total_cost_usd: float
-    duration_seconds: float
+    total_cost_usd: float | None
+    duration_seconds: float | None
     status: RunStatus
     has_evaluation: bool
     evaluation_scores: list[EvaluationScore] | None
@@ -167,6 +205,7 @@ class RunSummary(BaseModel):
     replace_agent_source: ReplaceAgentSource | None
     cross_run_replace_agent_source: CrossRunReplaceAgentSource | None
     fork_at_round_source: ForkAtRoundSource | None
+    history_transfer_source: HistoryTransferSource | None
     models: list[str]
     provider: str
     agent_models: list[AgentModelSummary]

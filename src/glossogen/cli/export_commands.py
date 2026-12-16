@@ -24,19 +24,21 @@ from glossogen.atif_export.inspect_log_builder import (
 from glossogen.atif_export.trajectory_format import TrajectoryFormat
 from glossogen.cli.local_run_selection import add_run_selection_flags, resolved_local_runs
 from glossogen.cli.subcommand_parsers import SubcommandParsers
-from glossogen.run_export.csv_export_archive import (
+from glossogen.run_export.export_column_catalog import build_export_preview
+from glossogen.run_export.export_limits import ExportTooLargeError
+from glossogen.run_export.export_request_models import (
+    ExportFrame,
+    TableExportRequest,
+    TableFileFormat,
+)
+from glossogen.run_export.export_run_record import load_export_run_records
+from glossogen.run_export.frame_parquet_writer import run_column_kinds
+from glossogen.run_export.runs_zip_archive import write_runs_zip
+from glossogen.run_export.table_export_archive import (
     build_export_frames,
     build_legend_frame,
     write_frames_to_directory,
 )
-from glossogen.run_export.export_column_catalog import build_export_preview
-from glossogen.run_export.export_limits import MAX_EXPORT_RUN_COUNT, ExportTooLargeError
-from glossogen.run_export.export_request_models import (
-    CsvExportRequest,
-    ExportFrame,
-)
-from glossogen.run_export.export_run_record import load_export_run_records
-from glossogen.run_export.runs_zip_archive import write_runs_zip
 from glossogen.thread_export.export_agent_thread import (
     ThreadExportFormat,
     export_agent_thread_from_run_dir,
@@ -49,7 +51,7 @@ def add_export_parser(subparsers: SubcommandParsers) -> None:
     """Add the ``export`` subcommand and its flags."""
     export_parser = subparsers.add_parser(
         "export",
-        help="Export many runs as CSV tables or as a zip of their run folders",
+        help="Export many runs as CSV or Parquet tables, or as a zip of their run folders",
     )
     export_parser.add_argument(
         "--runs-dir",
@@ -72,6 +74,16 @@ def add_export_parser(subparsers: SubcommandParsers) -> None:
             "Comma-separated tables to emit: run_level, round_level, agent_level, "
             "message_level, round_context (default: the first three; the last two "
             "read every run's event log)"
+        ),
+    )
+    export_parser.add_argument(
+        "--file-format",
+        type=str,
+        choices=[file_format.value for file_format in TableFileFormat],
+        default=TableFileFormat.CSV.value,
+        help=(
+            "Write the tables as csv, or as parquet with a type per column and text "
+            "kept as written (default: csv)"
         ),
     )
     export_parser.add_argument(
@@ -108,12 +120,6 @@ def add_export_parser(subparsers: SubcommandParsers) -> None:
             "in every run's folder, inspect writes one inspect_log.json at the zip root "
             "for Docent. Omit for none."
         ),
-    )
-    export_parser.add_argument(
-        "--max-runs",
-        type=int,
-        default=MAX_EXPORT_RUN_COUNT,
-        help=f"Refuse a selection larger than this (default: {MAX_EXPORT_RUN_COUNT})",
     )
 
 
@@ -260,7 +266,7 @@ def _requested_frames(raw: str) -> list[ExportFrame]:
 
 
 async def handle_export(args: argparse.Namespace) -> None:
-    """Export many runs as CSV tables, and optionally as a zip of their folders.
+    """Export many runs as CSV or Parquet tables, and optionally as a zip of their folders.
 
     Reads the runs directory directly, so it needs no server and no database. It
     covers runs that were never evaluated and runs still in progress; their metric
@@ -295,19 +301,26 @@ async def handle_export(args: argparse.Namespace) -> None:
             len(preview.runs_without_report),
         )
 
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=selection,
         frames=frames_requested,
         columns=list(dict.fromkeys(column.key for column in preview.columns)),
         metrics=[metric.metric_name for metric in preview.metrics],
         repeat_run_columns=args.repeat_run_columns,
         include_metric_summaries=args.include_metric_summaries,
+        file_format=TableFileFormat(args.file_format),
     )
     out_dir = Path(args.out).resolve()
+    if out_dir.exists() and not out_dir.is_dir():
+        raise SystemExit(f"{out_dir} is a file; the export is written into a folder")
+    frames = build_export_frames(records=records, request=request)
+    legend = build_legend_frame(records=records, request=request)
     written = write_frames_to_directory(
-        frames=build_export_frames(records=records, request=request),
-        legend=build_legend_frame(records=records, request=request),
+        frames=frames,
+        legend=legend,
         out_dir=out_dir,
+        file_format=request.file_format,
+        run_kinds=run_column_kinds(records=records),
     )
     for path in written:
         print(path)

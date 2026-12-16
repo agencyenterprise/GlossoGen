@@ -28,7 +28,7 @@ whatever order the labels were written in. That case means the run was tagged
 inconsistently, and picking deterministically beats picking arbitrarily.
 """
 
-from glossogen.run_export.csv_cell_text import render_cell, sanitize_cell_text
+from glossogen.run_export.csv_cell_text import sanitize_cell_text
 
 LABEL_COLUMN_PREFIX = "label."
 LABEL_FLAG_COLUMN_PREFIX = "label_flag."
@@ -49,5 +49,5 @@ def label_cells_by_key(labels: list[str]) -> dict[str, str]:
         column = f"{LABEL_COLUMN_PREFIX}{sanitize_cell_text(text=key)}"
         if column in cells:
             continue
-        cells[column] = render_cell(text=value)
+        cells[column] = value
     return cells

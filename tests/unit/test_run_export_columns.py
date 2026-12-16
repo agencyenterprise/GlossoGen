@@ -18,12 +18,12 @@ from glossogen.evaluation.reports.evaluation_report import EvaluationReport
 from glossogen.llm.judge_cost import EvaluationCost, EvaluationTokenUsage
 from glossogen.models.event import RunStatus
 from glossogen.run_export.agent_level_frame import build_agent_level_frame
-from glossogen.run_export.csv_export_archive import build_export_frames, build_legend_frame
 from glossogen.run_export.export_column_catalog import build_export_preview
 from glossogen.run_export.export_request_models import (
-    CsvExportRequest,
     ExportFrame,
     FilterRunSelection,
+    TableExportRequest,
+    TableFileFormat,
 )
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.knob_flattening import knob_cells_by_key
@@ -32,7 +32,14 @@ from glossogen.run_export.metric_column_projection import measurements_by_name, 
 from glossogen.run_export.round_level_frame import build_round_level_frame
 from glossogen.run_export.run_level_frame import build_run_level_frame
 from glossogen.run_export.run_selection_resolution import partition_explicit_run_ids
-from glossogen.run_storage.run_summary_models import AgentModelSummary, PlayedModel, RunSummary
+from glossogen.run_export.table_export_archive import build_export_frames, build_legend_frame
+from glossogen.run_storage.run_summary_models import (
+    AgentModelSummary,
+    ForkSource,
+    PlayedModel,
+    ReplaceAgentSource,
+    RunSummary,
+)
 from glossogen.scenario_contract.measurement import (
     AgentObservation,
     Measurement,
@@ -77,6 +84,7 @@ def make_summary(
         replace_agent_source=None,
         cross_run_replace_agent_source=None,
         fork_at_round_source=None,
+        history_transfer_source=None,
         models=["claude-sonnet-4-6"],
         provider="anthropic",
         agent_models=[
@@ -306,16 +314,10 @@ def test_a_knob_named_after_a_metric_does_not_collide_with_it() -> None:
     assert rows[0][header.index("metric.perplexity")] == "2.5"
 
 
-def test_a_knob_holding_control_characters_is_stripped() -> None:
-    """Model output reaches these cells, and a spreadsheet refuses a file with them."""
-    cells = knob_cells_by_key(scenario_config={"note": "a\x00b\x07c"})
-    assert cells["knob.note"] == "abc"
-
-
-def test_a_knob_holding_a_newline_becomes_one_line() -> None:
-    """A newline inside a quoted field is legal CSV and breaks line-oriented tools."""
+def test_a_knob_keeps_its_text_verbatim() -> None:
+    """The CSV writer flattens newlines; the dataset's Parquet tables keep them."""
     cells = knob_cells_by_key(scenario_config={"note": "first\nsecond"})
-    assert cells["knob.note"] == "first second"
+    assert cells["knob.note"] == "first\nsecond"
 
 
 # --- label columns --------------------------------------------------------------
@@ -487,7 +489,7 @@ def test_identity_columns_cannot_be_deselected() -> None:
 
 def test_a_request_naming_no_frames_builds_nothing() -> None:
     """The endpoint refuses this, and the builder agrees rather than guessing."""
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -502,6 +504,7 @@ def test_a_request_naming_no_frames_builds_nothing() -> None:
         metrics=[],
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
     assert build_export_frames(records=[], request=request) == []
 
@@ -538,6 +541,66 @@ def test_the_round_table_carries_one_row_per_round_observed() -> None:
     assert columns["run_id"] == "veyru/1"
     assert columns["round_number"] == "1"
     assert columns["metric.round_success"] == "1.0"
+
+
+def _round_copied_cells(summary_update: dict[str, object]) -> list[str]:
+    """The round table's copied_from_source cells for rounds 1 to 3 of one run."""
+    record = make_record(
+        run_id="veyru/1", scenario_name="veyru", scenario_config={}, labels=[], measurements=[]
+    )
+    measurement = Measurement(
+        metric_name="round_success",
+        score=1.0,
+        score_unit="rounds",
+        summary="",
+        per_round=[
+            RoundObservation(round_number=round_number, value=1.0, note="")
+            for round_number in (1, 2, 3)
+        ],
+        per_agent=[],
+    )
+    assert record.report is not None
+    record = ExportRunRecord(
+        summary=record.summary.model_copy(update=summary_update),
+        report=record.report.model_copy(update={"measurements": [measurement]}),
+    )
+    frame = build_round_level_frame(
+        records=[record],
+        columns=[],
+        metrics=["round_success"],
+        repeat_run_columns=False,
+        include_metric_summaries=False,
+    )
+    return [dict(zip(frame.header, row))["copied_from_source"] for row in frame.rows]
+
+
+def test_rounds_a_replace_agent_run_copied_are_marked() -> None:
+    source = ReplaceAgentSource(
+        source_run_id="veyru/0",
+        after_round=2,
+        target_event_id="e1",
+        replaced_agent_id="field_observer",
+        replacement_model="gpt-5.4",
+        replacement_provider="openai",
+        replaced_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+
+    cells = _round_copied_cells(summary_update={"replace_agent_source": source})
+
+    assert cells == ["True", "True", "False"]
+
+
+def test_a_run_that_copied_no_rounds_marks_none() -> None:
+    assert _round_copied_cells(summary_update={}) == ["False", "False", "False"]
+
+
+def test_a_fork_leaves_the_copied_round_cell_empty() -> None:
+    """A fork cuts its source at a message, so a round can be part copied."""
+    source = ForkSource(
+        source_run_id="veyru/0", target_message_id="m1", forked_at=datetime(2026, 1, 1, tzinfo=UTC)
+    )
+
+    assert _round_copied_cells(summary_update={"fork_source": source}) == ["", "", ""]
 
 
 def test_the_round_table_gives_each_metric_its_own_column() -> None:
@@ -602,7 +665,7 @@ def test_a_round_a_metric_said_nothing_about_is_empty_not_zero() -> None:
 
 def test_only_the_frames_requested_are_built() -> None:
     """One table in the request, one table out, and the CSV path returns it bare."""
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -617,6 +680,7 @@ def test_only_the_frames_requested_are_built() -> None:
         metrics=[],
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
     frames = build_export_frames(
         records=[
@@ -822,7 +886,7 @@ def test_a_repeated_column_key_emits_the_column_once() -> None:
 
     The modal cannot produce this, because it sends a Set. The REST body can.
     """
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -837,6 +901,7 @@ def test_a_repeated_column_key_emits_the_column_once() -> None:
         metrics=["round_success", "round_success"],
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
     [frame] = build_export_frames(
         records=[
@@ -895,7 +960,7 @@ def frames_with_summaries(
     metrics: list[str],
 ) -> dict[str, list[dict[str, str]]]:
     """Build the three metric tables with summaries on, as rows keyed by header."""
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -910,6 +975,7 @@ def frames_with_summaries(
         metrics=metrics,
         repeat_run_columns=False,
         include_metric_summaries=True,
+        file_format=TableFileFormat.CSV,
     )
     tables: dict[str, list[dict[str, str]]] = {}
     for frame in build_export_frames(records=records, request=request):
@@ -1021,9 +1087,9 @@ def test_the_agent_table_puts_each_note_under_its_metric_and_agent() -> None:
 
 def metric_export_request(
     frames: list[ExportFrame], include_metric_summaries: bool
-) -> CsvExportRequest:
+) -> TableExportRequest:
     """Request `round_success` on ``frames``, with or without the summary columns."""
-    return CsvExportRequest(
+    return TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -1038,6 +1104,7 @@ def metric_export_request(
         metrics=["round_success"],
         repeat_run_columns=False,
         include_metric_summaries=include_metric_summaries,
+        file_format=TableFileFormat.CSV,
     )
 
 
@@ -1065,7 +1132,7 @@ LEGEND_RECORDS = [
 ]
 
 
-def legend_rows(request: CsvExportRequest) -> dict[str, dict[str, str]]:
+def legend_rows(request: TableExportRequest) -> dict[str, dict[str, str]]:
     """Return the legend's rows keyed by the column each describes."""
     legend = build_legend_frame(records=LEGEND_RECORDS, request=request)
     return {row[0]: dict(zip(legend.header, row)) for row in legend.rows}
@@ -1129,7 +1196,7 @@ def test_the_legend_leaves_out_metric_columns_no_table_wrote() -> None:
 
 def test_the_legend_names_a_requested_metric_no_selected_run_carries() -> None:
     """A requested metric no run reported still gets blank columns, with a coverage of 0."""
-    request = CsvExportRequest(
+    request = TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -1144,6 +1211,7 @@ def test_the_legend_names_a_requested_metric_no_selected_run_carries() -> None:
         metrics=["round_success", "neologism"],
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
     written = {
         column

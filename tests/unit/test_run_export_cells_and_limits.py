@@ -16,13 +16,20 @@ import pytest
 from glossogen.evaluation.reports.evaluation_report import load_report, load_report_tolerant
 from glossogen.models.event import RunStatus
 from glossogen.run_export import export_limits
-from glossogen.run_export.agent_identity_columns import agent_identity_cells, agent_model_by_id
+from glossogen.run_export.agent_identity_columns import (
+    agent_identity_cells,
+    agent_model_by_id,
+    identity_in_round,
+    model_changes_text,
+    models_played_text,
+    providers_text,
+)
 from glossogen.run_export.csv_cell_text import (
     guard_spreadsheet_formula,
-    render_cell,
     render_scalar,
     render_string_list,
     sanitize_cell_text,
+    spreadsheet_safe_cell,
 )
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.csv_frame_writer import write_frame
@@ -72,6 +79,7 @@ def make_summary(
         replace_agent_source=None,
         cross_run_replace_agent_source=None,
         fork_at_round_source=None,
+        history_transfer_source=None,
         models=[],
         provider="anthropic",
         agent_models=[],
@@ -88,30 +96,36 @@ def make_summary(
 
 def test_a_cell_beginning_with_at_is_guarded() -> None:
     """A real judge note begins ``@ notation established``, which Excel shows as #NAME?."""
-    guarded = render_cell(text="@ notation established: '@B' means 'near/at face B'")
+    guarded = spreadsheet_safe_cell(text="@ notation established: '@B' means 'near/at face B'")
     assert guarded.startswith("'@ notation established")
 
 
 def test_a_cell_beginning_with_equals_or_plus_is_guarded() -> None:
     """The same reading applies to the other formula leads."""
-    assert render_cell(text="=SUM(A1:A9)").startswith("'=")
-    assert render_cell(text="+1+1").startswith("'+")
+    assert spreadsheet_safe_cell(text="=SUM(A1:A9)").startswith("'=")
+    assert spreadsheet_safe_cell(text="+1+1").startswith("'+")
+
+
+def test_a_leading_minus_that_is_not_a_number_is_guarded() -> None:
+    """A briefing that opens with a rule of dashes reads as a formula in a spreadsheet."""
+    assert spreadsheet_safe_cell(text="--- NEW ROUND ---") == "'--- NEW ROUND ---"
+    assert spreadsheet_safe_cell(text="-1e-05") == "-1e-05"
 
 
 def test_a_negative_number_is_left_alone() -> None:
     """Guarding a leading minus would put an apostrophe on every negative score."""
     assert render_scalar(value=-1.5) == "-1.5"
-    assert render_cell(text="-1.5") == "-1.5"
+    assert spreadsheet_safe_cell(text="-1.5") == "-1.5"
 
 
 def test_an_equals_sign_inside_a_cell_is_left_alone() -> None:
     """Only the first character decides how a spreadsheet reads the cell."""
-    assert render_cell(text="20 messages, std=0.198") == "20 messages, std=0.198"
+    assert spreadsheet_safe_cell(text="20 messages, std=0.198") == "20 messages, std=0.198"
 
 
 def test_the_guard_applies_once_per_cell_not_per_value() -> None:
     """A joined multi-value cell is one cell, so at most one apostrophe."""
-    joined = render_string_list(values=["@first", "@second"])
+    joined = spreadsheet_safe_cell(text=render_string_list(values=["@first", "@second"]))
     assert joined.startswith("'@first")
     assert joined.count("'") == 1
 
@@ -168,6 +182,14 @@ def test_the_writer_quotes_a_cell_containing_a_comma() -> None:
     buffer = io.BytesIO()
     write_frame(frame=frame, destination=buffer, check=None)
     assert buffer.getvalue() == b'a\n"x,y"\n'
+
+
+def test_the_writer_makes_every_cell_spreadsheet_safe() -> None:
+    """Frames keep text verbatim for Parquet; the CSV writer flattens and guards it."""
+    frame = CsvFrame(name="t", header=["a", "b"], rows=iter([["first\nsecond", "@note\x07"]]))
+    buffer = io.BytesIO()
+    write_frame(frame=frame, destination=buffer, check=None)
+    assert buffer.getvalue() == b"a,b\nfirst second,'@note\n"
 
 
 def test_the_writer_reports_its_row_and_byte_counts() -> None:
@@ -229,6 +251,13 @@ def test_a_live_state_name_is_excluded_whatever_its_case() -> None:
     assert is_always_excluded(relative_path=Path("Stream.json"))
     assert is_always_excluded(relative_path=Path("EVAL_IN_PROGRESS.json"))
     assert not is_always_excluded(relative_path=Path("veyru.jsonl"))
+
+
+def test_a_write_in_progress_is_excluded() -> None:
+    """A rename replaces it, so a copy that lists it can find it gone."""
+    assert is_always_excluded(relative_path=Path(".run_summary_cache.json.ab12.pending"))
+    assert is_always_excluded(relative_path=Path(".veyru_report.json.ab12.tmp"))
+    assert not is_always_excluded(relative_path=Path("notes.tmp"))
 
 
 def test_the_log_suffixes_flip_with_the_setting(tmp_path: Path) -> None:
@@ -551,20 +580,53 @@ def test_a_second_agent_adds_its_own_columns() -> None:
     assert cells["agent_model.stabilization_engineer"] == "sonnet"
 
 
-def test_an_agent_swapped_mid_run_keeps_its_first_registration() -> None:
-    """A swap registers the same id twice; one row has one cell for it.
-
-    The first is kept so the column describes what the run started with, and the
-    swap itself is recorded in the lineage columns and in the event log rather than
-    by overwriting this.
-    """
-    cells = agent_identity_cells(
-        agent_models=[
-            agent(agent_id="field_observer", role_name="Field Observer", model="opus"),
-            agent(agent_id="field_observer", role_name="Field Observer", model="sonnet"),
-        ]
+def replaced_agent() -> AgentModelSummary:
+    """A field observer that opus played until round 14 and gpt-5.4 from round 15."""
+    return AgentModelSummary(
+        agent_id="field_observer",
+        role_name="Field Observer",
+        model="gpt-5.4",
+        provider="openai",
+        played=[
+            PlayedModel(model="opus", provider="anthropic", thinking=None, from_round=1),
+            PlayedModel(model="gpt-5.4", provider="openai", thinking=None, from_round=15),
+        ],
     )
-    assert cells["agent_model.field_observer"] == "opus"
+
+
+def test_a_replaced_agent_column_names_the_model_it_played_last() -> None:
+    cells = agent_identity_cells(agent_models=[replaced_agent()])
+    assert cells["agent_model.field_observer"] == "gpt-5.4"
+    assert cells["agent_provider.field_observer"] == "openai"
+
+
+def test_a_message_names_the_model_playing_in_its_round() -> None:
+    """A replace-agent run's copied rounds were played by the source's model."""
+    agent_summary = replaced_agent()
+    assert identity_in_round(agent=agent_summary, round_number=3).model == "opus"
+    assert identity_in_round(agent=agent_summary, round_number=14).provider == "anthropic"
+    assert identity_in_round(agent=agent_summary, round_number=15).model == "gpt-5.4"
+    assert identity_in_round(agent=None, round_number=1).model == ""
+
+
+def test_the_model_history_is_listed_only_when_it_changed() -> None:
+    one_model = agent(agent_id="engineer", role_name="Engineer", model="sonnet")
+    assert models_played_text(agent=one_model) == ""
+    assert models_played_text(agent=replaced_agent()) == "opus from round 1, gpt-5.4 from round 15"
+    assert (
+        model_changes_text(agent_models=[replaced_agent(), one_model])
+        == "field_observer: opus from round 1, gpt-5.4 from round 15"
+    )
+    assert model_changes_text(agent_models=[one_model]) == ""
+
+
+def test_the_provider_cell_lists_every_provider_the_agents_played_on() -> None:
+    one_model = agent(agent_id="engineer", role_name="Engineer", model="sonnet")
+    assert (
+        providers_text(agent_models=[replaced_agent(), one_model], default_provider="anthropic")
+        == "anthropic; openai"
+    )
+    assert providers_text(agent_models=[], default_provider="anthropic") == "anthropic"
 
 
 def test_a_run_with_no_agents_contributes_no_columns() -> None:
@@ -584,31 +646,30 @@ def test_the_roster_index_keeps_the_first_of_a_repeated_id() -> None:
     assert indexed["field_observer"].model == "opus"
 
 
-def test_every_text_cell_goes_through_the_same_guard() -> None:
-    """A model id or a role name can begin with @ as readily as a judge note can.
+def test_every_text_cell_is_guarded_when_written_as_csv() -> None:
+    """A model id, a role name or a run id can begin with @ as readily as a judge note can.
 
-    These went through raw for a while, which meant one cell in a row was guarded
-    and its neighbour was not, with nothing saying why.
+    The builders keep the text verbatim and the writer guards every cell, so no
+    column can be left out of the guard.
     """
-    cells = agent_identity_cells(
+    identity = agent_identity_cells(
         agent_models=[agent(agent_id="obs", role_name="=SUM(A1)", model="@weird/model")]
     )
-    assert cells["agent_role.obs"].startswith("'=")
-    assert cells["agent_model.obs"].startswith("'@")
-
-
-def test_run_metadata_cells_are_guarded_too() -> None:
-    """The identity columns are text a scenario or a path can shape."""
     summary = make_summary(
         run_id="@odd/1",
         scenario_name="@odd",
         labels=[],
         status=RunStatus.SCENARIO_COMPLETE,
     )
-    cells = run_metadata_cells(summary=summary)
-    assert cells["run_id"].startswith("'@")
-    assert cells["scenario_name"].startswith("'@")
-    assert cells["run_dir_name"] == "1"
+    metadata = run_metadata_cells(summary=summary)
+    assert identity["agent_role.obs"] == "=SUM(A1)"
+    assert metadata["run_dir_name"] == "1"
+
+    cells = [identity["agent_role.obs"], identity["agent_model.obs"], metadata["run_id"]]
+    frame = CsvFrame(name="t", header=["role", "model", "run_id"], rows=iter([cells]))
+    buffer = io.BytesIO()
+    write_frame(frame=frame, destination=buffer, check=None)
+    assert buffer.getvalue().splitlines()[1] == b"'=SUM(A1),'@weird/model,'@odd/1"
 
 
 def test_an_empty_mapping_knob_still_gets_a_column() -> None:

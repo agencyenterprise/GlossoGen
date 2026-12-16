@@ -19,7 +19,6 @@ from glossogen.run_analysis.analysis_spec_parsing import (
     parse_measure,
 )
 from glossogen.run_analysis.analysis_text_table import render_field_catalog, render_text_table
-from glossogen.run_export.export_limits import MAX_EXPORT_RUN_COUNT
 
 
 def add_analyze_parser(subparsers: SubcommandParsers) -> None:
@@ -103,12 +102,6 @@ def add_analyze_parser(subparsers: SubcommandParsers) -> None:
         dest="as_json",
         action="store_true",
         help="Print the result as JSON instead of an aligned table",
-    )
-    analyze_parser.add_argument(
-        "--max-runs",
-        type=int,
-        default=MAX_EXPORT_RUN_COUNT,
-        help=f"Refuse a selection larger than this (default: {MAX_EXPORT_RUN_COUNT})",
     )
 
 

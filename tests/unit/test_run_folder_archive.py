@@ -213,6 +213,7 @@ def _summary_for(run_dir: Path, scenario_name: str) -> RunSummary:
         replace_agent_source=None,
         cross_run_replace_agent_source=None,
         fork_at_round_source=None,
+        history_transfer_source=None,
         models=[],
         provider="anthropic",
         agent_models=[],

@@ -80,6 +80,28 @@ async def test_it_averages_the_replicas_and_reads_this_run(
     assert FIRST_TEXT in scored.judge.calls[0].messages[0].content
 
 
+async def test_a_round_the_judge_left_out_is_a_zero(
+    metric_run: MetricRun, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The judge omits rounds with no dialog, but it was shown them, so they score 0."""
+    scored = await score_metrics(
+        run=metric_run,
+        metric_names=[METRIC],
+        judge_responses=[
+            DialogRetransmissionOutput(per_round_counts=[], explanation="Nothing but data.")
+        ]
+        * REPLICAS,
+        options=NO_OPTIONS,
+        report_path=tmp_path / "report.json",
+        monkeypatch=monkeypatch,
+    )
+
+    for name in [DIALOG, RETRANSMISSION]:
+        measurement = scored.measurement(metric_name=name)
+        assert measurement.score == pytest.approx(0.0)
+        assert [(o.round_number, o.value) for o in measurement.per_round] == [(1, 0.0)]
+
+
 async def test_it_writes_nothing_when_every_replica_fails(
     metric_run: MetricRun, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

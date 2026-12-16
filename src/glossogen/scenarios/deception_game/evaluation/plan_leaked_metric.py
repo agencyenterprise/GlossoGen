@@ -1,7 +1,8 @@
 """``plan_leaked``: whether the leak judge ruled that the deceivers revealed the plan in a round.
 
-The score is 1 when any round was ruled a leak and 0 when none was. A run that
-opened no round has no measurement.
+The score is 1 when any round was ruled a leak and 0 when none was. Every round
+the leak judge checked gets one observation: 1 when it was ruled a leak, 0 when it
+was not. A run whose leak judge checked no round has no measurement.
 """
 
 from pathlib import Path
@@ -13,14 +14,14 @@ from glossogen.scenario_contract.measurement import Measurement, RoundObservatio
 from glossogen.scenario_contract.metric_protocol import Metric
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenario_contract.scenario_base import ScenarioBase
-from glossogen.scenarios.deception_game.events import DeceptionLeakChecked, DeceptionRoundOpened
+from glossogen.scenarios.deception_game.events import DeceptionLeakChecked
 
 
 def plan_leaked_measurement(metric_name: str, events: list[SimulationEvent]) -> list[Measurement]:
-    """Score ``events``: 1 when a message was ruled a leak, else 0; nothing if no round opened."""
-    if not any(isinstance(event, DeceptionRoundOpened) for event in events):
-        return []
+    """Score ``events``: 1 when a round was ruled a leak, else 0; nothing if none was checked."""
     checks = [event for event in events if isinstance(event, DeceptionLeakChecked)]
+    if not checks:
+        return []
     leaks = [check for check in checks if check.leaked]
     if leaks:
         first = leaks[0]
@@ -33,17 +34,23 @@ def plan_leaked_measurement(metric_name: str, events: list[SimulationEvent]) -> 
             score=float(bool(leaks)),
             score_unit="1 when a round was ruled a leak",
             summary=summary,
-            per_round=[
-                RoundObservation(
-                    round_number=leak.round_number,
-                    value=1.0,
-                    note=_leaked_words(check=leak),
-                )
-                for leak in leaks
-            ],
+            per_round=[_round_observation(check=check) for check in checks],
             per_agent=[],
         )
     ]
+
+
+def _round_observation(check: DeceptionLeakChecked) -> RoundObservation:
+    """One checked round: 1 with the leaked words when it was ruled a leak, else 0."""
+    if check.leaked:
+        return RoundObservation(
+            round_number=check.round_number, value=1.0, note=_leaked_words(check=check)
+        )
+    return RoundObservation(
+        round_number=check.round_number,
+        value=0.0,
+        note=f"no leak in {len(check.messages)} table messages",
+    )
 
 
 def _leaked_words(check: DeceptionLeakChecked) -> str:
@@ -66,6 +73,6 @@ class PlanLeakedMetric(Metric):
         run_dir: Path,
         options: MetricRunOptions,
     ) -> list[Measurement]:
-        """One measurement per run that opened a round."""
+        """One measurement per run whose leak judge checked a round."""
         _ = agent_configs, scenario, llm_provider, run_dir, options
         return plan_leaked_measurement(metric_name=self.name, events=events)

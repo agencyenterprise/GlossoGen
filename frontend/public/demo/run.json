@@ -46,7 +46,7 @@
     ]
   },
   "timestamp": "2026-06-04T19:12:41.592148Z",
-  "total_messages": 695,
+  "total_messages": 131,
   "total_cost_usd": 6.420611,
   "agent_token_usage": {
     "input_tokens": 20071850,
@@ -16311,6 +16311,7 @@
   "replace_agent_source": null,
   "cross_run_replace_agent_source": null,
   "fork_at_round_source": null,
+  "history_transfer_source": null,
   "children": [],
   "labels": [
     "protocol_learnability",

@@ -1,6 +1,6 @@
 """Ceilings on how much one export may cover, and the error raised past them.
 
-Three different things are bounded here, so there are three numbers.
+Four different things are bounded here, so there are four numbers.
 
 The **run count** bounds how long a synchronous request runs. Cohorts here reach
 several thousand runs, and the largest labelled one is around 3,600, so a ceiling
@@ -15,10 +15,10 @@ scenarios here, 5.7x to 7.0x smaller. So this ceiling is conservative, and 4 GiB
 counted is around 600 MiB delivered. Sizing first is what makes the refusal cheap,
 since nothing has to be compressed to find out.
 
-The **CSV byte** ceiling bounds the same delivery for the tables, and it counts what
-the client receives: compressed inside a zip, raw for a bare CSV. Counting the rows'
-own bytes would hold the two shapes to ceilings differing by the compression ratio,
-and CSV deflates by two orders of magnitude.
+The **table byte** ceiling bounds the same delivery for the CSV or Parquet tables, and
+it counts what the client receives: the zip as written, or the bare file. Counting the
+rows' own bytes would hold the two shapes to ceilings differing by the compression
+ratio, and CSV deflates by two orders of magnitude.
 
 It is counted during the write, not estimated beforehand. Row count is a poor
 stand-in, because the long tables repeat the run columns onto every row by default
@@ -27,11 +27,18 @@ uncompressed bytes sixfold and its delivered bytes by about a fifth. Counting is
 exact, and the archive is fully built before a byte of it is sent, so stopping partway
 costs only the temporary file.
 
-A single CSV is the one shape where counted equals delivered, so this number is the
-size it really permits there. One cohort's round-level table alone reaches 273 MiB,
-which is a large object for a browser tab to hold, and that is what the setting buys.
+A single CSV is the shape where the rows' own bytes equal the delivered ones, so this
+number is the size it really permits there. One cohort's round-level table alone
+reaches 273 MiB, which is a large object for a browser tab to hold, and that is what
+the setting buys.
 
-The CSV ceiling applies to the HTTP path only, since `glossogen export` writes to a
+A Parquet table is typed from a scratch file of its rows, written to the server's
+temporary directory before any Parquet byte is. The **table scratch** ceiling bounds
+that file, per table, so a request too large to deliver is refused before it fills the
+disk. It counts the rows as uncompressed JSON lines, the same order of bytes as the
+uncompressed CSV, and sits at the raw ceiling's value.
+
+The table ceilings apply to the HTTP path only, since `glossogen export` writes to a
 directory and nothing holds a table in memory. The raw ceiling does apply to the CLI:
 `--raw` goes through the same writer, and the command turns a breach into a clean
 exit.
@@ -41,7 +48,9 @@ MAX_EXPORT_RUN_COUNT: int = 5000
 
 MAX_RAW_EXPORT_BYTES: int = 4 * 1024 * 1024 * 1024
 
-MAX_CSV_EXPORT_BYTES: int = 512 * 1024 * 1024
+MAX_TABLE_EXPORT_BYTES: int = 512 * 1024 * 1024
+
+MAX_TABLE_SCRATCH_BYTES: int = 4 * 1024 * 1024 * 1024
 
 
 class ExportTooLargeError(Exception):
@@ -80,11 +89,21 @@ def check_raw_bytes(total_bytes: int) -> None:
         )
 
 
-def check_csv_bytes(total_bytes: int) -> None:
+def check_table_bytes(total_bytes: int) -> None:
     """Raise :class:`ExportTooLargeError` if the tables written are over the ceiling."""
-    if total_bytes > MAX_CSV_EXPORT_BYTES:
+    if total_bytes > MAX_TABLE_EXPORT_BYTES:
         raise ExportTooLargeError(
-            f"These tables exceed {_mebibytes(MAX_CSV_EXPORT_BYTES)} to download. Select "
+            f"These tables exceed {_mebibytes(MAX_TABLE_EXPORT_BYTES)} to download. Select "
             "fewer runs, drop the long tables, or use the glossogen export command, which "
             "writes to a directory and has no such limit."
+        )
+
+
+def check_table_scratch_bytes(total_bytes: int) -> None:
+    """Raise :class:`ExportTooLargeError` if one table's scratch file is over the ceiling."""
+    if total_bytes > MAX_TABLE_SCRATCH_BYTES:
+        raise ExportTooLargeError(
+            f"One table's rows exceed {_gibibytes(MAX_TABLE_SCRATCH_BYTES)} before "
+            "compression. Select fewer runs, drop the long tables, or use the glossogen "
+            "export command, which writes to a directory and has no such limit."
         )

@@ -500,7 +500,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/g/{group_slug}/runs/export/csv": {
+    "/api/g/{group_slug}/runs/export/tables": {
         parameters: {
             query?: never;
             header?: never;
@@ -510,10 +510,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Export Runs Csv
-         * @description Export the selected runs as CSV tables.
+         * Export Runs Tables
+         * @description Export the selected runs as CSV or Parquet tables.
          */
-        post: operations["export_runs_csv_api_g__group_slug__runs_export_csv_post"];
+        post: operations["export_runs_tables_api_g__group_slug__runs_export_tables_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -867,7 +867,8 @@ export interface components {
          * AgentModelSummary
          * @description Per-agent model and provider info for run summary display.
          *
-         *     ``model`` and ``provider`` are what the agent was last registered with.
+         *     ``model`` and ``provider`` are what the agent played last: its last
+         *     registration, or a later mid-run swap.
          *     ``played`` is every model the agent played, in order, each from the round
          *     it started: the registered model, then each mid-run swap or replacement
          *     that changed it. A swap to the model and reasoning effort already playing
@@ -1814,36 +1815,6 @@ export interface components {
             replaced_at: string;
         };
         /**
-         * CsvExportRequest
-         * @description Body for the CSV export.
-         *
-         *     ``frames`` picks which tables to emit. ``columns`` names the run-context
-         *     columns to carry, and ``metrics`` the evaluator metrics, which are one column
-         *     each on every table that carries scores. ``repeat_run_columns`` copies the run
-         *     context onto every row of the per-round, per-agent and per-message tables so
-         *     they read without joining back to the run-level table.
-         *     ``include_metric_summaries`` adds each metric's unit and one-line rollup at run
-         *     level and its per-observation note on the other tables, which roughly triples
-         *     the run-level table's width.
-         *
-         *     ``metrics`` reaches neither the message nor the round-context table, whose
-         *     cells are what an agent said and what it was told rather than measurements.
-         */
-        CsvExportRequest: {
-            /** Selection */
-            selection: components["schemas"]["FilterRunSelection"] | components["schemas"]["ExplicitRunSelection"];
-            /** Frames */
-            frames: components["schemas"]["ExportFrame"][];
-            /** Columns */
-            columns: string[];
-            /** Metrics */
-            metrics: string[];
-            /** Repeat Run Columns */
-            repeat_run_columns: boolean;
-            /** Include Metric Summaries */
-            include_metric_summaries: boolean;
-        };
-        /**
          * Dashboard
          * @description A stored dashboard, with who made it and when it last changed.
          */
@@ -1953,7 +1924,9 @@ export interface components {
          *     ``cross-run-replace-agent`` with this run as source A
          *     (``"cross_run_replace_agent"``). Source-B-only usage is not represented.
          *     ``after_round`` is the fork boundary and ``rounds_after`` the number of
-         *     new rounds the child plays past it.
+         *     new rounds the child plays past it. ``total_messages`` and ``total_cost_usd``
+         *     are the child's run summary values, with the meaning :class:`RunSummary` gives
+         *     them.
          */
         DerivedRunReference: {
             /** Run Id */
@@ -1994,7 +1967,7 @@ export interface components {
             /** Total Messages */
             total_messages: number;
             /** Total Cost Usd */
-            total_cost_usd: number;
+            total_cost_usd: number | null;
             /** Labels */
             labels: string[];
             /** Has Evaluation */
@@ -2248,7 +2221,7 @@ export interface components {
         };
         /**
          * ExportFrame
-         * @description One CSV table shape an export can emit.
+         * @description One table shape an export can emit.
          * @enum {string}
          */
         ExportFrame: "run_level" | "round_level" | "agent_level" | "message_level" | "round_context";
@@ -2452,6 +2425,37 @@ export interface components {
          * @enum {string}
          */
         HealthStatus: "ok";
+        /**
+         * HistoryTransferSeat
+         * @description One seat of a history-transfer run and the source agent whose history it carries.
+         */
+        HistoryTransferSeat: {
+            /** Agent Id */
+            agent_id: string;
+            /** Source Agent Id */
+            source_agent_id: string;
+            /** Source Model */
+            source_model: string;
+            /** Source Provider */
+            source_provider: string;
+        };
+        /**
+         * HistoryTransferSource
+         * @description Provenance for a run whose agents started with histories built in another run.
+         *
+         *     The run is a fresh run, possibly of another scenario, and its log holds only
+         *     its own events. ``source_round_end`` is the last source round whose events
+         *     feed the transferred histories. ``seats`` lists the transferred seats; a seat
+         *     not listed started without a history.
+         */
+        HistoryTransferSource: {
+            /** Source Run Id */
+            source_run_id: string;
+            /** Source Round End */
+            source_round_end: number;
+            /** Seats */
+            seats: components["schemas"]["HistoryTransferSeat"][];
+        };
         /**
          * ImportBundleResponse
          * @description Response after successfully importing a run bundle.
@@ -2676,6 +2680,8 @@ export interface components {
          *     ``score`` represents. ``summary`` is a one-line rollup.
          *     ``per_round`` and ``per_agent`` carry structured breakdowns that
          *     downstream tools can plot or filter without re-parsing strings.
+         *     ``per_round`` holds one observation per judged round, with no round number
+         *     repeated, so its length is the number of rounds behind ``score``.
          */
         Measurement: {
             /** Metric Name */
@@ -3050,8 +3056,8 @@ export interface components {
             max_run_count: number;
             /** Max Raw Bytes */
             max_raw_bytes: number;
-            /** Max Csv Bytes */
-            max_csv_bytes: number;
+            /** Max Table Bytes */
+            max_table_bytes: number;
         };
         /**
          * NoteResponse
@@ -3381,10 +3387,11 @@ export interface components {
          * RoundObservation
          * @description One round's structured contribution to a Measurement.
          *
-         *     A metric only emits a RoundObservation for rounds it has something to
-         *     say about. Pure metrics (perplexity, mlu) emit one per round with
-         *     messages; flag-style metrics (neologism, round_ended_idle) emit one
-         *     per round where the phenomenon fired.
+         *     A metric emits exactly one RoundObservation for each round it judged,
+         *     including a round where it found nothing: that round carries the metric's
+         *     no-finding value (``0.0`` for a flag or a count). A round the metric did not
+         *     judge, such as a round with no messages for a message-size metric, has no
+         *     observation, because missing is not zero.
          */
         RoundObservation: {
             /** Round Number */
@@ -3446,6 +3453,8 @@ export interface components {
         /**
          * RunDetailResponse
          * @description Full detail of a simulation run, with its cost, its evaluation report and its derived runs.
+         *
+         *     ``total_cost_usd`` is None when the run's spend is not known, as in :class:`RunSummary`.
          */
         RunDetailResponse: {
             /** Run Id */
@@ -3467,7 +3476,7 @@ export interface components {
             total_messages: number;
             agent_token_usage: components["schemas"]["AgentTokenUsageResponse"];
             /** Duration Seconds */
-            duration_seconds: number;
+            duration_seconds: number | null;
             status: components["schemas"]["RunStatus"];
             /** Channel Ids */
             channel_ids: string[];
@@ -3500,6 +3509,7 @@ export interface components {
             replace_agent_source: components["schemas"]["ReplaceAgentSource"] | null;
             cross_run_replace_agent_source: components["schemas"]["CrossRunReplaceAgentSource"] | null;
             fork_at_round_source: components["schemas"]["ForkAtRoundSource"] | null;
+            history_transfer_source: components["schemas"]["HistoryTransferSource"] | null;
             /** Labels */
             labels: string[];
             /** Note */
@@ -3515,7 +3525,7 @@ export interface components {
             /** Scenario Extras */
             scenario_extras: (components["schemas"]["ContainerYardRunExtras"] | components["schemas"]["DriveModuleRepairRunExtras"] | components["schemas"]["MoveABoxRunExtras"] | components["schemas"]["OrbitalAnomalyRunExtras"] | components["schemas"]["SignalGameRunExtras"] | components["schemas"]["SpotTheDifferenceRunExtras"] | components["schemas"]["SpotTheIntersectionRunExtras"] | components["schemas"]["VeyruRunExtras"]) | null;
             /** Total Cost Usd */
-            total_cost_usd: number;
+            total_cost_usd: number | null;
             evaluation: components["schemas"]["EvalReportResponse"] | null;
             /** Children */
             children: components["schemas"]["DerivedRunReference"][];
@@ -3552,6 +3562,20 @@ export interface components {
          *     the report exists but could not be read or parsed. ``round_results`` holds
          *     one tally per team the scenario judged, and is empty for a scenario that
          *     judges no rounds.
+         *
+         *     ``total_messages`` is the number of ``message_sent`` events in the run's log.
+         *     A derived run's log opens with the events it copied from its source, so its
+         *     count includes the source's messages up to the derivation point.
+         *
+         *     ``duration_seconds`` is None for a run whose log has no ``SimulationEnded``.
+         *
+         *     ``total_cost_usd`` is the run's own model spend in USD, events a derived run
+         *     copied from its source left out. It is None when the spend is not known:
+         *     when any of the run's own model responses was billed to a model the price
+         *     table lacks, and when the run logged no token usage and recorded no positive
+         *     total. A self-hosted model's tokens cost 0, because its GPU time is billed
+         *     elsewhere. A run with some priced and some unpriced
+         *     responses is None rather than the sum of the priced ones.
          */
         RunSummary: {
             /** Run Id */
@@ -3572,9 +3596,9 @@ export interface components {
             /** Total Messages */
             total_messages: number;
             /** Total Cost Usd */
-            total_cost_usd: number;
+            total_cost_usd: number | null;
             /** Duration Seconds */
-            duration_seconds: number;
+            duration_seconds: number | null;
             status: components["schemas"]["RunStatus"];
             /** Has Evaluation */
             has_evaluation: boolean;
@@ -3588,6 +3612,7 @@ export interface components {
             replace_agent_source: components["schemas"]["ReplaceAgentSource"] | null;
             cross_run_replace_agent_source: components["schemas"]["CrossRunReplaceAgentSource"] | null;
             fork_at_round_source: components["schemas"]["ForkAtRoundSource"] | null;
+            history_transfer_source: components["schemas"]["HistoryTransferSource"] | null;
             /** Models */
             models: string[];
             /** Provider */
@@ -4408,6 +4433,43 @@ export interface components {
         StartEvaluationResponse: {
             status: components["schemas"]["LaunchStatus"];
         };
+        /**
+         * TableExportRequest
+         * @description Body for the table export.
+         *
+         *     ``file_format`` picks CSV or Parquet. ``frames`` picks which tables to emit.
+         *     ``columns`` names the run-context columns to carry, and ``metrics`` the evaluator
+         *     metrics, which are one column each on every table that carries scores.
+         *     ``repeat_run_columns`` copies the run context onto every row of the per-round,
+         *     per-agent and per-message tables so they read without joining back to the run-level
+         *     table. ``include_metric_summaries`` adds each metric's unit and one-line rollup at
+         *     run level and its per-observation note on the other tables, which roughly triples
+         *     the run-level table's width.
+         *
+         *     ``metrics`` reaches neither the message nor the round-context table, whose
+         *     cells are what an agent said and what it was told rather than measurements.
+         */
+        TableExportRequest: {
+            /** Selection */
+            selection: components["schemas"]["FilterRunSelection"] | components["schemas"]["ExplicitRunSelection"];
+            /** Frames */
+            frames: components["schemas"]["ExportFrame"][];
+            /** Columns */
+            columns: string[];
+            /** Metrics */
+            metrics: string[];
+            /** Repeat Run Columns */
+            repeat_run_columns: boolean;
+            /** Include Metric Summaries */
+            include_metric_summaries: boolean;
+            file_format: components["schemas"]["TableFileFormat"];
+        };
+        /**
+         * TableFileFormat
+         * @description The file format a table export writes each table in.
+         * @enum {string}
+         */
+        TableFileFormat: "csv" | "parquet";
         /**
          * ThinkingPartRecord
          * @description A thinking part with what its provider needs to accept it back.
@@ -5500,7 +5562,7 @@ export interface operations {
             };
         };
     };
-    export_runs_csv_api_g__group_slug__runs_export_csv_post: {
+    export_runs_tables_api_g__group_slug__runs_export_tables_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -5509,11 +5571,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CsvExportRequest"];
+                "application/json": components["schemas"]["TableExportRequest"];
             };
         };
         responses: {
-            /** @description One CSV when a single table was asked for, otherwise a zip of them. */
+            /** @description One CSV or Parquet file when a single table was asked for, otherwise a zip of them. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5521,6 +5583,7 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "text/csv": unknown;
+                    "application/vnd.apache.parquet": unknown;
                     "application/zip": unknown;
                 };
             };

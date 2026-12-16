@@ -60,6 +60,16 @@ from glossogen.models.event_base import TokenUsage
 from glossogen.models.tool_definition import RecordedToolDefinition, ToolCallRequest
 from glossogen.run_export.runs_zip_archive import add_run_to_zip
 from glossogen.run_replay.resume_state_loader import load_resume_state
+from glossogen.run_replay.transferred_history import (
+    build_transferred_history,
+    write_transferred_history,
+)
+from glossogen.run_storage.history_transfer_manifest import (
+    HistoryTransferManifest,
+    TransferredSeat,
+    transferred_history_file_name,
+    write_history_transfer_manifest,
+)
 from glossogen.run_storage.replace_manifest import REPLACE_MANIFEST_FILENAME, ReplaceManifest
 from glossogen.run_storage.run_file_paths import event_log_path
 from glossogen.scenario_contract.loader import get_scenario_class
@@ -485,6 +495,7 @@ def _boundary_context(source: list[SimulationEvent], seeded: bool) -> CopiedCont
         copied_event_ids=frozenset(event.event_id for event in source),
         seeded_agent_id=seeded_agent_id,
         boundary_seed=seed,
+        transferred_histories={},
     )
 
 
@@ -851,6 +862,230 @@ def test_cycles_that_fail_after_the_last_response_are_recorded_on_the_trajectory
     ]
     plain = _only(_build(events=_single_agent_run(), cutoff_round=None))
     assert "failed_cycles_after_last_response" not in plain.extra
+
+
+def _run_cut_off_mid_turn() -> list[SimulationEvent]:
+    """A logged turn, then two calls whose response the runner never logged.
+
+    The first returned a result; the second was still running when the run stopped.
+    """
+    return [
+        _started(),
+        _registered(agent_id="field_observer", model="claude-sonnet-4-6", seconds=1),
+        _invoked(agent_id="field_observer", round_number=1, seconds=2, call_id="c1"),
+        _result(agent_id="field_observer", round_number=1, seconds=2, call_id="c1"),
+        _response(
+            agent_id="field_observer", round_number=1, seconds=3, call_id="c1", usage=ZERO_USAGE
+        ),
+        _invoked(agent_id="field_observer", round_number=1, seconds=4, call_id="u1"),
+        _result(agent_id="field_observer", round_number=1, seconds=5, call_id="u1"),
+        _invoked(agent_id="field_observer", round_number=1, seconds=6, call_id="u2"),
+    ]
+
+
+def test_a_tool_call_with_no_logged_response_is_a_step_of_its_own() -> None:
+    trajectory = _only(_build(events=_run_cut_off_mid_turn(), cutoff_round=None))
+
+    system, prompt, logged, answered, unanswered = trajectory.steps
+    assert [system.source, prompt.source, logged.source] == [
+        AtifStepSource.SYSTEM,
+        AtifStepSource.USER,
+        AtifStepSource.AGENT,
+    ]
+    for step, call_id in ((answered, "u1"), (unanswered, "u2")):
+        assert step.source == AtifStepSource.AGENT
+        assert step.extra == {"kind": "unlogged_response", "round_number": 1}
+        assert step.tool_calls is not None
+        assert [call.tool_call_id for call in step.tool_calls] == [call_id]
+        assert step.message == ""
+        assert step.reasoning_content is None
+        assert step.metrics is None
+        assert step.llm_call_count is None
+        assert step.model_name == "claude-sonnet-4-6"
+    assert answered.timestamp == _at(seconds=4).isoformat()
+    assert answered.observation is not None
+    assert [(result.source_call_id, result.content) for result in answered.observation.results] == [
+        ("u1", "sent")
+    ]
+    assert unanswered.observation is None
+    assert trajectory.final_metrics.total_steps == 5
+
+
+def test_an_unlogged_call_opening_a_cycle_follows_its_runner_prompt_and_takes_failures() -> None:
+    events: list[SimulationEvent] = [
+        _started(),
+        _registered(agent_id="field_observer", model="claude-sonnet-4-6", seconds=1),
+        AgentRunCycleFailed(
+            agent_id="field_observer",
+            cycle=1,
+            error_type="ModelHTTPError",
+            message="overloaded",
+            round_number=1,
+            timestamp=_at(seconds=2),
+        ),
+        _invoked(agent_id="field_observer", round_number=1, seconds=3, call_id="u1"),
+        _result(agent_id="field_observer", round_number=1, seconds=3, call_id="u1"),
+    ]
+
+    trajectory = _only(_build(events=events, cutoff_round=None))
+
+    system, prompt, unlogged = trajectory.steps
+    assert system.source == AtifStepSource.SYSTEM
+    assert prompt.message == CONTINUE_PROMPT
+    assert unlogged.extra["kind"] == "unlogged_response"
+    assert unlogged.extra["failed_cycles"] == [
+        {"cycle": 1, "error_type": "ModelHTTPError", "message": "overloaded"}
+    ]
+
+
+def test_a_call_whose_response_was_logged_past_the_cutoff_is_not_an_unlogged_step() -> None:
+    """Older runs logged a response in the round its turn ended, after its calls' round."""
+    events: list[SimulationEvent] = [
+        _started(),
+        _registered(agent_id="field_observer", model="claude-sonnet-4-6", seconds=1),
+        _invoked(agent_id="field_observer", round_number=1, seconds=2, call_id="c1"),
+        _result(agent_id="field_observer", round_number=1, seconds=2, call_id="c1"),
+        _response(
+            agent_id="field_observer", round_number=2, seconds=3, call_id="c1", usage=ZERO_USAGE
+        ),
+    ]
+
+    trajectory = _only(_build(events=events, cutoff_round=2))
+
+    assert [step.source for step in trajectory.steps] == [AtifStepSource.SYSTEM]
+
+
+def test_an_unlogged_call_in_the_copied_part_of_a_fork_is_copied() -> None:
+    source = _run_cut_off_mid_turn()
+    context = _context(
+        events=_replaced_run(source=source),
+        copied_context=_boundary_context(source=source, seeded=False),
+        reconstructed=None,
+    )
+
+    trajectory = _only(
+        build_agent_trajectories(context=context, agent_id="field_observer", cutoff_round=None)
+    )
+
+    unlogged = [step for step in trajectory.steps if step.extra.get("kind") == "unlogged_response"]
+    assert len(unlogged) == 2
+    assert all(step.is_copied_context for step in unlogged)
+    assert trajectory.steps[-1].is_copied_context is None
+
+
+SOURCE_SYSTEM_PROMPT = "You played the source game."
+OPENING_PROMPT = "The session above has ended. You are field_observer now."
+
+
+def _source_history() -> list[ModelMessage]:
+    """A source agent's history: its system and initial prompts, then one turn."""
+    return [
+        ModelRequest(
+            parts=[
+                SystemPromptPart(content=SOURCE_SYSTEM_PROMPT),
+                UserPromptPart(content="Start the source game."),
+            ]
+        ),
+        ModelResponse(
+            parts=[ToolCallPart(tool_name="send_message", args={"text": "x"}, tool_call_id="s1")]
+        ),
+        ModelRequest(
+            parts=[ToolReturnPart(tool_name="send_message", content="sent", tool_call_id="s1")]
+        ),
+    ]
+
+
+async def _write_history_transfer(run_dir: Path, agent_id: str) -> None:
+    """Save ``agent_id``'s transferred history and the manifest naming its source."""
+    history_file = transferred_history_file_name(agent_id=agent_id)
+    await write_transferred_history(
+        path=run_dir / history_file,
+        history=build_transferred_history(
+            source_history=_source_history(), opening_prompt=OPENING_PROMPT
+        ),
+    )
+    write_history_transfer_manifest(
+        run_dir=run_dir,
+        manifest=HistoryTransferManifest(
+            source_run_id="signal_game/1600000000",
+            source_run_dir="runs/signal_game/1600000000",
+            source_round_end=10,
+            seats=[
+                TransferredSeat(
+                    agent_id=agent_id,
+                    source_agent_id="player_a",
+                    source_model="gpt-6.1-sol",
+                    source_provider="openai",
+                    history_file=history_file,
+                )
+            ],
+        ),
+    )
+
+
+def _two_agent_run() -> list[SimulationEvent]:
+    return [
+        _started(),
+        _registered(agent_id="field_observer", model="claude-sonnet-4-6", seconds=1),
+        _registered(agent_id="stabilization_engineer", model="claude-sonnet-4-6", seconds=1),
+        _invoked(agent_id="field_observer", round_number=1, seconds=2, call_id="c1"),
+        _result(agent_id="field_observer", round_number=1, seconds=2, call_id="c1"),
+        _response(
+            agent_id="field_observer", round_number=1, seconds=3, call_id="c1", usage=ZERO_USAGE
+        ),
+    ]
+
+
+async def test_a_transferred_seat_opens_with_its_transferred_history_marked_copied(
+    tmp_path: Path,
+) -> None:
+    await _write_history_transfer(run_dir=tmp_path, agent_id="field_observer")
+    events = _two_agent_run()
+    copied = await load_copied_context(run_dir=tmp_path, events=events)
+    context = _context(events=events, copied_context=copied, reconstructed=None)
+
+    trajectory = _only(
+        build_agent_trajectories(context=context, agent_id="field_observer", cutoff_round=None)
+    )
+
+    system, source_prompt, source_turn, opening, played = trajectory.steps
+    assert system.source == AtifStepSource.SYSTEM
+    assert system.message == SOURCE_SYSTEM_PROMPT
+    assert source_prompt.message == "Start the source game."
+    assert source_turn.observation is not None
+    assert source_turn.observation.results[0].content == "sent"
+    assert all(step.is_copied_context for step in (system, source_prompt, source_turn))
+    assert opening.source == AtifStepSource.USER
+    assert opening.message == OPENING_PROMPT
+    assert opening.extra == {"kind": "history_transfer_prompt"}
+    assert opening.is_copied_context is None
+    assert played.source == AtifStepSource.AGENT
+    assert played.is_copied_context is None
+    assert trajectory.extra["history_transfer"] == {
+        "source_run_id": "signal_game/1600000000",
+        "source_round_end": 10,
+        "source_agent_id": "player_a",
+        "source_model": "gpt-6.1-sol",
+        "source_provider": "openai",
+    }
+
+
+async def test_a_seat_without_a_transferred_history_opens_with_its_own_prompts(
+    tmp_path: Path,
+) -> None:
+    await _write_history_transfer(run_dir=tmp_path, agent_id="field_observer")
+    events = _two_agent_run()
+    copied = await load_copied_context(run_dir=tmp_path, events=events)
+    context = _context(events=events, copied_context=copied, reconstructed=None)
+
+    trajectory = _only(
+        build_agent_trajectories(
+            context=context, agent_id="stabilization_engineer", cutoff_round=None
+        )
+    )
+
+    assert [step.message for step in trajectory.steps] == ["You are stabilization_engineer."]
+    assert "history_transfer" not in trajectory.extra
 
 
 def test_a_swapped_in_generation_opens_with_the_prompt_the_swap_seeded() -> None:

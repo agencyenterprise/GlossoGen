@@ -77,6 +77,25 @@ class Metric(ABC):
 A `Measurement` is `metric_name`, `score` (float), `score_unit` (free-form label),
 `summary` (one line), `per_round` and `per_agent` (structured breakdowns).
 
+`per_round` holds exactly one `RoundObservation` for each round your metric
+judged. A judged round where the metric found nothing still gets one. Its value
+is the metric's no-finding value, which is `0.0` for a flag or a count. A round
+the metric did not judge gets none, such as a round with no messages for a
+per-message mean. The run export counts the distinct round numbers in
+`per_round` as the number of rounds behind `score`. A metric that lists only the
+rounds where something fired understates that count. In the export's per-round
+table, a round with no entry is an empty cell, which means "not judged".
+
+List each round once. When a judge returns several findings for one round, your
+metric decides the round's one value, such as a flag or a count, and joins the
+notes into the round's one note. For judges that flag rounds,
+`flag_judged_rounds` builds this list: `1.0` with the notes joined for a round
+the judge noted, `0.0` for a judged round with no note. It is defined in the
+same module as `Measurement`. `glossogen evaluate` fails a metric whose
+`per_round` repeats a round number. Keep `score` in the unit that `score_unit`
+names. For example, a score whose unit reads "rounds with X (out of N)" counts
+rounds, so it cannot exceed N.
+
 Return more than one `Measurement` when your metric splits by partition. The
 convention for teams is `PrimaryChannel.metric_name(base)`, which yields
 `base` for a single-team run and `base_team_a` for a multi-team one, so a

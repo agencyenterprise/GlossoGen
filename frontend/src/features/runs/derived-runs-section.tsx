@@ -68,7 +68,7 @@ function DerivedRunRow({ child }: { child: DerivedRunReference }) {
       {child.has_evaluation && child.headline_measurements.length === 0 ? (
         <EvaluationBadge scores={child.evaluation_scores} />
       ) : null}
-      {child.total_cost_usd > 0 ? (
+      {child.total_cost_usd !== null && child.total_cost_usd > 0 ? (
         <span className="ml-auto text-[11px] text-muted-foreground">
           {formatCost(child.total_cost_usd)}
         </span>

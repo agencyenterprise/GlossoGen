@@ -17,6 +17,7 @@ import zipfile
 from pathlib import Path
 
 import orjson
+import pyarrow.parquet as pq
 import pytest
 
 from glossogen.cli.cli_entry import main
@@ -379,6 +380,17 @@ def test_the_status_flag_narrows_to_finished_runs(
     assert [row["run_id"] for row in rows_of(out / "run_level.csv")] == [f"{SCENARIO}/{FINISHED}"]
 
 
+def test_a_file_as_out_is_refused(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The export writes into a folder, so a file at --out stops it."""
+    out = tmp_path / "out.csv"
+    out.write_text("kept\n")
+    with pytest.raises(SystemExit, match="is a file"):
+        export(["--runs-dir", str(runs_dir), "--out", str(out)], monkeypatch)
+    assert out.read_text() == "kept\n"
+
+
 def test_a_filter_matching_nothing_exits_rather_than_writing(
     runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -439,6 +451,65 @@ def test_every_table_plus_the_legend_is_written(
         "round_level.csv",
         "run_level.csv",
     ]
+
+
+def test_parquet_writes_typed_tables_with_the_same_values(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each table is one ``.parquet`` file; numbers and booleans keep their types."""
+    out = tmp_path / "out"
+    export(
+        [
+            "--runs-dir",
+            str(runs_dir),
+            "--out",
+            str(out),
+            "--file-format",
+            "parquet",
+            "--status",
+            "scenario_complete",
+        ],
+        monkeypatch,
+    )
+
+    assert sorted(path.name for path in out.iterdir()) == [
+        "agent_level.parquet",
+        "columns.parquet",
+        "round_level.parquet",
+        "run_level.parquet",
+    ]
+    table = pq.read_table(out / "run_level.parquet")  # pyright: ignore[reportUnknownMemberType]
+    [row] = table.to_pylist()
+    assert row["knob.round_count"] == 15
+    assert row["knob.postmortem_enabled"] is False
+    assert row["metric.round_success"] == 0.6
+
+
+def test_parquet_message_table_keeps_the_run_and_message_timestamps_apart(
+    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The default columns repeat the run's ``timestamp`` onto every message row."""
+    out = tmp_path / "out"
+    export(
+        [
+            "--runs-dir",
+            str(runs_dir),
+            "--out",
+            str(out),
+            "--frames",
+            "message_level,run_level",
+            "--file-format",
+            "parquet",
+        ],
+        monkeypatch,
+    )
+
+    parquet_path = out / "message_level.parquet"
+    schema = pq.read_schema(parquet_path)  # pyright: ignore[reportUnknownMemberType]
+    names = [str(name) for name in schema.names]
+    assert "timestamp" in names
+    assert "message_timestamp" in names
+    assert len(names) == len(set(names))
 
 
 def test_the_run_table_carries_knob_label_and_metric_columns(

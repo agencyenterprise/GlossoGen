@@ -55,7 +55,7 @@ run list rather than as an error.
 | 3 | Scenario filter, one chip per loaded scenario, shown when more than one is loaded. Selecting exactly one reveals the knob filter bar, item 4 |
 | 4 | The knob filter bar, covered below |
 | 5 | Label filter, AND-matched: a run must carry every selected label. `eval:*` and `src=*` labels get no chip |
-| 6 | A run row: when it started, how long it ran, what it cost when that is above zero, and the rounds it played, as a pass/fail bar per team when the scenario judges its rounds. A status shows only when the run did not complete: starting, in progress, error or killed. Hovering the row offers the run's bundle for download and a delete button, which asks before it moves the run to the runs directory's `_trash/`. An evaluated run carries an **Evaluated** badge whose hover lists its scores. A live run also has a stop button, which asks first too |
+| 6 | A run row: when it started, how long it ran, what it cost when that is known and above zero, and the rounds it played, as a pass/fail bar per team when the scenario judges its rounds. A status shows only when the run did not complete: starting, in progress, error or killed. Hovering the row offers the run's bundle for download and a delete button, which asks before it moves the run to the runs directory's `_trash/`. An evaluated run carries an **Evaluated** badge whose hover lists its scores. A live run also has a stop button, which asks first too |
 | 7 | The run's id with a copy button, then the **Run info**, **Knobs** (the full recorded config) and models dropdowns, and the run's labels. Lineage badges sit beside the id: fork, replace-agent, cross-run, fork-at-round, and the intern and two-team modes. A run with a note carries a **Note** button that opens it |
 | 8 | The result count: how many runs are loaded, out of how many match. With a filter on, a third number gives the baseline: the runs the other filters leave before the knob conditions, or the whole group when no knob condition is set |
 
@@ -97,7 +97,7 @@ the group can open. See [analysis and dashboards](analysis.md).
 
 | # | What it is |
 |---|---|
-| 1 | The run: scenario, a button opening the scenario's description, a copyable id, lineage badges for a derived run, and its labels |
+| 1 | The run: scenario, a button opening the scenario's description, a copyable id, lineage badges for a derived run or a run whose agents started with another run's history, and its labels |
 | 2 | Run info and actions: the recorded knobs, running or re-running evaluation (offered once the run has ended, and hidden when the server disables evaluations), editing labels, attaching a note |
 | 3 | Channel tabs: every channel's messages interleaved in send order, or one channel at a time |
 | 4 | Agent tabs: the run as one agent saw it. A seat swapped mid-run gets one tab per occupant |

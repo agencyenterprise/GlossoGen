@@ -387,7 +387,7 @@ async def stop_run(scenario: str, run_dir_name: str, request: Request) -> None:
         run_dir=resolved.run_dir,
         scenario_name=resolved.scenario_name,
         total_messages=scan.message_count,
-        total_cost_usd=scan.cost_usd,
+        total_cost_usd=scan.spend.priced_usd,
         round_number=scan.current_round,
     )
 
@@ -399,7 +399,11 @@ def _append_killed_event(
     total_cost_usd: float,
     round_number: int,
 ) -> None:
-    """Append a SimulationEnded event with reason=killed to the JSONL log."""
+    """Append a SimulationEnded event with reason=killed to the JSONL log.
+
+    ``total_cost_usd`` is the priced part of the run's own spend. The run summary
+    still reads the run's cost as unknown when any of its responses had no price.
+    """
     event = SimulationEnded(
         reason=RunStatus.KILLED,
         total_messages=total_messages,

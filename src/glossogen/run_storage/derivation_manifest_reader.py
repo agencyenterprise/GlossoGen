@@ -2,7 +2,8 @@
 
 A derived run records where it came from in a sidecar file:
 ``fork_manifest.json``, ``replace_manifest.json`` (both replace-agent and
-fork-at-round), and ``cross_run_replace_manifest.json``. These readers
+fork-at-round), ``cross_run_replace_manifest.json`` and
+``history_transfer_manifest.json``. These readers
 project each file onto its ``*Source`` record and are shared by the run summary
 (``run_discovery``) and the server's run detail (``detail_reader``);
 :func:`read_derivation_fields` is the same probe projected for the
@@ -19,6 +20,7 @@ from pydantic import BaseModel
 
 from glossogen.run_storage.cross_run_replace_manifest import read_cross_run_replace_manifest
 from glossogen.run_storage.derived_run_start import derived_run_started_at
+from glossogen.run_storage.history_transfer_manifest import read_history_transfer_manifest
 from glossogen.run_storage.replace_manifest import (
     boundary_round_of,
     read_replace_manifest,
@@ -28,6 +30,8 @@ from glossogen.run_storage.run_summary_models import (
     CrossRunReplaceAgentSource,
     ForkAtRoundSource,
     ForkSource,
+    HistoryTransferSeat,
+    HistoryTransferSource,
     ReplaceAgentSource,
 )
 
@@ -154,6 +158,30 @@ def read_cross_run_replace_agent_source(run_dir: Path) -> CrossRunReplaceAgentSo
         imported_model=manifest.imported_model,
         imported_provider=manifest.imported_provider,
         replaced_at=datetime.fromtimestamp(manifest.replaced_at, tz=UTC),
+    )
+
+
+def read_history_transfer_source(run_dir: Path) -> HistoryTransferSource | None:
+    """Read history-transfer provenance from history_transfer_manifest.json if it exists.
+
+    The manifest's absolute ``source_run_dir`` and each seat's history file are
+    left out: the first names a folder on the machine that launched the run.
+    """
+    manifest = read_history_transfer_manifest(run_dir=run_dir)
+    if manifest is None:
+        return None
+    return HistoryTransferSource(
+        source_run_id=manifest.source_run_id,
+        source_round_end=manifest.source_round_end,
+        seats=[
+            HistoryTransferSeat(
+                agent_id=seat.agent_id,
+                source_agent_id=seat.source_agent_id,
+                source_model=seat.source_model,
+                source_provider=seat.source_provider,
+            )
+            for seat in manifest.seats
+        ],
     )
 
 

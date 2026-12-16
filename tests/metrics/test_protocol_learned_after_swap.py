@@ -110,7 +110,7 @@ async def test_a_judge_that_saw_no_evidence_scores_zero(
 
     measurement = scored.measurement(metric_name=METRIC)
     assert measurement.score == pytest.approx(0.0)
-    assert measurement.per_round == []
+    assert [(o.round_number, o.value) for o in measurement.per_round] == [(SWAP_ROUND, 0.0)]
 
 
 async def test_a_run_with_no_swap_writes_no_measurement(

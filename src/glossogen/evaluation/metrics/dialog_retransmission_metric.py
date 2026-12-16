@@ -15,7 +15,7 @@ The whole-run judge call is made ``_JUDGE_REPLICAS`` times and the per-round cou
 **averaged across replicas** (a replica that omits a round contributes 0 for it), which
 smooths the LLM judge's run-to-run variance. The metric then emits two Measurements
 (``dialog_count`` and ``retransmission_request_count``), each scored as the mean averaged
-count per round.
+count per round, with one per-round observation for every round shown to the judge.
 
 Because the agents' communication protocol evolves into terse, coded shorthand, a single
 message can be cryptic in isolation. The judge therefore receives the **full run context**:
@@ -276,26 +276,26 @@ def _build_measurement(
 ) -> Measurement:
     """Build one Measurement from per-round replica-averaged counts.
 
-    ``score`` is the mean averaged count per round across all rounds (rounds averaging to 0
-    still divide the total). ``per_round`` lists only rounds with a non-zero averaged count,
-    each noting its per-replica counts so the judge's stability is visible.
+    ``score`` is the mean averaged count per round across all rounds. ``per_round`` has one
+    observation per round shown to the judge, ``0.0`` included, each noting its per-replica
+    counts so the judge's stability is visible.
     """
     per_round = [
         RoundObservation(
             round_number=average.round_number,
             value=average.mean_count,
-            note=f"replicas={average.replica_counts}; {average.evidence}",
+            note=_round_note(average=average),
         )
         for average in averages
-        if average.mean_count > 0
     ]
     total_count = sum(average.mean_count for average in averages)
     mean_per_round = 0.0
     if total_rounds > 0:
         mean_per_round = total_count / total_rounds
+    nonzero_rounds = sum(1 for average in averages if average.mean_count > 0)
     summary = (
         f"mean {label} {mean_per_round:.3f}/round across {total_rounds} rounds "
-        f"(averaged over {replica_count} judge replicas, in {len(per_round)} rounds). "
+        f"(averaged over {replica_count} judge replicas, non-zero in {nonzero_rounds} rounds). "
         f"{explanation}"
     )
     return Measurement(
@@ -306,3 +306,10 @@ def _build_measurement(
         per_round=per_round,
         per_agent=[],
     )
+
+
+def _round_note(average: _RoundAverage) -> str:
+    """The round's per-replica counts, followed by the judge's evidence when it gave any."""
+    if average.evidence:
+        return f"replicas={average.replica_counts}; {average.evidence}"
+    return f"replicas={average.replica_counts}"

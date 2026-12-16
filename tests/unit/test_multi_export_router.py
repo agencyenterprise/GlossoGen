@@ -25,12 +25,13 @@ from glossogen.llm.judge_cost import EvaluationCost, EvaluationTokenUsage
 from glossogen.models.event import RunStatus
 from glossogen.run_export import export_limits
 from glossogen.run_export.export_request_models import (
-    CsvExportRequest,
     ExplicitRunSelection,
     ExportFrame,
     ExportPreviewRequest,
     FilterRunSelection,
     RawExportRequest,
+    TableExportRequest,
+    TableFileFormat,
 )
 from glossogen.run_export.run_selection_resolution import ResolvedSelection
 from glossogen.run_storage.knob_filter import KnobFilterValueError, parse_knob_filter
@@ -38,8 +39,8 @@ from glossogen.run_storage.run_summary_models import AgentModelSummary, PlayedMo
 from glossogen.scenario_contract.measurement import Measurement, RoundObservation
 from glossogen.server.runs import multi_export_router
 from glossogen.server.runs.multi_export_router import (
-    export_runs_csv,
     export_runs_raw,
+    export_runs_tables,
     preview_multi_run_export,
 )
 
@@ -78,6 +79,7 @@ def summary_for(run_dir: Any, run_dir_name: str) -> RunSummary:
         replace_agent_source=None,
         cross_run_replace_agent_source=None,
         fork_at_round_source=None,
+        history_transfer_source=None,
         models=["opus"],
         provider="anthropic",
         agent_models=[
@@ -188,9 +190,9 @@ def test_a_malformed_condition_is_still_refused() -> None:
 
 def csv_request(
     frames: list[ExportFrame], columns: list[str], metrics: list[str]
-) -> CsvExportRequest:
+) -> TableExportRequest:
     """A CSV export body over a filter selection."""
-    return CsvExportRequest(
+    return TableExportRequest(
         selection=FilterRunSelection(
             kind="filters",
             scenario=[],
@@ -205,6 +207,7 @@ def csv_request(
         metrics=metrics,
         repeat_run_columns=False,
         include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
     )
 
 
@@ -230,7 +233,7 @@ async def test_a_csv_export_naming_no_tables_is_refused(
     """Nothing to emit cannot be what a caller meant."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
     with pytest.raises(HTTPException) as raised:
-        await export_runs_csv(
+        await export_runs_tables(
             body=csv_request(frames=[], columns=["status"], metrics=[]), request=REQUEST
         )
     assert raised.value.status_code == 422
@@ -242,7 +245,7 @@ async def test_a_csv_export_naming_no_columns_is_refused(
     """The identity columns alone are not an export anyone asked for."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
     with pytest.raises(HTTPException) as raised:
-        await export_runs_csv(
+        await export_runs_tables(
             body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=[], metrics=[]),
             request=REQUEST,
         )
@@ -255,7 +258,7 @@ async def test_a_csv_export_naming_a_column_the_selection_lacks_is_refused(
     """A column no run fills would come back empty, with nothing saying why."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
     with pytest.raises(HTTPException) as raised:
-        await export_runs_csv(
+        await export_runs_tables(
             body=csv_request(
                 frames=[ExportFrame.RUN_LEVEL],
                 columns=["status", "knob.round_cuont", "label.bugdet"],
@@ -272,7 +275,7 @@ async def test_a_csv_export_naming_a_metric_no_report_carries_is_refused(
 ) -> None:
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
     with pytest.raises(HTTPException) as raised:
-        await export_runs_csv(
+        await export_runs_tables(
             body=csv_request(
                 frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=["round_succes"]
             ),
@@ -319,7 +322,7 @@ async def test_a_knob_value_that_cannot_be_compared_refuses_the_download_with_42
 ) -> None:
     stub_resolution_refusing_a_knob_value(monkeypatch=monkeypatch)
     with pytest.raises(HTTPException) as raised:
-        await export_runs_csv(
+        await export_runs_tables(
             body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
             request=REQUEST,
         )
@@ -331,7 +334,7 @@ async def test_a_selection_matching_nothing_is_refused(monkeypatch: pytest.Monke
     """An empty export is a mistake worth a status code."""
     stub_resolution(monkeypatch=monkeypatch, summaries=[], missing=[])
     with pytest.raises(HTTPException) as raised:
-        await export_runs_csv(
+        await export_runs_tables(
             body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
             request=REQUEST,
         )
@@ -344,7 +347,7 @@ async def test_a_download_naming_a_run_that_does_not_resolve_is_refused(
     """A table quietly missing a row someone asked for is the worst outcome."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[f"{SCENARIO}/999"])
     with pytest.raises(HTTPException) as raised:
-        await export_runs_csv(
+        await export_runs_tables(
             body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
             request=REQUEST,
         )
@@ -359,7 +362,7 @@ async def test_a_download_over_the_run_ceiling_is_refused(
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
     monkeypatch.setattr(export_limits, "MAX_EXPORT_RUN_COUNT", 1)
     with pytest.raises(HTTPException) as raised:
-        await export_runs_csv(
+        await export_runs_tables(
             body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
             request=REQUEST,
         )
@@ -372,13 +375,44 @@ async def test_a_csv_export_over_the_byte_ceiling_is_refused(
 ) -> None:
     """Counted while writing, and nothing has been sent when it trips."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    monkeypatch.setattr(export_limits, "MAX_CSV_EXPORT_BYTES", 1)
+    monkeypatch.setattr(export_limits, "MAX_TABLE_EXPORT_BYTES", 1)
     with pytest.raises(HTTPException) as raised:
-        await export_runs_csv(
+        await export_runs_tables(
             body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
             request=REQUEST,
         )
     assert raised.value.status_code == 413
+
+
+async def test_a_parquet_export_over_the_byte_ceiling_is_refused(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Counted after each batch written into the zip."""
+    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
+    monkeypatch.setattr(export_limits, "MAX_TABLE_EXPORT_BYTES", 1)
+    body = csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[])
+    with pytest.raises(HTTPException) as raised:
+        await export_runs_tables(
+            body=body.model_copy(update={"file_format": TableFileFormat.PARQUET}),
+            request=REQUEST,
+        )
+    assert raised.value.status_code == 413
+
+
+async def test_a_parquet_export_over_the_scratch_ceiling_is_refused(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Counted while the rows are typed, before any Parquet is written."""
+    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
+    monkeypatch.setattr(export_limits, "MAX_TABLE_SCRATCH_BYTES", 1)
+    body = csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[])
+    with pytest.raises(HTTPException) as raised:
+        await export_runs_tables(
+            body=body.model_copy(update={"file_format": TableFileFormat.PARQUET}),
+            request=REQUEST,
+        )
+    assert raised.value.status_code == 413
+    assert "before compression" in str(raised.value.detail)
 
 
 async def test_a_raw_export_over_the_byte_ceiling_is_refused(
@@ -405,7 +439,7 @@ async def test_one_table_comes_back_as_a_bare_csv(
 ) -> None:
     """A double-click on it opens a spreadsheet, which a zip does not."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    response = await export_runs_csv(
+    response = await export_runs_tables(
         body=csv_request(
             frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=["round_success"]
         ),
@@ -426,7 +460,7 @@ async def test_several_tables_come_back_as_a_zip_with_the_legend(
 ) -> None:
     """The legend is what explains a blank cell, so it travels with the tables."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    response = await export_runs_csv(
+    response = await export_runs_tables(
         body=csv_request(
             frames=[ExportFrame.RUN_LEVEL, ExportFrame.ROUND_LEVEL],
             columns=["status"],
@@ -445,7 +479,7 @@ async def test_a_download_declares_its_length(
 ) -> None:
     """Without it a browser cannot tell a truncated transfer from a complete one."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    response = await export_runs_csv(
+    response = await export_runs_tables(
         body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
         request=REQUEST,
     )
@@ -590,4 +624,4 @@ async def test_the_preview_reports_every_ceiling_it_is_held_to(
     )
     assert preview.max_run_count == export_limits.MAX_EXPORT_RUN_COUNT
     assert preview.max_raw_bytes == export_limits.MAX_RAW_EXPORT_BYTES
-    assert preview.max_csv_bytes == export_limits.MAX_CSV_EXPORT_BYTES
+    assert preview.max_table_bytes == export_limits.MAX_TABLE_EXPORT_BYTES

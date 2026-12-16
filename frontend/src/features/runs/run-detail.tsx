@@ -50,6 +50,7 @@ import { ScenarioDescriptionModal } from "./scenario-description-modal";
 import { ReplaceAgentBadge } from "./replace-agent-badge";
 import { CrossRunReplaceAgentBadge } from "./cross-run-replace-agent-badge";
 import { ForkAtRoundBadge } from "./fork-at-round-badge";
+import { HistoryTransferBadge } from "./history-transfer-badge";
 import { DerivedRunsSection } from "./derived-runs-section";
 import { ConfigValueModal } from "./config-value-modal";
 import { LabelPickerModal } from "./label-picker-modal";
@@ -251,6 +252,13 @@ export function RunDetail({ scenario, runDirName }: { scenario: string; runDirNa
               sourceRunId={restData.fork_at_round_source.source_run_id}
               afterRound={restData.fork_at_round_source.after_round}
               roundsAfter={restData.fork_at_round_source.rounds_after}
+            />
+          ) : null}
+          {restData.history_transfer_source ? (
+            <HistoryTransferBadge
+              sourceRunId={restData.history_transfer_source.source_run_id}
+              sourceRoundEnd={restData.history_transfer_source.source_round_end}
+              seats={restData.history_transfer_source.seats}
             />
           ) : null}
           <span className="group/help relative">

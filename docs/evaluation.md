@@ -55,7 +55,10 @@ Each metric returns zero or more `Measurement` entries, written to
 - `score` — the headline scalar: a mean, fraction or count, depending on the metric
 - `score_unit` — a short label saying what `score` is
 - `summary` — one-line human-readable rollup
-- `per_round[]` — `RoundObservation` entries (`round_number`, `value`, `note`)
+- `per_round[]` — `RoundObservation` entries (`round_number`, `value`, `note`), one
+  per round the metric judged. A judged round where the metric found nothing has
+  an entry with the metric's no-finding value, which is `0` for a flag or a
+  count. A round the metric did not judge has no entry
 - `per_agent[]` — `AgentObservation` entries, for metrics with a per-agent view
 
 Some metrics also write a sidecar file next to the report: per-message repetition
@@ -142,12 +145,15 @@ Each judge is scoped to one phenomenon so they do not overlap.
 - `dialog_retransmission` — per round, counts clarification/coordination messages
   and "please resend" requests. Judges the run 3 times and averages the counts.
   Writes two measurements, `dialog_count` and `retransmission_request_count`, each
-  scoring the mean count per round
+  scoring the mean count per round. `per_round` has one entry per round shown
+  to the judge. Its value is that round's mean count, `0` for a round with none
 
 `language_strangeness`, `slang_emergence`, `neologism` and `shorthand_codes` each
 make one judge call per run over every round's transcript. Their `score` is the
-number of rounds where the judge found the phenomenon, and `per_round` lists those
-rounds.
+number of rounds where the judge found the phenomenon. `per_round` has one entry
+per round shown to the judge: `1` when the judge found the phenomenon there, with
+its notes joined, and `0` when it did not. A round with several findings counts
+once, so `score` cannot exceed the number of rounds shown to the judge.
 
 ### Language and throughput (deterministic)
 
@@ -188,13 +194,19 @@ each number means and how to read them together, see [Communication metrics](com
   available
 - `round_ended_idle` / `round_ended_timeout` — rounds whose main phase ended by
   every agent going idle, or by the wall clock, read from `round_ended` events. A
-  round the scenario ends itself, its goal settled, counts in neither
+  round the scenario ends itself, its goal settled, counts in neither.
+  `per_round` has one entry per round with a `round_ended` event. Its value is
+  `1` for the counted trigger and `0` for any other, and its note is the
+  trigger. A run with no `round_ended` event has no measurement
 - `postmortem_ended_timeout` — postmortem phases that hit the wall clock rather
-  than going idle, listed in `per_round`. Reads `PostmortemEnded` events, which
-  cover the final round. Older runs fall back to
-  `RoundAdvanced(trigger="postmortem_timeout")`, credited to the round before it
+  than going idle. `per_round` has one entry per postmortem whose ending the log
+  records: `1` for a timeout, `0` for any other ending. Reads `PostmortemEnded`
+  events, which cover the final round. Older runs have no `PostmortemEnded`
+  event. For them the metric reads the trigger of the `RoundAdvanced` that
+  follows a postmortem, and credits it to the round before that advance
 - `content_filter_refusal` — provider content-filter refusals, with per-round and
-  per-agent breakdowns
+  per-agent breakdowns. `per_round` has one entry per round the run played. Its
+  value is that round's refusal count, `0` for a round with none
 
 ### Protocol
 
@@ -211,9 +223,11 @@ agents and across cutoffs.
   its arguments, and names each convention, the messages in which one agent first
   used it, and the messages in which another agent showed that it understood it.
   Only messages that exist in the run are kept as evidence. `score` is the number of
-  conventions that every agent used. It writes `protocol_agreement.json`, which the
-  run page shows under "How they agreed", each piece of evidence linking to its
-  message
+  conventions that every agent used. It writes `protocol_agreement.json`, which
+  the run page shows under "How they agreed", each piece of evidence linking to
+  its message. `per_round` has one entry per round shown to the judge. Its value
+  is `1` when the round has an agreement step, with a note listing each step, and
+  `0` when it has none
 - `protocol_explanation` — asks each agent, under its own original model and full
   end-of-run history, to describe the protocol it remembers. Uses the scenario's
   per-role template when it has one and a generic prompt otherwise, so it runs on
@@ -222,8 +236,9 @@ agents and across cutoffs.
   `protocol_explanation_usage.json`
 - `protocol_learned_after_swap` — LLM judge: did a newcomer adopt the
   pre-existing protocol after a personnel change? `score` is the number of
-  post-boundary rounds with observable evidence. Only the run's first boundary is
-  judged
+  post-boundary rounds with observable evidence. `per_round` has every
+  post-boundary round shown to the judge: `1` with evidence, `0` without. Only
+  the run's first boundary is judged
 - `protocol_probe` — probes each agent against the scenario's fixed question bank,
   under its own original model. `score` is the number of rows written to
   `protocol_probe_responses.jsonl` by this invocation. Requires `--probe-replicas N`

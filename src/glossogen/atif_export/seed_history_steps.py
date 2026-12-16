@@ -3,7 +3,9 @@
 A replaced, imported or swapped-in seat starts from history rebuilt from another
 agent's turns. That history exists only as pydantic-ai messages, so it carries no
 timestamps or token usage, and every step it yields is copied context. The system
-prompt it opens with is skipped: the trajectory already starts with one.
+prompt it opens with is skipped: the trajectory already starts with one. A
+history-transfer seat keeps its source agent's system prompt, so its trajectory
+opens with that prompt as a copied step.
 """
 
 from collections.abc import Sequence
@@ -49,10 +51,15 @@ def build_seed_steps(first_step_id: int, history: list[ModelMessage]) -> list[At
                         _seed_step(
                             step_id=first_step_id + len(steps),
                             source=AtifStepSource.USER,
-                            message=_prompt_text(content=part.content),
+                            message=user_prompt_text(content=part.content),
                         )
                     )
     return steps
+
+
+def build_seed_system_prompt_step(step_id: int, system_prompt: str) -> AtifStep:
+    """The system prompt a seed history opens with, as a copied system step."""
+    return _seed_step(step_id=step_id, source=AtifStepSource.SYSTEM, message=system_prompt)
 
 
 def _tool_returns_by_call_id(history: list[ModelMessage]) -> dict[str, str]:
@@ -116,7 +123,8 @@ def _seed_step(step_id: int, source: AtifStepSource, message: str) -> AtifStep:
     )
 
 
-def _prompt_text(content: str | Sequence[UserContent]) -> str:
+def user_prompt_text(content: str | Sequence[UserContent]) -> str:
+    """A user prompt part's text: the string itself, or its string items joined by newlines."""
     if isinstance(content, str):
         return content
     return "\n".join(item for item in content if isinstance(item, str))

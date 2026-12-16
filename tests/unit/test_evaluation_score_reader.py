@@ -184,6 +184,8 @@ def _current_cache() -> dict[str, Any]:
         "replace_agent_source": None,
         "cross_run_replace_agent_source": None,
         "fork_at_round_source": None,
+        "history_transfer_source": None,
+        "basis": "last_played_models",
     }
 
 

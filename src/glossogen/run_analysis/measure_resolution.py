@@ -8,6 +8,9 @@ The run columns are the numeric ones on the run summary. They are what a cohort 
 compared on when the question is about cost or length rather than about a score, and
 they exist on runs that were never evaluated.
 
+A run column with no value for a run, such as the cost of a run whose spend is not
+known or the duration of one that never ended, is missing for that run, not zero.
+
 At the round and agent grains a run column carries the run's own value on every row.
 That is the run's number repeated, not a per-round one, so a mean over it is the
 run's value and a sum over it is that value times the number of rows.
@@ -40,10 +43,13 @@ def field_key(field: MeasureField) -> str:
 
 
 class RunColumn(NamedTuple):
-    """One numeric column the run itself carries: how to read it, and its unit."""
+    """One numeric column the run itself carries: how to read it, and its unit.
+
+    ``read`` returns None when the run has no value for the column.
+    """
 
     unit: str
-    read: Callable[[RunSummary], float]
+    read: Callable[[RunSummary], float | None]
 
 
 def _current_round(summary: RunSummary) -> float:
@@ -56,13 +62,13 @@ def _total_messages(summary: RunSummary) -> float:
     return float(summary.total_messages)
 
 
-def _total_cost_usd(summary: RunSummary) -> float:
-    """Read the run's cost."""
+def _total_cost_usd(summary: RunSummary) -> float | None:
+    """Read the run's cost, None when its spend is not known."""
     return summary.total_cost_usd
 
 
-def _duration_seconds(summary: RunSummary) -> float:
-    """Read the run's wall-clock duration."""
+def _duration_seconds(summary: RunSummary) -> float | None:
+    """Read the run's wall-clock duration, None for a run that has not ended."""
     return summary.duration_seconds
 
 
@@ -81,6 +87,6 @@ NUMERIC_RUN_COLUMNS: tuple[str, ...] = tuple(RUN_COLUMNS)
 RUN_COLUMN_UNITS: dict[str, str] = {name: column.unit for name, column in RUN_COLUMNS.items()}
 
 
-def run_column_values(summary: RunSummary) -> dict[str, float]:
-    """Return every numeric run column for one run."""
+def run_column_values(summary: RunSummary) -> dict[str, float | None]:
+    """Return every numeric run column for one run, None where the run has no value."""
     return {name: column.read(summary) for name, column in RUN_COLUMNS.items()}

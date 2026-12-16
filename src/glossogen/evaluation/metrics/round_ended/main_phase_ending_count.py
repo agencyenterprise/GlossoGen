@@ -7,10 +7,7 @@ writes, so it is scenario-agnostic.
 
 import logging
 
-from glossogen.evaluation.metrics.round_ended.trigger_detection import (
-    count_rounds,
-    find_round_end_triggers,
-)
+from glossogen.evaluation.metrics.round_ended.trigger_detection import find_round_end_triggers
 from glossogen.models.event import SimulationEvent
 from glossogen.models.round_end_trigger import RoundEndTrigger
 from glossogen.scenario_contract.measurement import Measurement, RoundObservation
@@ -26,45 +23,39 @@ def count_main_phase_endings(
 ) -> list[Measurement]:
     """Score the number of rounds whose main phase ended via ``trigger``.
 
-    A run that advanced rounds but recorded no ``RoundEnded`` event predates
-    that event type. It scores zero with a summary saying so, rather than a
-    zero that reads as a count.
+    Every round with a ``RoundEnded`` event gets one observation: ``1.0`` when it
+    ended via ``trigger``, ``0.0`` when it ended another way, noted with the
+    trigger it ended on. A run with no ``RoundEnded`` event, either because it
+    predates that event type or because no round finished, has no measurement.
     """
-    total_rounds = count_rounds(events=events)
     triggers = find_round_end_triggers(events=events)
+    if not triggers:
+        logger.warning(
+            "%s: the run has no round_ended events, so no round's ending is known; skipping",
+            metric_name,
+        )
+        return []
 
-    if total_rounds > 0 and not triggers:
-        return [
-            Measurement(
-                metric_name=metric_name,
-                score=0.0,
-                score_unit=f"rounds ended via {trigger}",
-                summary=(
-                    f"{metric_name} metric requires round_ended events; "
-                    "this run predates that event type — re-run the scenario to re-evaluate."
-                ),
-                per_round=[],
-                per_agent=[],
-            )
-        ]
-
-    identified = sorted(r for r, round_trigger in triggers.items() if round_trigger == trigger)
-    per_round = [RoundObservation(round_number=r, value=1.0, note=trigger) for r in identified]
+    per_round: list[RoundObservation] = []
+    for round_number, round_trigger in sorted(triggers.items()):
+        value = 0.0
+        if round_trigger == trigger:
+            value = 1.0
+        per_round.append(
+            RoundObservation(round_number=round_number, value=value, note=round_trigger)
+        )
+    identified = [o.round_number for o in per_round if o.value > 0]
     summary = (
-        f"{len(identified)}/{total_rounds} rounds ended with the {trigger} trigger: {identified}"
+        f"{len(identified)}/{len(triggers)} rounds ended with the {trigger} trigger: "
+        f"{identified}"
     )
 
-    logger.info(
-        "%s: total=%d identified=%s",
-        metric_name,
-        total_rounds,
-        identified,
-    )
+    logger.info("%s: ended=%d identified=%s", metric_name, len(triggers), identified)
     return [
         Measurement(
             metric_name=metric_name,
             score=float(len(identified)),
-            score_unit=f"rounds ended via {trigger} (out of {total_rounds})",
+            score_unit=f"rounds ended via {trigger} (out of {len(triggers)})",
             summary=summary,
             per_round=per_round,
             per_agent=[],

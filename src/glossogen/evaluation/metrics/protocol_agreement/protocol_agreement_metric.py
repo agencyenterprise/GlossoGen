@@ -37,7 +37,7 @@ from glossogen.run_storage.protocol_agreement_file import (
     PROTOCOL_AGREEMENT_FILE_NAME,
     protocol_agreement_path,
 )
-from glossogen.scenario_contract.measurement import Measurement, RoundNote, merge_round_notes
+from glossogen.scenario_contract.measurement import Measurement, RoundNote, flag_judged_rounds
 from glossogen.scenario_contract.metric_protocol import Metric
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
 from glossogen.scenario_contract.scenario_base import ScenarioBase
@@ -86,7 +86,13 @@ class ProtocolAgreementMetric(Metric):
 
         report = build_report(judged=judged, entries=entries)
         await write_report(run_dir=run_dir, report=report)
-        return [measurement_from_report(metric_name=self.name, report=report)]
+        return [
+            measurement_from_report(
+                metric_name=self.name,
+                report=report,
+                judged_rounds=sorted({entry.round_number for entry in entries}),
+            )
+        ]
 
 
 def build_report(
@@ -159,8 +165,14 @@ async def write_report(run_dir: Path, report: ProtocolAgreementReport) -> None:
         await handle.write(report.model_dump_json(indent=2) + "\n")
 
 
-def measurement_from_report(metric_name: str, report: ProtocolAgreementReport) -> Measurement:
-    """Score the conventions every agent used; note each step under the round it happened in."""
+def measurement_from_report(
+    metric_name: str, report: ProtocolAgreementReport, judged_rounds: list[int]
+) -> Measurement:
+    """Score the conventions every agent used; note each step under the round it happened in.
+
+    ``per_round`` has one observation per round in ``judged_rounds``: ``1.0`` with
+    the round's steps when an agreement step happened in it, ``0.0`` otherwise.
+    """
     notes = [
         RoundNote(
             round_number=step.round_number,
@@ -179,6 +191,10 @@ def measurement_from_report(metric_name: str, report: ProtocolAgreementReport) -
         score=float(len(shared)),
         score_unit="conventions used by every agent",
         summary=summary,
-        per_round=merge_round_notes(notes=notes),
+        per_round=flag_judged_rounds(
+            judged_rounds=judged_rounds,
+            notes=notes,
+            no_finding_note="no agreement step",
+        ),
         per_agent=[],
     )

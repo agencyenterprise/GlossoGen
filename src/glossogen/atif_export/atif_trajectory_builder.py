@@ -8,7 +8,11 @@ A seat produces one trajectory per generation. A new generation starts at an in-
 ``AgentSwappedMidRun``, at the first registration of a derived run's replaced or
 imported seat, and at a re-registration under a different model. A re-registration
 under the same model is a resume and continues the current generation. A seeded
-generation opens with the history its seat was seeded with, marked as copied.
+generation opens with the history its seat was seeded with, marked as copied, and a
+history-transfer seat's first generation opens with the history it was transferred.
+
+A tool call whose model response the log does not hold is a step of its own, placed
+where the call was invoked.
 """
 
 from datetime import datetime
@@ -33,10 +37,14 @@ from glossogen.atif_export.atif_step_builder import (
     build_runner_prompt_step,
     build_step_metrics,
     build_system_prompt_step,
+    build_unlogged_response_step,
     failed_cycle_records,
 )
-from glossogen.atif_export.copied_context import build_swap_seed
-from glossogen.atif_export.seed_history_steps import build_seed_steps
+from glossogen.atif_export.copied_context import TransferredHistory, build_swap_seed
+from glossogen.atif_export.seed_history_steps import (
+    build_seed_steps,
+    build_seed_system_prompt_step,
+)
 from glossogen.atif_export.tool_definition_reconstruction import ToolDefinitionSource
 from glossogen.model_catalog.token_pricing import usage_cost_usd
 from glossogen.models.event import (
@@ -57,7 +65,9 @@ from glossogen.scenario_contract.platform_runner_prompts import registered_runne
 class _Generation(NamedTuple):
     """One stretch of a seat played under a single model, and the history it was seeded with.
 
-    ``opening_event_id`` is the registration or swap that started it.
+    ``opening_event_id`` is the registration or swap that started it. ``transferred``
+    is the history a history-transfer seat started with, on its first generation
+    only; ``seed`` is empty then.
     """
 
     opening_event_id: str
@@ -65,6 +75,7 @@ class _Generation(NamedTuple):
     model: str
     provider: str
     seed: list[ModelMessage]
+    transferred: TransferredHistory | None
     events: list[SimulationEvent]
 
 
@@ -173,6 +184,7 @@ def _split_generations(
                     seed=build_swap_seed(
                         events=context.events, swap=event, registration=registration
                     ),
+                    transferred=None,
                     events=[],
                 )
             )
@@ -203,7 +215,10 @@ def _generation_opened_by(
     """The generation a registration starts, or ``None`` when it resumes the current one."""
     copied = context.copied_context
     seed: list[ModelMessage] = []
-    if current:
+    transferred: TransferredHistory | None = None
+    if not current:
+        transferred = copied.transferred_histories.get(registration.agent_id)
+    else:
         enters_seeded_seat = (
             registration.agent_id == copied.seeded_agent_id
             and registration.event_id not in copied.copied_event_ids
@@ -219,6 +234,7 @@ def _generation_opened_by(
         model=registration.model,
         provider=registration.provider,
         seed=seed,
+        transferred=transferred,
         events=[],
     )
 
@@ -228,10 +244,12 @@ def _build_steps(context: AtifRunContext, generation: _Generation) -> _BuiltStep
 
     Injections and world events are not steps of their own: they reach the model
     as the result of its ``read_notifications`` calls, where they already appear.
-    A cycle's responses are counted so the step that closes it, the one carrying
-    the cycle's usage, says how many LLM calls its metrics cover.
+    A cycle's logged responses are counted so the step that closes it, the one
+    carrying the cycle's usage, says how many LLM calls its metrics cover. A tool
+    call no logged response issued becomes an unlogged-response step of its own.
     """
     copied_ids = context.copied_context.copied_event_ids
+    issued_call_ids = _issued_call_ids(events=context.events)
     results_by_call_id = {
         event.call_id: event for event in generation.events if isinstance(event, ToolResultReceived)
     }
@@ -240,14 +258,7 @@ def _build_steps(context: AtifRunContext, generation: _Generation) -> _BuiltStep
         for event in generation.events
         if isinstance(event, ToolCallInvoked)
     }
-    steps = [
-        build_system_prompt_step(
-            step_id=1,
-            registration=generation.registration,
-            copied=generation.opening_event_id in copied_ids,
-        )
-    ]
-    steps.extend(build_seed_steps(first_step_id=2, history=generation.seed))
+    steps = _opening_steps(generation=generation, copied=generation.opening_event_id in copied_ids)
     next_prompt: RunnerPromptKind | None = _first_prompt(generation=generation)
     failed_cycles: list[AgentRunCycleFailed] = []
     cycle_response_count = 0
@@ -263,16 +274,26 @@ def _build_steps(context: AtifRunContext, generation: _Generation) -> _BuiltStep
         elif isinstance(event, AgentRunCycleFailed):
             failed_cycles.append(event)
             next_prompt = RunnerPromptKind.CONTINUE
-        elif isinstance(event, LLMResponseReceived):
-            if next_prompt is not None:
-                steps.append(
-                    build_runner_prompt_step(
-                        step_id=len(steps) + 1,
-                        prompt=_prompt_text(kind=next_prompt, registration=generation.registration),
-                        kind=next_prompt,
-                        copied=copied,
-                    )
+        elif isinstance(event, ToolCallInvoked) and event.call_id not in issued_call_ids:
+            _append_runner_prompt(
+                steps=steps, kind=next_prompt, generation=generation, copied=copied
+            )
+            steps.append(
+                build_unlogged_response_step(
+                    step_id=len(steps) + 1,
+                    invocation=event,
+                    result=results_by_call_id.get(event.call_id),
+                    model_name=generation.model,
+                    failed_cycles=failed_cycles,
+                    copied=copied,
                 )
+            )
+            failed_cycles = []
+            next_prompt = None
+        elif isinstance(event, LLMResponseReceived):
+            _append_runner_prompt(
+                steps=steps, kind=next_prompt, generation=generation, copied=copied
+            )
             cycle_response_count += 1
             # Usage is logged on a cycle's last response, so the next response opens a new cycle.
             cost_usd = usage_cost_usd(
@@ -309,11 +330,73 @@ def _build_steps(context: AtifRunContext, generation: _Generation) -> _BuiltStep
     return _BuiltSteps(steps=steps, trailing_failed_cycles=failed_cycles)
 
 
-def _first_prompt(generation: _Generation) -> RunnerPromptKind:
-    """A fresh agent starts with the initial prompt; one seeded with history continues."""
+def _opening_steps(generation: _Generation, copied: bool) -> list[AtifStep]:
+    """The system prompt and the history the generation's agent started from.
+
+    A history-transfer seat starts from its source agent's system prompt and turns,
+    both copied, then the message that opens this run. Any other generation starts
+    from its registered system prompt and the seed it was given, if any.
+    """
+    transferred = generation.transferred
+    if transferred is None:
+        steps = [
+            build_system_prompt_step(step_id=1, registration=generation.registration, copied=copied)
+        ]
+        steps.extend(build_seed_steps(first_step_id=2, history=generation.seed))
+        return steps
+    steps = [build_seed_system_prompt_step(step_id=1, system_prompt=transferred.system_prompt)]
+    steps.extend(build_seed_steps(first_step_id=2, history=transferred.source_turns))
+    steps.append(
+        build_runner_prompt_step(
+            step_id=len(steps) + 1,
+            prompt=transferred.opening_prompt,
+            kind=RunnerPromptKind.HISTORY_TRANSFER,
+            copied=False,
+        )
+    )
+    return steps
+
+
+def _first_prompt(generation: _Generation) -> RunnerPromptKind | None:
+    """The prompt that opens the generation's first cycle, ``None`` when its opening steps hold it.
+
+    A fresh agent starts with the initial prompt and one seeded with history
+    continues. A history-transfer seat's opening message is its first request.
+    """
+    if generation.transferred is not None:
+        return None
     if generation.seed:
         return RunnerPromptKind.CONTINUE
     return RunnerPromptKind.INITIAL
+
+
+def _append_runner_prompt(
+    steps: list[AtifStep],
+    kind: RunnerPromptKind | None,
+    generation: _Generation,
+    copied: bool,
+) -> None:
+    """Append the runner prompt of ``kind`` that opens a cycle; nothing for ``None``."""
+    if kind is None:
+        return
+    steps.append(
+        build_runner_prompt_step(
+            step_id=len(steps) + 1,
+            prompt=_prompt_text(kind=kind, registration=generation.registration),
+            kind=kind,
+            copied=copied,
+        )
+    )
+
+
+def _issued_call_ids(events: list[SimulationEvent]) -> frozenset[str]:
+    """The ids of every tool call a logged response in the run issued."""
+    return frozenset(
+        call.call_id
+        for event in events
+        if isinstance(event, LLMResponseReceived)
+        for call in event.tool_calls
+    )
 
 
 def _prompt_text(kind: RunnerPromptKind, registration: AgentRegistered) -> str:
@@ -411,6 +494,8 @@ def _build_trajectory(
         "generation": generation_index,
         "cutoff_round": cutoff_round,
     }
+    if generation.transferred is not None:
+        extra["history_transfer"] = generation.transferred.source.model_dump(mode="json")
     if built.trailing_failed_cycles:
         # Failed cycles are recorded on the response that follows them; these had none.
         extra["failed_cycles_after_last_response"] = failed_cycle_records(

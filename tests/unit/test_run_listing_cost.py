@@ -132,7 +132,7 @@ async def test_responses_after_a_swap_are_priced_at_the_swapped_in_model(
         pricing=find_pricing(model="gpt-5.4-mini", provider="openai", at=_at(seconds=3))
     )
     assert before_swap != pytest.approx(after_swap)
-    assert scan.cost_usd == pytest.approx(before_swap + after_swap, rel=1e-12)
+    assert scan.spend.priced_usd == pytest.approx(before_swap + after_swap, rel=1e-12)
 
 
 async def test_a_response_is_priced_at_the_rates_in_effect_when_it_was_logged(
@@ -167,7 +167,7 @@ async def test_a_response_is_priced_at_the_rates_in_effect_when_it_was_logged(
         )
     )
     assert at_registration != pytest.approx(at_response)
-    assert scan.cost_usd == pytest.approx(at_response, rel=1e-12)
+    assert scan.spend.priced_usd == pytest.approx(at_response, rel=1e-12)
 
 
 async def test_a_response_without_usage_fails_the_scan_naming_its_line(tmp_path: Path) -> None:

@@ -15,22 +15,29 @@ import { useExportPreview } from "./use-export-preview";
 type ExportFrame = components["schemas"]["ExportFrame"];
 type ExportValueColumn = components["schemas"]["ExportValueColumn"];
 type TrajectoryFormat = components["schemas"]["TrajectoryFormat"];
+type TableFileFormat = components["schemas"]["TableFileFormat"];
 type RunSelection =
   components["schemas"]["FilterRunSelection"] | components["schemas"]["ExplicitRunSelection"];
 
-const FRAME_DESCRIPTIONS: Array<{ frame: ExportFrame; title: string; detail: string }> = [
-  { frame: "run_level", title: "run_level.csv", detail: "One row per run" },
-  { frame: "round_level", title: "round_level.csv", detail: "One row per run and round" },
-  { frame: "agent_level", title: "agent_level.csv", detail: "One row per run and agent" },
+const FRAME_DESCRIPTIONS: Array<{ frame: ExportFrame; detail: string }> = [
+  { frame: "run_level", detail: "One row per run" },
+  { frame: "round_level", detail: "One row per run and round" },
+  { frame: "agent_level", detail: "One row per run and agent" },
+  { frame: "message_level", detail: "One row per message, with its text" },
+  { frame: "round_context", detail: "One row per round, one column per agent's briefing" },
+];
+
+const FILE_FORMAT_CHOICES: Array<{ format: TableFileFormat; title: string; detail: string }> = [
   {
-    frame: "message_level",
-    title: "message_level.csv",
-    detail: "One row per message, with its text",
+    format: "csv",
+    title: "CSV",
+    detail: "Opens in a spreadsheet. Every cell is text, and newlines in text become spaces.",
   },
   {
-    frame: "round_context",
-    title: "round_context.csv",
-    detail: "One row per round, one column per agent's briefing",
+    format: "parquet",
+    title: "Parquet",
+    detail:
+      "For pandas, polars, DuckDB or Hugging Face. Each column has a type, and text keeps its newlines.",
   },
 ];
 
@@ -204,7 +211,8 @@ function ColumnCheckList({
 export function ExportRunsModal({ onClose }: { onClose: () => void }) {
   const { selectedRunIds, filters, matchingRunCount, startPicking } = useRunExportSelection();
 
-  const [tab, setTab] = useState<"csv" | "raw">("csv");
+  const [tab, setTab] = useState<"tables" | "raw">("tables");
+  const [fileFormat, setFileFormat] = useState<TableFileFormat>("csv");
   // Someone who checked rows and then opened this meant those rows.
   const [mode, setMode] = useState<"filters" | "explicit">(
     selectedRunIds.size > 0 ? "explicit" : "filters"
@@ -344,18 +352,20 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
       }
 
       const frameList = enabledFrames;
-      const body: components["schemas"]["CsvExportRequest"] = {
+      const body: components["schemas"]["TableExportRequest"] = {
         selection,
         frames: frameList,
         columns: [...columnKeys],
         metrics: [...metricNames],
         repeat_run_columns: repeatRunColumns,
         include_metric_summaries: includeMetricSummaries,
+        file_format: fileFormat,
       };
       await downloadAuthenticatedFile({
-        path: "/api/g/{group_slug}/runs/export/csv",
+        path: "/api/g/{group_slug}/runs/export/tables",
         searchParams: new URLSearchParams(),
-        fallbackFilename: frameList.length > 1 ? "glossogen_csv.zip" : `${frameList[0]}.csv`,
+        fallbackFilename:
+          frameList.length > 1 ? `glossogen_${fileFormat}.zip` : `${frameList[0]}.${fileFormat}`,
         method: "POST",
         jsonBody: body,
         onProgress,
@@ -385,7 +395,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
   const enabledFrames = [...frames].filter(frameEnabled);
   // The message and injection tables carry their own rows, so neither needs a
   // column nor a metric checked to be worth downloading.
-  const csvCanSubmit =
+  const tablesCanSubmit =
     runCount > 0 &&
     !overRunCap &&
     enabledFrames.length > 0 &&
@@ -393,7 +403,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
       enabledFrames.includes("message_level") ||
       enabledFrames.includes("round_context"));
 
-  const canSubmit = tab === "raw" ? runCount > 0 && !overRunCap && !overRawCap : csvCanSubmit;
+  const canSubmit = tab === "raw" ? runCount > 0 && !overRunCap && !overRawCap : tablesCanSubmit;
 
   const submitLabel = () => {
     if (!exportMutation.isPending) return "Export";
@@ -435,6 +445,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
           <label className="flex cursor-pointer items-start gap-2 text-xs">
             <input
               type="radio"
+              name="export-run-selection"
               checked={mode === "filters"}
               onChange={() => setMode("filters")}
               className="mt-0.5"
@@ -451,6 +462,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
             <label className="flex cursor-pointer items-start gap-2 text-xs">
               <input
                 type="radio"
+                name="export-run-selection"
                 checked={mode === "explicit"}
                 onChange={() => setMode("explicit")}
                 className="mt-0.5"
@@ -473,7 +485,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
         </section>
 
         <div className="flex gap-1 border-b border-border">
-          {(["csv", "raw"] as const).map(name => (
+          {(["tables", "raw"] as const).map(name => (
             <button
               key={name}
               type="button"
@@ -485,7 +497,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
                   : "border-transparent text-muted-foreground hover:text-foreground"
               )}
             >
-              {name === "csv" ? "CSV tables" : "Raw run folders"}
+              {name === "tables" ? "Tables" : "Raw run folders"}
             </button>
           ))}
         </div>
@@ -554,6 +566,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
                     >
                       <input
                         type="radio"
+                        name="export-trajectory-format"
                         checked={trajectoryFormat === choice.format}
                         onChange={() => setTrajectoryFormat(choice.format)}
                         className="mt-0.5"
@@ -585,9 +598,33 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
               </section>
             ) : (
               <>
+                <fieldset className="space-y-1">
+                  <legend className="text-xs font-medium">File format</legend>
+                  {FILE_FORMAT_CHOICES.map(choice => (
+                    <label
+                      key={choice.format}
+                      className="flex cursor-pointer items-start gap-2 text-xs"
+                    >
+                      <input
+                        type="radio"
+                        name="export-file-format"
+                        checked={fileFormat === choice.format}
+                        onChange={() => setFileFormat(choice.format)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        {choice.title}
+                        <span className="block text-[11px] text-muted-foreground">
+                          {choice.detail}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+
                 <section className="space-y-1.5">
                   <span className="text-xs font-medium">Tables</span>
-                  {FRAME_DESCRIPTIONS.map(({ frame, title, detail }) => {
+                  {FRAME_DESCRIPTIONS.map(({ frame, detail }) => {
                     const disabledReason = frameDisabledReason(frame);
                     const enabled = disabledReason === null;
                     return (
@@ -605,7 +642,9 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
                           onChange={() => toggleFrame(frame)}
                           className="rounded border-input"
                         />
-                        <span className="font-mono">{title}</span>
+                        <span className="font-mono">
+                          {frame}.{fileFormat}
+                        </span>
                         <span className="text-muted-foreground">
                           {enabled ? detail : `${detail}, but ${disabledReason}`}
                         </span>
@@ -716,38 +755,38 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
                   <span className="text-xs font-medium">You will get</span>
                   {frames.has("run_level") ? (
                     <p className="text-[11px] text-muted-foreground">
-                      run_level.csv — {runCount} rows
+                      run_level.{fileFormat} — {runCount} rows
                     </p>
                   ) : null}
                   {frames.has("round_level") && frameEnabled("round_level") ? (
                     <p className="text-[11px] text-muted-foreground">
-                      round_level.csv — about {roundRowsSelected} rows
+                      round_level.{fileFormat} — about {roundRowsSelected} rows
                     </p>
                   ) : null}
                   {frames.has("agent_level") && frameEnabled("agent_level") ? (
                     <p className="text-[11px] text-muted-foreground">
-                      agent_level.csv — {agentRows} rows
+                      agent_level.{fileFormat} — {agentRows} rows
                     </p>
                   ) : null}
                   {frames.has("message_level") && frameEnabled("message_level") ? (
                     <p className="text-[11px] text-muted-foreground">
-                      message_level.csv — about {messageRows} rows, read from every run&apos;s event
-                      log
+                      message_level.{fileFormat} — about {messageRows} rows, read from every
+                      run&apos;s event log
                     </p>
                   ) : null}
                   {frames.has("round_context") && frameEnabled("round_context") ? (
                     <p className="text-[11px] text-muted-foreground">
-                      round_context.csv — about {roundContextRows} rows, read from every run&apos;s
-                      event log
+                      round_context.{fileFormat} — about {roundContextRows} rows, read from every
+                      run&apos;s event log
                     </p>
                   ) : null}
                   <p className="text-[11px] text-muted-foreground">
                     {enabledFrames.length > 1
-                      ? "Delivered as a zip with a columns.csv legend"
-                      : "Delivered as a single CSV"}
+                      ? `Delivered as a zip with a columns.${fileFormat} legend`
+                      : `Delivered as a single ${fileFormat === "csv" ? "CSV" : "Parquet"} file`}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Tables over {formatBytes(preview.max_csv_bytes)} are refused. Turning off
+                    Tables over {formatBytes(preview.max_table_bytes)} are refused. Turning off
                     repeating the run columns is the biggest saving.
                   </p>
                 </section>

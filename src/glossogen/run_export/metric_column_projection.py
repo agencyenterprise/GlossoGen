@@ -28,9 +28,14 @@ this metric", and the export preview reports which runs had no report.
 the counts behind it were previously legible only inside the unit string
 `fraction of rounds succeeded (7/15)`. The numerator is the score times the
 count for a fraction metric, and every per-round value is on the round table.
+
+A metric reports one observation per round it judged. Reports written before that
+rule list some rounds more than once, one entry per finding. The round table then
+adds the round's values and joins its notes, which keeps a count metric's column
+summing to its score, and ``metric_rounds`` counts each round once.
 """
 
-from glossogen.run_export.csv_cell_text import render_cell, render_number
+from glossogen.run_export.csv_cell_text import render_number, render_string_list
 from glossogen.scenario_contract.measurement import (
     AgentObservation,
     Measurement,
@@ -68,14 +73,14 @@ def metric_summary_cell(measurement: Measurement | None) -> str:
     """Render a metric's one-line rollup, or empty when there is no measurement."""
     if measurement is None:
         return ""
-    return render_cell(text=measurement.summary)
+    return measurement.summary
 
 
 def metric_unit_cell(measurement: Measurement | None) -> str:
     """Render a metric's score unit, or empty when there is no measurement."""
     if measurement is None:
         return ""
-    return render_cell(text=measurement.score_unit)
+    return measurement.score_unit
 
 
 def metric_round_count_cell(measurement: Measurement | None) -> str:
@@ -86,7 +91,7 @@ def metric_round_count_cell(measurement: Measurement | None) -> str:
     """
     if measurement is None:
         return ""
-    return str(len(measurement.per_round))
+    return str(len({observation.round_number for observation in measurement.per_round}))
 
 
 def observation_value_cell(observation: RoundObservation | AgentObservation | None) -> str:
@@ -100,12 +105,34 @@ def observation_note_cell(observation: RoundObservation | AgentObservation | Non
     """Render one observation's note, or empty when the metric did not report it."""
     if observation is None:
         return ""
-    return render_cell(text=observation.note)
+    return observation.note
 
 
 def rounds_by_number(measurement: Measurement) -> dict[int, RoundObservation]:
-    """Index a measurement's per-round observations by round number."""
-    return {observation.round_number: observation for observation in measurement.per_round}
+    """Index a measurement's per-round observations by round number.
+
+    A round listed more than once becomes one observation: the values added and the
+    notes joined, in report order.
+    """
+    grouped: dict[int, list[RoundObservation]] = {}
+    for observation in measurement.per_round:
+        grouped.setdefault(observation.round_number, []).append(observation)
+    return {
+        round_number: _merged_round(observations=observations)
+        for round_number, observations in grouped.items()
+    }
+
+
+def _merged_round(observations: list[RoundObservation]) -> RoundObservation:
+    """One round's observations as one: values added, distinct notes joined."""
+    if len(observations) == 1:
+        return observations[0]
+    notes = [observation.note for observation in observations if observation.note]
+    return RoundObservation(
+        round_number=observations[0].round_number,
+        value=sum(observation.value for observation in observations),
+        note=render_string_list(values=list(dict.fromkeys(notes))),
+    )
 
 
 def agents_by_id(measurement: Measurement) -> dict[str, AgentObservation]:
