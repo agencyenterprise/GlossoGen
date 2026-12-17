@@ -25,6 +25,7 @@ same names whatever its working directory, without scanning.
 
 import logging
 import os
+import sys
 import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -173,25 +174,55 @@ def load_configured_scenario_catalog_unless_loaded() -> None:
     load_configured_scenario_catalog(cli_sources=(), runs_dirs=())
 
 
+class ChildCatalogSetup(NamedTuple):
+    """What another process needs to load the same catalog as this one.
+
+    ``scenario_sources`` is the ``GLOSSOGEN_SCENARIOS`` value naming the modules the
+    catalog loaded beyond the built-ins, and ``import_roots`` the directories the
+    file and directory sources imported them from.
+    """
+
+    scenario_sources: str
+    import_roots: list[str]
+
+
+def child_catalog_setup() -> ChildCatalogSetup:
+    """Describe the current catalog for a child process or a worker process."""
+    catalog = current_scenario_catalog()
+    return ChildCatalogSetup(
+        scenario_sources=catalog.child_scenario_sources(),
+        import_roots=catalog.child_import_roots(),
+    )
+
+
 def child_process_environment() -> dict[str, str]:
     """Return this process's environment, set up for a ``glossogen`` child.
 
-    ``GLOSSOGEN_SCENARIOS`` lists the modules the current catalog loaded beyond
-    the built-ins, by name, and ``PYTHONPATH`` starts with the directories the
-    file and directory sources imported them from. The child imports the same
-    modules under the same names, so a relative import inside a scenario package
-    works there too, without resolving or scanning anything.
+    The child imports the modules :func:`child_catalog_setup` names, under the same
+    names, so a relative import inside a scenario package works there too, without
+    resolving or scanning anything.
     """
-    catalog = current_scenario_catalog()
+    setup = child_catalog_setup()
     environment = dict(os.environ)
-    environment[SCENARIOS_ENV_VAR] = catalog.child_scenario_sources()
-    python_path = catalog.child_import_roots()
+    environment[SCENARIOS_ENV_VAR] = setup.scenario_sources
+    python_path = list(setup.import_roots)
     existing = environment.get(PYTHON_PATH_ENV_VAR)
     if existing:
         python_path.append(existing)
     if python_path:
         environment[PYTHON_PATH_ENV_VAR] = os.pathsep.join(python_path)
     return environment
+
+
+def load_catalog_in_worker(setup: ChildCatalogSetup) -> None:
+    """Load the catalog ``setup`` describes, as a process pool's worker initializer.
+
+    A spawned worker starts with the parent's environment as it was at launch, so the
+    setup is applied to its environment and ``sys.path`` before the catalog loads.
+    """
+    os.environ[SCENARIOS_ENV_VAR] = setup.scenario_sources
+    sys.path[:0] = [root for root in setup.import_roots if root not in sys.path]
+    load_configured_scenario_catalog_unless_loaded()
 
 
 def _skipped_paths(

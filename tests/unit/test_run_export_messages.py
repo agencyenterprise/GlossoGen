@@ -18,6 +18,7 @@ import csv
 import logging
 import math
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import orjson
@@ -37,9 +38,18 @@ from glossogen.run_export.export_request_models import (
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.label_value_columns import label_cells_by_key
 from glossogen.run_export.message_event_scan import scan_message_events
-from glossogen.run_export.message_level_frame import build_message_level_frame
+from glossogen.run_export.message_level_frame import (
+    build_message_level_frame,
+    message_rows_for_run,
+)
 from glossogen.run_export.model_weight_class import model_class_of
-from glossogen.run_export.round_context_frame import build_round_context_frame
+from glossogen.run_export.parallel_run_rows import rows_by_run
+from glossogen.run_export.round_context_frame import (
+    agent_ids_in,
+    build_round_context_frame,
+    injection_column_names,
+    round_context_rows_for_run,
+)
 from glossogen.run_export.run_message_records import load_run_injections, load_run_messages
 from glossogen.run_export.table_export_archive import build_legend_frame
 from glossogen.run_storage.event_log_reader import load_events
@@ -881,3 +891,28 @@ def test_a_prefix_of_another_tag_gets_its_own_column() -> None:
 
     assert "label_flag.baseline" not in cells
     assert cells["label_flag.baseline_oss"] == "True"
+
+
+def test_rows_built_in_worker_processes_match_a_serial_build(run_dir: Path) -> None:
+    """Workers load the scenario catalog themselves and send each run's rows back in order."""
+    records = [
+        ExportRunRecord(summary=make_summary(run_dir=run_dir), report=None),
+        ExportRunRecord(
+            summary=make_summary(run_dir=run_dir).model_copy(update={"run_id": "other/1"}),
+            report=None,
+        ),
+    ]
+    builders = [
+        partial(message_rows_for_run, columns=["status"], repeat_run_columns=True),
+        partial(
+            round_context_rows_for_run,
+            columns=["status"],
+            repeat_run_columns=True,
+            injection_columns=injection_column_names(agent_ids=agent_ids_in(records=records)),
+        ),
+    ]
+    serial = [list(rows_by_run(records=records, run_rows=b, worker_count=1)) for b in builders]
+    parallel = [list(rows_by_run(records=records, run_rows=b, worker_count=2)) for b in builders]
+
+    assert len(serial[0]) == 4
+    assert parallel == serial

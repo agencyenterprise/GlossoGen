@@ -23,12 +23,13 @@ would have no column, so it is counted and logged rather than dropped in silence
 """
 
 import logging
-from collections.abc import Iterator
+from functools import partial
 
 from glossogen.run_export.agent_identity_columns import agent_model_by_id
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.lineage_columns import COPIED_FROM_SOURCE_COLUMN, round_copied_cell
+from glossogen.run_export.parallel_run_rows import export_worker_count, rows_by_run
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
 from glossogen.run_export.run_message_records import ExportInjection, load_run_injections
@@ -99,6 +100,49 @@ def _cells_by_round(
     return by_round
 
 
+def round_context_rows_for_run(
+    record: ExportRunRecord,
+    columns: list[str],
+    repeat_run_columns: bool,
+    injection_columns: list[str],
+) -> list[list[str]]:
+    """Return one run's round rows, or none when its event log cannot be read."""
+    prefix = run_context_prefix(
+        record=record, columns=columns, repeat_run_columns=repeat_run_columns
+    )
+    try:
+        injections = load_run_injections(summary=record.summary)
+    except OSError:
+        logger.exception(
+            "Could not read the event log for %s; exporting the other runs' briefings",
+            record.summary.run_id,
+        )
+        return []
+    known = set(injection_columns)
+    by_round = _cells_by_round(injections=injections, run_id=record.summary.run_id)
+    rows: list[list[str]] = []
+    for round_number in sorted(by_round):
+        cells = by_round[round_number]
+        unknown = set(cells) - known
+        if unknown:
+            logger.warning(
+                "%s briefed %s in round %d, which its roster does not carry, so those "
+                "briefings have no column",
+                record.summary.run_id,
+                ", ".join(sorted(unknown)),
+                round_number,
+            )
+        rows.append(
+            prefix
+            + [
+                str(round_number),
+                round_copied_cell(summary=record.summary, round_number=round_number),
+            ]
+            + [cells.get(column, "") for column in injection_columns]
+        )
+    return rows
+
+
 def build_round_context_frame(
     records: list[ExportRunRecord],
     columns: list[str],
@@ -106,47 +150,20 @@ def build_round_context_frame(
 ) -> CsvFrame:
     """Build the one-row-per-round table of the briefings each agent was given.
 
-    Each run's event log is read as its rows are emitted, so only one run's
-    events are held at a time.
+    Each run's event log is read as its rows are needed, in worker processes for a
+    large selection, so only a bounded number of runs' briefings are held at once.
     """
     agent_ids = agent_ids_in(records=records)
-    injection_columns = injection_column_names(agent_ids=agent_ids)
-    known = set(injection_columns)
-
-    def rows() -> Iterator[list[str]]:
-        for record in records:
-            prefix = run_context_prefix(
-                record=record, columns=columns, repeat_run_columns=repeat_run_columns
-            )
-            try:
-                injections = load_run_injections(summary=record.summary)
-            except OSError:
-                logger.exception(
-                    "Could not read the event log for %s; exporting the other runs' briefings",
-                    record.summary.run_id,
-                )
-                continue
-            by_round = _cells_by_round(injections=injections, run_id=record.summary.run_id)
-            for round_number in sorted(by_round):
-                cells = by_round[round_number]
-                unknown = set(cells) - known
-                if unknown:
-                    logger.warning(
-                        "%s briefed %s in round %d, which its roster does not carry, so those "
-                        "briefings have no column",
-                        record.summary.run_id,
-                        ", ".join(sorted(unknown)),
-                        round_number,
-                    )
-                yield (
-                    prefix
-                    + [
-                        str(round_number),
-                        round_copied_cell(summary=record.summary, round_number=round_number),
-                    ]
-                    + [cells.get(column, "") for column in injection_columns]
-                )
-
+    rows = rows_by_run(
+        records=records,
+        run_rows=partial(
+            round_context_rows_for_run,
+            columns=columns,
+            repeat_run_columns=repeat_run_columns,
+            injection_columns=injection_column_names(agent_ids=agent_ids),
+        ),
+        worker_count=export_worker_count(run_count=len(records)),
+    )
     return CsvFrame(
         name=ROUND_CONTEXT_FRAME_NAME,
         header=round_context_header(
@@ -154,5 +171,5 @@ def build_round_context_frame(
             agent_ids=agent_ids,
             repeat_run_columns=repeat_run_columns,
         ),
-        rows=rows(),
+        rows=rows,
     )
