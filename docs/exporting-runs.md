@@ -341,7 +341,6 @@ glossogen export --runs-dir ./runs --out ./export \
 | `--raw` | also write `runs.zip` |
 | `--include-logs` | keep debug and stdout logs in that zip |
 | `--trajectories FORMAT` | with `--raw`, add the agents' [trajectories](atif-export.md) to that zip: `atif` or `inspect` |
-| `--max-runs N` | override the 5000-run ceiling |
 
 Every column and metric available for the selection is included. The flags trim
 tables, not columns. Use the REST endpoint to pick columns.
@@ -375,8 +374,7 @@ curl -X POST "$API/api/g/local/runs/export/tables" -H 'content-type: application
 ```
 
 A download refuses a selection that matches no runs, and a column or metric name
-the preview does not offer for it, with a 422. Over the run ceiling it answers
-413. An explicit id that no longer resolves shows up on the preview, and a
+the preview does not offer for it, with a 422. An explicit id that no longer resolves shows up on the preview, and a
 download refuses it with a 404. Refusing is the safer failure: a table with one row fewer
 than asked for looks exactly like a correct one. The Export dialog drops such ids
 from the request and reports how many, leaving the 404 for a run deleted between
@@ -386,13 +384,11 @@ preview and download.
 
 | Ceiling | Value | Counts | How |
 |---|---|---|---|
-| runs per export | 5000 | runs in the selection | before the build |
 | raw zip | 4 GiB | the run folders, **uncompressed** | estimated before the build over REST, counted during the write on both |
 | tables | 512 MiB | bytes the **client receives** | counted during the write |
 | table scratch | 4 GiB | one Parquet table's rows as uncompressed JSON lines | counted while the rows are typed |
 
-The run ceiling sits above the largest labelled cohort here. The raw ceiling is
-conservative on purpose: it sizes folders on disk, and the delivered zip measured
+The raw ceiling is conservative on purpose: it sizes folders on disk, and the delivered zip measured
 5.7x to 7.0x smaller across three scenarios here, so 4 GiB counted is roughly
 600 MiB received.
 
@@ -404,8 +400,7 @@ The table ceilings apply to the REST endpoint only. `glossogen export` writes to
 directory and holds no table in memory. For a single CSV, counted equals
 delivered, and one cohort's `round_level.csv` alone reaches 273 MiB, which is a
 large object for a browser tab to hold. Anything near that belongs on the CLI.
-The raw ceiling does apply to the CLI, and `--max-runs` raises the run ceiling
-locally.
+The raw ceiling does apply to the CLI.
 
 Past any ceiling the download refuses, naming which limit and what to change. The
 preview still answers, and reports all three limits so an interface quotes the

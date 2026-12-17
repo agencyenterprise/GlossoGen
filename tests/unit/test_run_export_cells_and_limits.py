@@ -33,7 +33,7 @@ from glossogen.run_export.csv_cell_text import (
 )
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.csv_frame_writer import write_frame
-from glossogen.run_export.export_limits import ExportTooLargeError, check_raw_bytes, check_run_count
+from glossogen.run_export.export_limits import ExportTooLargeError, check_raw_bytes
 from glossogen.run_export.export_request_models import ExplicitRunSelection, FilterRunSelection
 from glossogen.run_export.knob_flattening import knob_cells_by_key
 from glossogen.run_export.lineage_columns import lineage_cells
@@ -203,20 +203,6 @@ def test_the_writer_reports_its_row_and_byte_counts() -> None:
 
 
 # --- ceilings -------------------------------------------------------------------
-
-
-def test_a_selection_at_the_run_ceiling_is_allowed() -> None:
-    """The limit is inclusive, so the number quoted to the user is reachable."""
-    check_run_count(run_count=export_limits.MAX_EXPORT_RUN_COUNT)
-
-
-def test_a_selection_over_the_run_ceiling_names_both_numbers() -> None:
-    """The message has to say what was asked for and what is allowed."""
-    with pytest.raises(ExportTooLargeError) as raised:
-        check_run_count(run_count=export_limits.MAX_EXPORT_RUN_COUNT + 1)
-    message = str(raised.value)
-    assert str(export_limits.MAX_EXPORT_RUN_COUNT + 1) in message
-    assert str(export_limits.MAX_EXPORT_RUN_COUNT) in message
 
 
 def test_a_selection_over_the_byte_ceiling_is_refused() -> None:

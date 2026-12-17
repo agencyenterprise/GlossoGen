@@ -13,9 +13,6 @@ A selection that matches nothing is answered rather than refused. A saved dashbo
 points at a cohort by filters, and a cohort that is empty today is a thing to render
 as "no runs match" rather than an error to explain. Ids that no longer resolve are
 reported on the answer for the same reason: a dashboard outlives its runs.
-
-The run ceiling is the export's, since the work is the same work: one evaluation
-report read per selected run.
 """
 
 import logging
@@ -37,7 +34,6 @@ from glossogen.run_analysis.analysis_run_record import (
     AnalysisRunRecord,
     load_analysis_records,
 )
-from glossogen.run_export.export_limits import ExportTooLargeError, check_run_count
 from glossogen.run_export.export_request_models import RunSelection
 from glossogen.server.runs.lookup import get_identity
 from glossogen.server.runs.multi_export_router import resolve_selection_or_422
@@ -67,10 +63,6 @@ async def _selected_records(
     sidecars would answer a keyed query with nothing.
     """
     resolved = await resolve_selection_or_422(request=request, selection=selection)
-    try:
-        check_run_count(run_count=len(resolved.summaries))
-    except ExportTooLargeError as exc:
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
 
     identity = get_identity(request=request)
     cache = request.app.state.analysis_record_cache

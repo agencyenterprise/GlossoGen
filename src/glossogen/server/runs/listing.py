@@ -698,26 +698,6 @@ async def list_runs_matching_filters_for_group(
     )
 
 
-async def list_descriptors_matching_filters_for_group(
-    request: Request,
-    scenarios: list[str],
-    labels: list[str],
-    run_id_contains: str | None,
-    knob_filters: list[KnobFilter],
-) -> list[RunDescriptor]:
-    """REST-layer wrapper around :func:`list_descriptors_matching_filters`."""
-    identity = get_identity(request=request)
-    return await list_descriptors_matching_filters(
-        pool=request.app.state.db_pool,
-        runs_dir=request.app.state.runs_dir,
-        group_id=identity.active_group_id,
-        scenarios=scenarios,
-        labels=labels,
-        run_id_contains=run_id_contains,
-        knob_filters=knob_filters,
-    )
-
-
 async def list_runs_with_ids_for_group(request: Request, run_ids: list[str]) -> list[RunSummary]:
     """REST-layer wrapper around :func:`list_runs_with_ids`."""
     identity = get_identity(request=request)

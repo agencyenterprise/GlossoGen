@@ -182,39 +182,6 @@ def build_export_preview(
         round_context_row_estimate=sum(record.summary.current_round for record in records),
         columns=_value_columns(records=records),
         metrics=_metric_columns(records=records),
-        max_run_count=export_limits.MAX_EXPORT_RUN_COUNT,
-        max_raw_bytes=export_limits.MAX_RAW_EXPORT_BYTES,
-        max_table_bytes=export_limits.MAX_TABLE_EXPORT_BYTES,
-    )
-
-
-def oversized_export_preview(
-    run_ids: list[str],
-    scenario_names: list[str],
-    missing_run_ids: list[str],
-) -> MultiRunExportPreview:
-    """Describe a selection that is over the run ceiling, without reading its reports.
-
-    The offered columns come from the runs' reports, and a selection that cannot be
-    exported has none to offer, so they are empty. The count and the ceiling are what
-    a caller needs here: with both, it can explain the refusal in its own words
-    instead of passing along an error string.
-    """
-    return MultiRunExportPreview(
-        run_count=len(run_ids),
-        run_ids=run_ids,
-        scenario_names=scenario_names,
-        evaluated_run_count=0,
-        in_progress_run_count=0,
-        runs_without_report=[],
-        missing_run_ids=missing_run_ids,
-        raw_bytes_estimate=None,
-        agent_row_count=0,
-        message_row_count=0,
-        round_context_row_estimate=0,
-        columns=[],
-        metrics=[],
-        max_run_count=export_limits.MAX_EXPORT_RUN_COUNT,
         max_raw_bytes=export_limits.MAX_RAW_EXPORT_BYTES,
         max_table_bytes=export_limits.MAX_TABLE_EXPORT_BYTES,
     )
