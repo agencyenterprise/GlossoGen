@@ -2318,10 +2318,6 @@ covers runs that were never evaluated and runs still in progress.</p>
 <td><code>--trajectories FORMAT</code></td>
 <td>with <code>--raw</code>, add the agents' <a href="../atif-export/">trajectories</a> to that zip: <code>atif</code> or <code>inspect</code></td>
 </tr>
-<tr>
-<td><code>--max-runs N</code></td>
-<td>override the 5000-run ceiling</td>
-</tr>
 </tbody>
 </table>
 <p>Every column and metric available for the selection is included. The flags trim
@@ -2366,8 +2362,7 @@ exactly what the download produces.</p>
 <a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="s1">}&#39;</span><span class="w"> </span>-o<span class="w"> </span>run_level.csv
 </code></pre></div>
 <p>A download refuses a selection that matches no runs, and a column or metric name
-the preview does not offer for it, with a 422. Over the run ceiling it answers
-413. An explicit id that no longer resolves shows up on the preview, and a
+the preview does not offer for it, with a 422. An explicit id that no longer resolves shows up on the preview, and a
 download refuses it with a 404. Refusing is the safer failure: a table with one row fewer
 than asked for looks exactly like a correct one. The Export dialog drops such ids
 from the request and reports how many, leaving the 404 for a run deleted between
@@ -2383,12 +2378,6 @@ preview and download.</p>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>runs per export</td>
-<td>5000</td>
-<td>runs in the selection</td>
-<td>before the build</td>
-</tr>
 <tr>
 <td>raw zip</td>
 <td>4 GiB</td>
@@ -2409,8 +2398,7 @@ preview and download.</p>
 </tr>
 </tbody>
 </table>
-<p>The run ceiling sits above the largest labelled cohort here. The raw ceiling is
-conservative on purpose: it sizes folders on disk, and the delivered zip measured
+<p>The raw ceiling is conservative on purpose: it sizes folders on disk, and the delivered zip measured
 5.7x to 7.0x smaller across three scenarios here, so 4 GiB counted is roughly
 600 MiB received.</p>
 <p>A Parquet table is typed from a scratch file of its rows in the server's temporary
@@ -2420,8 +2408,7 @@ so a request too large to deliver is refused before it fills the disk.</p>
 directory and holds no table in memory. For a single CSV, counted equals
 delivered, and one cohort's <code>round_level.csv</code> alone reaches 273 MiB, which is a
 large object for a browser tab to hold. Anything near that belongs on the CLI.
-The raw ceiling does apply to the CLI, and <code>--max-runs</code> raises the run ceiling
-locally.</p>
+The raw ceiling does apply to the CLI.</p>
 <p>Past any ceiling the download refuses, naming which limit and what to change. The
 preview still answers, and reports all three limits so an interface quotes the
 value the endpoint enforces. The archive is built into a temporary file under

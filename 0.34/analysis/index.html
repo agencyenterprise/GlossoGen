@@ -1780,10 +1780,6 @@ reads them as redirection. See
 <td>keep at most N groups; defaults to the result row limit</td>
 </tr>
 <tr>
-<td><code>--max-runs N</code></td>
-<td>refuse a larger selection; defaults to the export's run ceiling</td>
-</tr>
-<tr>
 <td><code>--json</code></td>
 <td>the full answer, including per-cell counts</td>
 </tr>
@@ -1908,8 +1904,7 @@ chart. A knob condition whose value cannot be read as the type a run recorded
 a saved dashboard pointing at a cohort that is empty today renders an empty chart
 rather than an error.
 Runs the selection names that no longer exist come back on the answer under
-<code>missing_run_ids</code>, since a dashboard outlives the runs it was built on. A selection
-over the export's run ceiling is refused with 413.</p>
+<code>missing_run_ids</code>, since a dashboard outlives the runs it was built on.</p>
 <p>Loaded runs are cached in the server process for a minute per selection, so a run
 evaluated or added since can take up to a minute to show in a chart.</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
@@ -1922,11 +1917,6 @@ evaluated or added since can take up to a minute to show in a chart.</p>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>Runs per selection</td>
-<td>the export's <code>MAX_EXPORT_RUN_COUNT</code></td>
-<td>one report read per run</td>
-</tr>
 <tr>
 <td>Group-by keys</td>
 <td>2</td>
