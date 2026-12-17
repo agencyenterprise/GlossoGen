@@ -60,7 +60,11 @@ from glossogen.run_export.table_export_archive import (
 )
 from glossogen.run_storage.knob_filter import KnobFilterValueError
 from glossogen.server.runs.archive_streaming_response import build_temp_file_archive_response
-from glossogen.server.runs.export_selection import resolve_export_selection
+from glossogen.server.runs.export_selection import (
+    OverCapSelection,
+    filter_selection_over_cap,
+    resolve_export_selection,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +130,18 @@ async def resolve_selection_or_422(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+async def _filter_selection_over_cap_or_422(
+    request: Request,
+    selection: RunSelection,
+) -> OverCapSelection | None:
+    """:func:`filter_selection_over_cap`, answering 422 for a knob value that cannot be compared."""
+    try:
+        return await filter_selection_over_cap(request=request, selection=selection)
+    except KnobFilterValueError as exc:
+        logger.exception("Rejected a knob filter value that cannot be compared")
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 def _check_requested_columns(body: TableExportRequest, records: list[ExportRunRecord]) -> None:
     """Refuse a column or metric name the selection cannot fill.
 
@@ -161,8 +177,15 @@ async def _resolved_records(
     """Resolve a selection to records, refusing an empty or oversized one.
 
     Missing ids are fatal for a download. A caller who asked for a run and got a
-    table without it has no way to notice.
+    table without it has no way to notice. A filter selection whose run count is
+    over the cap before any summary is built is refused at that point.
     """
+    over_cap = await _filter_selection_over_cap_or_422(request=request, selection=selection)
+    if over_cap is not None:
+        try:
+            check_run_count(run_count=len(over_cap.run_ids))
+        except ExportTooLargeError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
     resolved = await resolve_selection_or_422(request=request, selection=selection)
     if resolved.missing_run_ids:
         raise HTTPException(
@@ -187,6 +210,14 @@ async def preview_multi_run_export(
     request: Request,
 ) -> MultiRunExportPreview:
     """Describe what a selection would export, without building anything."""
+    over_cap = await _filter_selection_over_cap_or_422(request=request, selection=body.selection)
+    if over_cap is not None:
+        return oversized_export_preview(
+            run_ids=over_cap.run_ids,
+            scenario_names=over_cap.scenario_names,
+            missing_run_ids=[],
+        )
+
     resolved = await resolve_selection_or_422(request=request, selection=body.selection)
 
     # An oversized selection is answered, not refused, so a caller can render
