@@ -6,7 +6,8 @@ importer reads: ``samples``, and each sample's ``id``, ``epoch``, ``messages`` a
 ``metadata``. Inspect's own tools need more fields than these and do not open it.
 """
 
-from typing import Annotated, Any, Literal
+import io
+from typing import IO, Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -101,9 +102,39 @@ def build_inspect_samples(trajectories: list[AtifTrajectory]) -> list[InspectSam
     return [_build_sample(trajectory=trajectory) for trajectory in trajectories]
 
 
+class InspectLogWriter:
+    """Writes an Inspect log to a binary stream, one batch of samples at a time.
+
+    A log of thousands of runs is several gigabytes, so the raw export writes each
+    run's samples as soon as they are built rather than holding the whole log.
+    ``close`` ends the JSON; the stream stays open.
+    """
+
+    def __init__(self, stream: IO[bytes]) -> None:
+        self._stream = stream
+        self._sample_count = 0
+        stream.write(b'{"samples":[')
+
+    def write_samples(self, samples: list[InspectSample]) -> None:
+        """Append samples to the log, with unset optional fields omitted."""
+        for sample in samples:
+            if self._sample_count > 0:
+                self._stream.write(b",")
+            self._stream.write(sample.model_dump_json(exclude_none=True).encode("utf-8"))
+            self._sample_count += 1
+
+    def close(self) -> None:
+        """End the log's JSON."""
+        self._stream.write(b"]}")
+
+
 def serialize_inspect_log(log: InspectLog) -> str:
     """The log as JSON, with unset optional fields omitted."""
-    return log.model_dump_json(exclude_none=True)
+    buffer = io.BytesIO()
+    writer = InspectLogWriter(stream=buffer)
+    writer.write_samples(samples=log.samples)
+    writer.close()
+    return buffer.getvalue().decode("utf-8")
 
 
 def _build_sample(trajectory: AtifTrajectory) -> InspectSample:
