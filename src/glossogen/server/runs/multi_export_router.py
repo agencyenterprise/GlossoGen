@@ -7,32 +7,30 @@ opaque 414 that no interface can explain. Sharing one body model between the pre
 and the downloads is also what keeps "the preview describes what the download
 produces" true by construction.
 
-A slow export is answered synchronously, held down by a byte ceiling per shape:
-run folders get sized before the build, tables get counted during it. Once a selection can outlive a proxy timeout the answer becomes a
-job that is polled for, and that needs a job store, a worker, and artifact
-retention. None of those exist yet, and the ceilings keep the synchronous path
-honest until they do.
+The two downloads answer at once with a job rather than with the file. A selection
+of a few thousand runs takes longer to build than a browser waits for a response,
+so the client polls the job and fetches the file when it is ready; the job store
+says how jobs are kept and cancelled. Selection errors, such as a missing run or
+an empty selection, are still answered on the POST. Everything that needs the
+runs' records, including the byte ceilings, is checked inside the job and comes
+back as the job's error.
 """
 
+import asyncio
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import IO
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse
 
-from glossogen.run_export.column_kinds import ColumnKind
-from glossogen.run_export.csv_frame import CsvFrame
+from glossogen.run_export.csv_frame import with_row_check
 from glossogen.run_export.export_column_catalog import (
     build_export_preview,
     estimate_raw_bytes,
 )
-from glossogen.run_export.export_limits import (
-    ExportTooLargeError,
-    check_raw_bytes,
-    check_table_bytes,
-)
+from glossogen.run_export.export_limits import check_raw_bytes, check_table_bytes
 from glossogen.run_export.export_preview_models import MultiRunExportPreview
 from glossogen.run_export.export_request_models import (
     ExportPreviewRequest,
@@ -52,8 +50,17 @@ from glossogen.run_export.table_export_archive import (
     write_single_frame,
 )
 from glossogen.run_storage.knob_filter import KnobFilterValueError
-from glossogen.server.runs.archive_streaming_response import build_temp_file_archive_response
+from glossogen.run_storage.run_summary_models import RunSummary
+from glossogen.server.runs.export_jobs import (
+    CancelCheck,
+    ExportBuild,
+    ExportJob,
+    ExportJobState,
+    ExportJobStatus,
+    ExportJobStore,
+)
 from glossogen.server.runs.export_selection import resolve_export_selection
+from glossogen.server.runs.lookup import get_identity
 
 logger = logging.getLogger(__name__)
 
@@ -81,24 +88,6 @@ def _delivered_bytes_check(destination: IO[bytes]) -> Callable[[], None]:
         check_table_bytes(total_bytes=destination.tell())
 
     return check
-
-
-async def _archive_or_too_large(
-    build: Callable[[IO[bytes]], None],
-    filename: str,
-    media_type: str,
-) -> StreamingResponse:
-    """Build and stream an archive, mapping a breached ceiling to a status code.
-
-    Nothing has been sent when ``build`` raises, so a ceiling hit partway through
-    becomes a 413 and never a truncated download.
-    """
-    try:
-        return await build_temp_file_archive_response(
-            build=build, filename=filename, media_type=media_type
-        )
-    except ExportTooLargeError as exc:
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
 
 
 async def resolve_selection_or_422(
@@ -147,11 +136,11 @@ def _check_requested_columns(body: TableExportRequest, records: list[ExportRunRe
     )
 
 
-async def _resolved_records(
+async def _resolved_summaries(
     request: Request,
     selection: RunSelection,
-) -> list[ExportRunRecord]:
-    """Resolve a selection to records, refusing an empty one.
+) -> list[RunSummary]:
+    """Resolve a selection to run summaries, refusing an empty one.
 
     Missing ids are fatal for a download. A caller who asked for a run and got a
     table without it has no way to notice.
@@ -167,7 +156,42 @@ async def _resolved_records(
         )
     if not resolved.summaries:
         raise HTTPException(status_code=422, detail="This selection matches no runs.")
-    return await load_export_run_records(runs=resolved.summaries)
+    return resolved.summaries
+
+
+def _export_jobs(request: Request) -> ExportJobStore:
+    """The server's export job store."""
+    return request.app.state.export_jobs
+
+
+def _start_job(
+    request: Request,
+    filename: str,
+    media_type: str,
+    build: ExportBuild,
+) -> ExportJobStatus:
+    """Start an export job owned by the requesting user and return its first status."""
+    identity = get_identity(request=request)
+    store = _export_jobs(request=request)
+    job = store.start(
+        group_id=identity.active_group_id,
+        user_id=identity.user_id,
+        filename=filename,
+        media_type=media_type,
+        build=build,
+    )
+    return store.status(job=job)
+
+
+def _owned_job_or_404(request: Request, job_id: str) -> ExportJob:
+    """Return the requesting user's job, or answer 404 for any other id."""
+    identity = get_identity(request=request)
+    job = _export_jobs(request=request).job_for(
+        job_id=job_id, group_id=identity.active_group_id, user_id=identity.user_id
+    )
+    if job is None:
+        raise HTTPException(status_code=404, detail="This export no longer exists.")
+    return job
 
 
 @router.post("/runs/export/preview", response_model=MultiRunExportPreview)
@@ -190,136 +214,146 @@ async def preview_multi_run_export(
     )
 
 
-@router.post(
-    "/runs/export/raw",
-    responses={
-        200: {
-            "description": "Zip of the selected run folders, nested per scenario and run.",
-            "content": {"application/zip": {}},
-        },
-    },
-)
+@router.post("/runs/export/raw", response_model=ExportJobStatus, status_code=202)
 async def export_runs_raw(
     body: RawExportRequest,
     request: Request,
-) -> StreamingResponse:
-    """Export the selected runs' folders as one zip."""
-    records = await _resolved_records(request=request, selection=body.selection)
-    summaries = [record.summary for record in records]
+) -> ExportJobStatus:
+    """Start a job exporting the selected runs' folders as one zip."""
+    summaries = await _resolved_summaries(request=request, selection=body.selection)
 
-    # Sizing the selection first means an oversized one is refused before any
-    # compression happens, and while a status code can still be returned.
-    estimated_bytes = estimate_raw_bytes(records=records, include_logs=body.include_logs)
-    try:
+    async def build(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
+        records = await load_export_run_records(runs=summaries)
+        # Sizing the selection first refuses an oversized one before any compression.
+        estimated_bytes = estimate_raw_bytes(records=records, include_logs=body.include_logs)
         check_raw_bytes(total_bytes=estimated_bytes)
-    except ExportTooLargeError as exc:
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
-
-    logger.info("Raw export of %d runs, about %d bytes", len(summaries), estimated_bytes)
-
-    def build(destination: IO[bytes]) -> None:
-        write_runs_zip(
+        logger.info("Raw export of %d runs, about %d bytes", len(summaries), estimated_bytes)
+        raise_if_cancelled()
+        # The estimate leaves out the trajectories, which are generated during the
+        # build, so the ceiling can still be crossed partway through.
+        await asyncio.to_thread(
+            write_runs_zip,
             runs=summaries,
             include_logs=body.include_logs,
             trajectory_format=body.trajectory_format,
             destination=destination,
         )
 
-    # The estimate leaves out the trajectories, which are generated during the
-    # build, so the ceiling can still be crossed partway through.
-    return await _archive_or_too_large(
-        build=build,
+    return _start_job(
+        request=request,
         filename=f"glossogen_runs_{_stamp()}.zip",
         media_type="application/zip",
+        build=build,
     )
 
 
-@router.post(
-    "/runs/export/tables",
-    # The endpoint answers with either one bare table file or a zip, so the shape is
-    # declared in ``responses`` and there is no model to infer from the return type.
-    response_model=None,
-    responses={
-        200: {
-            "description": (
-                "One CSV or Parquet file when a single table was asked for, otherwise a "
-                "zip of them."
-            ),
-            "content": {"text/csv": {}, _PARQUET_MEDIA_TYPE: {}, "application/zip": {}},
-        },
-    },
-)
+@router.post("/runs/export/tables", response_model=ExportJobStatus, status_code=202)
 async def export_runs_tables(
     body: TableExportRequest,
     request: Request,
-) -> StreamingResponse:
-    """Export the selected runs as CSV or Parquet tables."""
+) -> ExportJobStatus:
+    """Start a job exporting the selected runs as CSV or Parquet tables.
+
+    The job's file is one bare table when a single table was asked for, otherwise a
+    zip of them plus the ``columns`` legend.
+    """
     if not body.frames:
         raise HTTPException(status_code=422, detail="Choose at least one table to export.")
     if not body.columns and not body.metrics:
         raise HTTPException(status_code=422, detail="Choose at least one column to export.")
 
-    records = await _resolved_records(request=request, selection=body.selection)
-    _check_requested_columns(body=body, records=records)
-    frames = build_export_frames(records=records, request=body)
-    run_kinds = run_column_kinds(records=records)
+    summaries = await _resolved_summaries(request=request, selection=body.selection)
+
+    async def build(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
+        records = await load_export_run_records(runs=summaries)
+        _check_requested_columns(body=body, records=records)
+        await asyncio.to_thread(
+            _write_tables,
+            records=records,
+            body=body,
+            destination=destination,
+            raise_if_cancelled=raise_if_cancelled,
+        )
+
+    frames = list(dict.fromkeys(body.frames))
     if len(frames) == 1:
-        return await _single_table_response(
-            frame=frames[0], file_format=body.file_format, run_kinds=run_kinds
-        )
-    legend = build_legend_frame(records=records, request=body)
-    return await _tables_zip_response(
-        frames=frames, legend=legend, file_format=body.file_format, run_kinds=run_kinds
-    )
-
-
-async def _single_table_response(
-    frame: CsvFrame,
-    file_format: TableFileFormat,
-    run_kinds: dict[str, ColumnKind],
-) -> StreamingResponse:
-    """One table as a bare CSV or Parquet file."""
-
-    def build(destination: IO[bytes]) -> None:
-        write_single_frame(
-            frame=frame,
-            destination=destination,
-            check=_delivered_bytes_check(destination=destination),
-            file_format=file_format,
-            run_kinds=run_kinds,
-        )
-
-    if file_format == TableFileFormat.PARQUET:
-        media_type = _PARQUET_MEDIA_TYPE
+        filename = f"{frames[0].value}_{_stamp()}.{body.file_format.value}"
+        media_type = _single_table_media_type(file_format=body.file_format)
     else:
-        media_type = "text/csv"
-    return await _archive_or_too_large(
-        build=build,
-        filename=f"{frame.name}_{_stamp()}.{file_format.value}",
-        media_type=media_type,
-    )
+        filename = f"glossogen_{body.file_format.value}_{_stamp()}.zip"
+        media_type = "application/zip"
+    return _start_job(request=request, filename=filename, media_type=media_type, build=build)
 
 
-async def _tables_zip_response(
-    frames: list[CsvFrame],
-    legend: CsvFrame,
-    file_format: TableFileFormat,
-    run_kinds: dict[str, ColumnKind],
-) -> StreamingResponse:
-    """Several tables and the ``columns`` legend as one zip of CSV or Parquet files."""
+def _single_table_media_type(file_format: TableFileFormat) -> str:
+    """The media type of one bare table file in ``file_format``."""
+    if file_format == TableFileFormat.PARQUET:
+        return _PARQUET_MEDIA_TYPE
+    return "text/csv"
 
-    def build(destination: IO[bytes]) -> None:
-        write_frames_to_zip(
-            frames=frames,
-            legend=legend,
+
+def _write_tables(
+    records: list[ExportRunRecord],
+    body: TableExportRequest,
+    destination: IO[bytes],
+    raise_if_cancelled: CancelCheck,
+) -> None:
+    """Write the requested tables to ``destination``, checking for cancellation per row."""
+    frames = [
+        with_row_check(frame=frame, check=raise_if_cancelled)
+        for frame in build_export_frames(records=records, request=body)
+    ]
+    run_kinds = run_column_kinds(records=records)
+    check = _delivered_bytes_check(destination=destination)
+    if len(frames) == 1:
+        write_single_frame(
+            frame=frames[0],
             destination=destination,
-            check=_delivered_bytes_check(destination=destination),
-            file_format=file_format,
+            check=check,
+            file_format=body.file_format,
             run_kinds=run_kinds,
         )
-
-    return await _archive_or_too_large(
-        build=build,
-        filename=f"glossogen_{file_format.value}_{_stamp()}.zip",
-        media_type="application/zip",
+        return
+    write_frames_to_zip(
+        frames=frames,
+        legend=build_legend_frame(records=records, request=body),
+        destination=destination,
+        check=check,
+        file_format=body.file_format,
+        run_kinds=run_kinds,
     )
+
+
+@router.get("/runs/export/jobs/{job_id}", response_model=ExportJobStatus)
+async def export_job_status(job_id: str, request: Request) -> ExportJobStatus:
+    """Report an export job's progress; polling is what keeps its build running."""
+    job = _owned_job_or_404(request=request, job_id=job_id)
+    return _export_jobs(request=request).poll(job=job)
+
+
+@router.get(
+    "/runs/export/jobs/{job_id}/file",
+    response_model=None,
+    responses={
+        200: {
+            "description": (
+                "The finished export: a zip, or one CSV or Parquet file when a single "
+                "table was asked for."
+            ),
+            "content": {"text/csv": {}, _PARQUET_MEDIA_TYPE: {}, "application/zip": {}},
+        },
+    },
+)
+async def export_job_file(job_id: str, request: Request) -> FileResponse:
+    """Send a finished export job's file."""
+    job = _owned_job_or_404(request=request, job_id=job_id)
+    if job.state != ExportJobState.READY:
+        raise HTTPException(status_code=409, detail=f"This export is {job.state.value}.")
+    return FileResponse(path=job.path, media_type=job.media_type, filename=job.filename)
+
+
+@router.delete("/runs/export/jobs/{job_id}", status_code=204)
+async def cancel_export_job(job_id: str, request: Request) -> None:
+    """Cancel an export job and delete its file."""
+    job = _owned_job_or_404(request=request, job_id=job_id)
+    _export_jobs(request=request).cancel(job=job)

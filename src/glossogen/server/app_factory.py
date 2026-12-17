@@ -7,9 +7,13 @@ server extensions, and so the ordering of construction is explicit.
 uvicorn imports.
 """
 
+import asyncio
 import logging
+import tempfile
+import time
 from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,6 +40,7 @@ from glossogen.server.runs.analysis_record_cache import (
 from glossogen.server.runs.analysis_router import router as analysis_router
 from glossogen.server.runs.bundle_router import router as bundle_router
 from glossogen.server.runs.dashboard_router import router as dashboard_router
+from glossogen.server.runs.export_jobs import ExportJobStore
 from glossogen.server.runs.label_description_router import router as label_description_router
 from glossogen.server.runs.label_mirror import backfill_run_label_mirror
 from glossogen.server.runs.multi_export_router import router as multi_export_router
@@ -136,8 +141,13 @@ def _build_lifespan(identity_provider: IdentityProvider | None) -> Lifespan:
         await _purge_expired_oauth_rows(app=app)
         await _mirror_unmirrored_run_labels(app=app)
 
-        async with app.state.mcp_session_manager.run():
-            yield
+        export_sweeper = asyncio.create_task(app.state.export_jobs.sweep_forever())
+        try:
+            async with app.state.mcp_session_manager.run():
+                yield
+        finally:
+            export_sweeper.cancel()
+            app.state.export_jobs.close()
 
         await close_pool(app.state.db_pool)
 
@@ -216,6 +226,9 @@ def create_app(
         max_runs=RECORD_CACHE_MAX_RUNS,
     )
     app.state.feature_flags = runtime_config.feature_flags
+    app.state.export_jobs = ExportJobStore(
+        clock=time.monotonic, directory=Path(tempfile.gettempdir())
+    )
     # Assigned before the lifespan can read them, whether or not MCP is mounted.
     app.state.oauth_storage = None
     app.state.mcp_session_manager = StubSessionManager()

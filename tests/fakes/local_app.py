@@ -5,6 +5,7 @@ the way ``glossogen serve`` runs without Postgres. The client talks to the app i
 process through the ASGI transport.
 """
 
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -26,6 +27,7 @@ from glossogen.models.event_base import EventBase
 from glossogen.models.message import SimulationMessage
 from glossogen.run_storage.run_file_paths import event_log_path
 from glossogen.server.app_factory import create_app
+from glossogen.server.runs.export_jobs import ExportJobStore
 from glossogen.server.server_runtime_config import FeatureFlags, ServerRuntimeConfig
 
 GROUP_API = "/api/g/local"
@@ -57,6 +59,8 @@ def build_local_app(runs_dir: Path) -> FastAPI:
     # Normally settled by the lifespan, which wants a real database.
     app.state.db_pool = None
     app.state.local_group_id = uuid4()
+    # Beside the runs, so pytest removes the export files with the test's directory.
+    app.state.export_jobs = ExportJobStore(clock=time.monotonic, directory=runs_dir.parent)
     return app
 
 

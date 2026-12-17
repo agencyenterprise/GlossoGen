@@ -20,7 +20,9 @@ import httpx
 import orjson
 import pyarrow.parquet as pq
 import pytest
+from fastapi import FastAPI
 
+from glossogen.db.local_tenant import LOCAL_USER_ID
 from glossogen.run_export import export_limits
 from glossogen.run_storage.run_file_paths import debug_log_path, event_log_path
 from tests.fakes.local_app import (
@@ -53,10 +55,45 @@ def run_dir_fixture(tmp_path: Path) -> Path:
     return run_dir
 
 
+@pytest.fixture(name="app")
+def app_fixture(run_dir: Path) -> FastAPI:
+    """An app serving the runs directory that holds ``run_dir``."""
+    return build_local_app(runs_dir=run_dir.parent.parent)
+
+
 @pytest.fixture(name="client")
-def client_fixture(run_dir: Path) -> httpx.AsyncClient:
-    """A client for an app serving the runs directory that holds ``run_dir``."""
-    return local_client(app=build_local_app(runs_dir=run_dir.parent.parent))
+def client_fixture(app: FastAPI) -> httpx.AsyncClient:
+    """A client for ``app``."""
+    return local_client(app=app)
+
+
+async def finished_export(
+    client: httpx.AsyncClient, app: FastAPI, path: str, body: dict[str, Any]
+) -> dict[str, Any]:
+    """Start an export at ``path``, wait for its build to end, and return the job's status.
+
+    The test waits on the build's task rather than polling, so nothing depends on how
+    long the build takes.
+    """
+    started = await client.post(path, json=body)
+    assert started.status_code == 202, started.text
+    job_id = started.json()["job_id"]
+    job = app.state.export_jobs.job_for(
+        job_id=job_id, group_id=app.state.local_group_id, user_id=LOCAL_USER_ID
+    )
+    await job.task
+    polled = await client.get(f"{GROUP_API}/runs/export/jobs/{job_id}")
+    assert polled.status_code == 200
+    return polled.json()
+
+
+async def exported_file(
+    client: httpx.AsyncClient, app: FastAPI, path: str, body: dict[str, Any]
+) -> httpx.Response:
+    """Run an export job at ``path`` to the end and return the response carrying its file."""
+    status = await finished_export(client=client, app=app, path=path, body=body)
+    assert status["state"] == "ready", status
+    return await client.get(f"{GROUP_API}/runs/export/jobs/{status['job_id']}/file")
 
 
 def explicit_selection() -> dict[str, Any]:
@@ -213,12 +250,14 @@ async def test_an_imported_bundle_cannot_plant_stream_json_through_a_symlink(
 
 
 async def test_the_raw_export_nests_the_run_under_its_scenario(
-    client: httpx.AsyncClient, run_dir: Path
+    client: httpx.AsyncClient, app: FastAPI, run_dir: Path
 ) -> None:
     async with client:
-        response = await client.post(
-            f"{GROUP_API}/runs/export/raw",
-            json={
+        response = await exported_file(
+            client=client,
+            app=app,
+            path=f"{GROUP_API}/runs/export/raw",
+            body={
                 "selection": explicit_selection(),
                 "include_logs": True,
                 "trajectory_format": None,
@@ -235,8 +274,8 @@ async def test_the_raw_export_nests_the_run_under_its_scenario(
     assert not any("/atif/" in name for name in names)
 
 
-async def test_a_raw_export_that_outgrows_its_estimate_is_refused_as_too_large(
-    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+async def test_a_raw_export_that_outgrows_its_estimate_fails_as_too_large(
+    client: httpx.AsyncClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The estimate sizes the run folders; the trajectories are generated during the
     # build and only counted there. A ceiling equal to the estimate lets the request
@@ -253,24 +292,30 @@ async def test_a_raw_export_that_outgrows_its_estimate_is_refused_as_too_large(
         monkeypatch.setattr(
             export_limits, "MAX_RAW_EXPORT_BYTES", preview.json()["raw_bytes_estimate"]
         )
-        response = await client.post(
-            f"{GROUP_API}/runs/export/raw",
-            json={
+        status = await finished_export(
+            client=client,
+            app=app,
+            path=f"{GROUP_API}/runs/export/raw",
+            body={
                 "selection": explicit_selection(),
                 "include_logs": False,
                 "trajectory_format": "atif",
             },
         )
 
-    assert response.status_code == 413
-    assert "The limit is" in response.json()["detail"]
+    assert status["state"] == "failed"
+    assert "The limit is" in status["error"]
 
 
-async def test_the_message_table_carries_what_was_said(client: httpx.AsyncClient) -> None:
+async def test_the_message_table_carries_what_was_said(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
     async with client:
-        response = await client.post(
-            f"{GROUP_API}/runs/export/tables",
-            json={
+        response = await exported_file(
+            client=client,
+            app=app,
+            path=f"{GROUP_API}/runs/export/tables",
+            body={
                 "selection": explicit_selection(),
                 "frames": ["message_level"],
                 "columns": ["status"],
@@ -312,11 +357,15 @@ def parquet_rows(content: bytes) -> list[dict[str, Any]]:
     return table.to_pylist()
 
 
-async def test_one_table_as_parquet_is_a_bare_parquet_file(client: httpx.AsyncClient) -> None:
+async def test_one_table_as_parquet_is_a_bare_parquet_file(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
     async with client:
-        response = await client.post(
-            f"{GROUP_API}/runs/export/tables",
-            json=tables_body(frames=["message_level"], file_format="parquet"),
+        response = await exported_file(
+            client=client,
+            app=app,
+            path=f"{GROUP_API}/runs/export/tables",
+            body=tables_body(frames=["message_level"], file_format="parquet"),
         )
 
     assert response.status_code == 200
@@ -330,11 +379,14 @@ async def test_one_table_as_parquet_is_a_bare_parquet_file(client: httpx.AsyncCl
 
 async def test_several_tables_as_parquet_are_a_zip_with_the_legend(
     client: httpx.AsyncClient,
+    app: FastAPI,
 ) -> None:
     async with client:
-        response = await client.post(
-            f"{GROUP_API}/runs/export/tables",
-            json=tables_body(frames=["run_level", "message_level"], file_format="parquet"),
+        response = await exported_file(
+            client=client,
+            app=app,
+            path=f"{GROUP_API}/runs/export/tables",
+            body=tables_body(frames=["run_level", "message_level"], file_format="parquet"),
         )
 
     assert response.status_code == 200
@@ -347,12 +399,15 @@ async def test_several_tables_as_parquet_are_a_zip_with_the_legend(
 
 async def test_parquet_message_table_with_run_columns_repeated(
     client: httpx.AsyncClient,
+    app: FastAPI,
 ) -> None:
     """The run's ``timestamp`` and the message's ``message_timestamp`` are two columns."""
     async with client:
-        response = await client.post(
-            f"{GROUP_API}/runs/export/tables",
-            json={
+        response = await exported_file(
+            client=client,
+            app=app,
+            path=f"{GROUP_API}/runs/export/tables",
+            body={
                 "selection": explicit_selection(),
                 "frames": ["message_level"],
                 "columns": ["timestamp", "status"],
@@ -435,14 +490,16 @@ async def test_a_run_whose_log_does_not_parse_has_no_inspect_log(
 
 
 async def test_a_run_whose_log_does_not_parse_leaves_the_others_trajectories_in_the_raw_export(
-    client: httpx.AsyncClient, run_dir: Path
+    client: httpx.AsyncClient, app: FastAPI, run_dir: Path
 ) -> None:
     write_malformed_run(runs_dir=run_dir.parent.parent)
 
     async with client:
-        response = await client.post(
-            f"{GROUP_API}/runs/export/raw",
-            json={
+        response = await exported_file(
+            client=client,
+            app=app,
+            path=f"{GROUP_API}/runs/export/raw",
+            body={
                 "selection": {"kind": "explicit", "run_ids": [RUN_ID, MALFORMED_RUN_ID]},
                 "include_logs": False,
                 "trajectory_format": "atif",
