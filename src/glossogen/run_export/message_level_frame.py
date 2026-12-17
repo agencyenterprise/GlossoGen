@@ -30,7 +30,11 @@ from glossogen.run_export.csv_cell_text import render_number
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.lineage_columns import COPIED_FROM_SOURCE_COLUMN
-from glossogen.run_export.parallel_run_rows import export_worker_count, rows_by_run
+from glossogen.run_export.parallel_run_rows import (
+    PerRunRows,
+    export_worker_count,
+    rows_by_run,
+)
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
 from glossogen.run_export.run_message_records import ExportMessage, load_run_messages
@@ -172,7 +176,7 @@ def build_message_level_frame(
     Each run's event log is read as its rows are needed, in worker processes for a
     large selection, so only a bounded number of runs' messages are held at once.
     """
-    rows = rows_by_run(
+    per_run = PerRunRows(
         records=records,
         run_rows=partial(
             message_rows_for_run, columns=columns, repeat_run_columns=repeat_run_columns
@@ -182,5 +186,6 @@ def build_message_level_frame(
     return CsvFrame(
         name=MESSAGE_LEVEL_FRAME_NAME,
         header=message_level_header(columns=columns, repeat_run_columns=repeat_run_columns),
-        rows=rows,
+        rows=rows_by_run(per_run=per_run),
+        per_run=per_run,
     )

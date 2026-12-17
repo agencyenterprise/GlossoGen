@@ -166,7 +166,7 @@ def test_the_guard_is_a_no_op_on_ordinary_text() -> None:
 
 def test_the_writer_emits_no_byte_order_mark_and_unix_endings() -> None:
     """A BOM glues a stray character to the first column name for most readers."""
-    frame = CsvFrame(name="t", header=["a", "b"], rows=iter([["1", "2"]]))
+    frame = CsvFrame(name="t", header=["a", "b"], rows=iter([["1", "2"]]), per_run=None)
     buffer = io.BytesIO()
     write_frame(frame=frame, destination=buffer, check=None)
     raw = buffer.getvalue()
@@ -178,7 +178,7 @@ def test_the_writer_emits_no_byte_order_mark_and_unix_endings() -> None:
 
 def test_the_writer_quotes_a_cell_containing_a_comma() -> None:
     """Multi-value cells use a semicolon, but a knob string can still hold a comma."""
-    frame = CsvFrame(name="t", header=["a"], rows=iter([["x,y"]]))
+    frame = CsvFrame(name="t", header=["a"], rows=iter([["x,y"]]), per_run=None)
     buffer = io.BytesIO()
     write_frame(frame=frame, destination=buffer, check=None)
     assert buffer.getvalue() == b'a\n"x,y"\n'
@@ -186,7 +186,9 @@ def test_the_writer_quotes_a_cell_containing_a_comma() -> None:
 
 def test_the_writer_makes_every_cell_spreadsheet_safe() -> None:
     """Frames keep text verbatim for Parquet; the CSV writer flattens and guards it."""
-    frame = CsvFrame(name="t", header=["a", "b"], rows=iter([["first\nsecond", "@note\x07"]]))
+    frame = CsvFrame(
+        name="t", header=["a", "b"], rows=iter([["first\nsecond", "@note\x07"]]), per_run=None
+    )
     buffer = io.BytesIO()
     write_frame(frame=frame, destination=buffer, check=None)
     assert buffer.getvalue() == b"a,b\nfirst second,'@note\n"
@@ -194,7 +196,7 @@ def test_the_writer_makes_every_cell_spreadsheet_safe() -> None:
 
 def test_the_writer_reports_its_row_and_byte_counts() -> None:
     """The byte count is what the export ceiling is enforced against."""
-    frame = CsvFrame(name="t", header=["a"], rows=iter([["1"], ["2"], ["3"]]))
+    frame = CsvFrame(name="t", header=["a"], rows=iter([["1"], ["2"], ["3"]]), per_run=None)
     buffer = io.BytesIO()
     row_count, written = write_frame(frame=frame, destination=buffer, check=None)
     assert row_count == 3
@@ -652,7 +654,7 @@ def test_every_text_cell_is_guarded_when_written_as_csv() -> None:
     assert metadata["run_dir_name"] == "1"
 
     cells = [identity["agent_role.obs"], identity["agent_model.obs"], metadata["run_id"]]
-    frame = CsvFrame(name="t", header=["role", "model", "run_id"], rows=iter([cells]))
+    frame = CsvFrame(name="t", header=["role", "model", "run_id"], rows=iter([cells]), per_run=None)
     buffer = io.BytesIO()
     write_frame(frame=frame, destination=buffer, check=None)
     assert buffer.getvalue().splitlines()[1] == b"'=SUM(A1),'@weird/model,'@odd/1"

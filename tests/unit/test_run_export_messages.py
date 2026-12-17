@@ -43,7 +43,7 @@ from glossogen.run_export.message_level_frame import (
     message_rows_for_run,
 )
 from glossogen.run_export.model_weight_class import model_class_of
-from glossogen.run_export.parallel_run_rows import rows_by_run
+from glossogen.run_export.parallel_run_rows import PerRunRows, RunCsv, csv_by_run, rows_by_run
 from glossogen.run_export.round_context_frame import (
     agent_ids_in,
     build_round_context_frame,
@@ -894,7 +894,11 @@ def test_a_prefix_of_another_tag_gets_its_own_column() -> None:
 
 
 def test_rows_built_in_worker_processes_match_a_serial_build(run_dir: Path) -> None:
-    """Workers load the scenario catalog themselves and send each run's rows back in order."""
+    """Workers load the scenario catalog themselves and send each run back in order.
+
+    Both shapes are checked: the rows a Parquet writer reads, and the CSV bytes a
+    CSV writer appends.
+    """
     records = [
         ExportRunRecord(summary=make_summary(run_dir=run_dir), report=None),
         ExportRunRecord(
@@ -911,8 +915,16 @@ def test_rows_built_in_worker_processes_match_a_serial_build(run_dir: Path) -> N
             injection_columns=injection_column_names(agent_ids=agent_ids_in(records=records)),
         ),
     ]
-    serial = [list(rows_by_run(records=records, run_rows=b, worker_count=1)) for b in builders]
-    parallel = [list(rows_by_run(records=records, run_rows=b, worker_count=2)) for b in builders]
 
-    assert len(serial[0]) == 4
-    assert parallel == serial
+    def built(worker_count: int) -> list[tuple[list[list[str]], list[RunCsv]]]:
+        """Every builder's rows and CSV bytes, built by ``worker_count`` processes."""
+        tables = [
+            PerRunRows(records=records, run_rows=b, worker_count=worker_count) for b in builders
+        ]
+        return [(list(rows_by_run(per_run=t)), list(csv_by_run(per_run=t))) for t in tables]
+
+    serial = built(worker_count=1)
+
+    assert len(serial[0][0]) == 4
+    assert sum(run.row_count for run in serial[0][1]) == 4
+    assert built(worker_count=2) == serial

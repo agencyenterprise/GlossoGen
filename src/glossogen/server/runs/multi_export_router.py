@@ -74,8 +74,8 @@ def _stamp() -> str:
     return datetime.now(tz=UTC).strftime("%Y%m%dT%H%M%SZ")
 
 
-def _delivered_bytes_check(destination: IO[bytes]) -> Callable[[], None]:
-    """Return a check on how many bytes the client would receive so far.
+def _write_check(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> Callable[[], None]:
+    """Return the check a table writer calls as it goes: cancelled, or over the ceiling.
 
     The destination's position is the delivered size: compressed for a zip, as written
     for a bare file. Counting the rows' own bytes instead would hold the shapes of this
@@ -84,7 +84,8 @@ def _delivered_bytes_check(destination: IO[bytes]) -> Callable[[], None]:
     """
 
     def check() -> None:
-        """Check the bytes written so far against the ceiling."""
+        """Stop a cancelled job, then check the bytes written so far against the ceiling."""
+        raise_if_cancelled()
         check_table_bytes(total_bytes=destination.tell())
 
     return check
@@ -298,13 +299,17 @@ def _write_tables(
     destination: IO[bytes],
     raise_if_cancelled: CancelCheck,
 ) -> None:
-    """Write the requested tables to ``destination``, checking for cancellation per row."""
+    """Write the requested tables to ``destination``, stopping once the job is cancelled.
+
+    Rows read in this process are checked one by one. A table encoded in worker
+    processes is checked after each run, through the writer's ``check``.
+    """
     frames = [
         with_row_check(frame=frame, check=raise_if_cancelled)
         for frame in build_export_frames(records=records, request=body)
     ]
     run_kinds = run_column_kinds(records=records)
-    check = _delivered_bytes_check(destination=destination)
+    check = _write_check(destination=destination, raise_if_cancelled=raise_if_cancelled)
     if len(frames) == 1:
         write_single_frame(
             frame=frames[0],

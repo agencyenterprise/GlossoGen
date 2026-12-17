@@ -230,6 +230,7 @@ def build_legend_frame(records: list[ExportRunRecord], request: TableExportReque
         name="columns",
         header=["column", "group", "unit", "runs_with_value", "run_count"],
         rows=iter(rows),
+        per_run=None,
     )
 
 

@@ -238,4 +238,5 @@ def _frame_without_runs_folder(frame: CsvFrame, runs_folder_paths: RunsFolderPat
         name=frame.name,
         header=frame.header,
         rows=([runs_folder_paths.text(value=cell) for cell in row] for row in frame.rows),
+        per_run=None,
     )

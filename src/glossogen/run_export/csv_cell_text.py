@@ -66,6 +66,10 @@ def guard_spreadsheet_formula(text: str) -> str:
 
 def sanitize_cell_text(text: str) -> str:
     """Strip control characters and flatten newlines to single spaces."""
+    # A printable string holds no newline and no character either pattern matches,
+    # and most cells are printable, so this skips both substitutions for them.
+    if text.isprintable():
+        return text
     without_newlines = _NEWLINE_RE.sub(" ", text)
     return _CONTROL_CHARS_RE.sub("", without_newlines)
 
