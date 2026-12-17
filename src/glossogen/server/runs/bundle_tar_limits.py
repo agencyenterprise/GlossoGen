@@ -1,4 +1,8 @@
-"""Bounds on how much reading an uploaded run bundle's tar headers may cost.
+"""Bounds on how large an uploaded run bundle may be, and on how much reading its tar
+headers may cost.
+
+``MAX_BUNDLE_BYTES`` bounds the upload and, separately, the sum of its members' sizes,
+since gzip lets a small upload declare members far larger than itself.
 
 ``tarfile`` reads some headers whole into memory before it hands back the member they
 describe: a GNU long name, a pax extended header, a GNU sparse map. Each one is sized
@@ -13,6 +17,8 @@ refuses the header types a bundle never carries.
 import tarfile
 from collections.abc import Callable
 from typing import cast
+
+MAX_BUNDLE_BYTES: int = 4 * 1024 * 1024 * 1024
 
 # Every member header read is held in memory as a TarInfo, and an empty member costs
 # the uploader almost nothing once gzipped. A run bundle carries a run directory's
@@ -41,6 +47,20 @@ _EXTENDED_HEADER_TYPES: frozenset[bytes] = frozenset(
 # A global pax header is copied into every later member, and a sparse member's map
 # is read block by block with no bound. ``build_bundle_bytes`` writes neither.
 _REFUSED_HEADER_TYPES: frozenset[bytes] = frozenset({tarfile.XGLTYPE, tarfile.GNUTYPE_SPARSE})
+
+
+class BundleTooLargeError(Exception):
+    """A bundle is over :data:`MAX_BUNDLE_BYTES` or :data:`MAX_BUNDLE_MEMBER_COUNT`."""
+
+
+def check_bundle_bytes(total_bytes: int) -> None:
+    """Raise :class:`BundleTooLargeError` if ``total_bytes`` is over :data:`MAX_BUNDLE_BYTES`."""
+    if total_bytes > MAX_BUNDLE_BYTES:
+        limit_gibibytes = MAX_BUNDLE_BYTES / (1024 * 1024 * 1024)
+        raise BundleTooLargeError(
+            f"This bundle holds {total_bytes / (1024 * 1024 * 1024):.1f} GiB. "
+            f"The limit is {limit_gibibytes:.1f} GiB."
+        )
 
 
 class BundleHeaderTooLargeError(Exception):

@@ -353,11 +353,11 @@ reliably holds.
 
 | Endpoint | Returns |
 |---|---|
-| `POST /api/g/{slug}/runs/export/preview` | JSON: run count, scenarios, available columns and metrics with per-column coverage, row counts per metric, and the limits |
+| `POST /api/g/{slug}/runs/export/preview` | JSON: run count, scenarios, available columns and metrics with per-column coverage, row counts per metric |
 | `POST /api/g/{slug}/runs/export/tables` | 202 and a job that builds one CSV or Parquet file, or a zip of tables plus the legend |
 | `POST /api/g/{slug}/runs/export/raw` | 202 and a job that builds a zip of the run folders |
-| `GET /api/g/{slug}/runs/export/jobs/{job_id}` | the job's status: `queued`, `building`, `ready` or `failed`, with the error when it failed |
-| `GET /api/g/{slug}/runs/export/jobs/{job_id}/file` | the finished file, once the job is `ready` |
+| `GET /api/g/{slug}/runs/export/jobs/{job_id}` | the job's status: `queued`, `building`, `ready` or `failed`, with the error when it failed and the `download_path` when it is ready |
+| `GET /api/export-files/{token}` | the finished file; this is the `download_path` of a ready job |
 | `DELETE /api/g/{slug}/runs/export/jobs/{job_id}` | stops the build and deletes the file |
 
 The preview and the downloads share one selection model, so the preview describes
@@ -365,11 +365,16 @@ exactly what the download produces.
 
 A download answers with a job instead of the file. A browser stops waiting for a
 response after about five minutes, and an export of a few thousand runs can take
-longer than that to build. The client polls the job every few seconds and fetches
-the file when the job is `ready`. The server cancels a build that nobody has polled
+longer than that to build. The client polls the job every few seconds. When the job
+is `ready`, its status carries a `download_path`, and the client downloads the file
+from there. The server cancels a build that nobody has polled
 for 3 minutes. It deletes a finished file 30 minutes after the build ends. At most
 2 builds run at once, and later jobs wait as `queued`. Jobs are held in the server
 process, so a restart drops them, and polling a dropped job answers 404.
+
+The download path needs no sign-in, so the Export dialog opens it as a plain link,
+and the browser saves the file straight to disk. A random token in the path grants
+that one file. The path answers 404 once the file is deleted.
 
 ```bash
 job=$(curl -s -X POST "$API/api/g/local/runs/export/tables" -H 'content-type: application/json' -d '{
@@ -386,7 +391,8 @@ job=$(curl -s -X POST "$API/api/g/local/runs/export/tables" -H 'content-type: ap
 until curl -s "$API/api/g/local/runs/export/jobs/$job" | jq -e '.state == "ready" or .state == "failed"'; do
   sleep 2
 done
-curl -s "$API/api/g/local/runs/export/jobs/$job/file" -o run_level.csv
+path=$(curl -s "$API/api/g/local/runs/export/jobs/$job" | jq -r .download_path)
+curl -s "$API$path" -o run_level.csv
 ```
 
 A download refuses a selection that matches no runs with a 422. A column or metric
@@ -399,30 +405,14 @@ preview and download.
 
 ## Limits
 
-| Ceiling | Value | Counts | How |
-|---|---|---|---|
-| raw zip | 4 GiB | the run folders, **uncompressed** | estimated before the build over REST, counted during the write on both |
-| tables | 512 MiB | bytes the **client receives** | counted during the write |
-| table scratch | 4 GiB | one Parquet table's rows as uncompressed JSON lines | counted while the rows are typed |
+A Parquet table is typed from a scratch file of its rows, which the server writes to
+its temporary directory before the Parquet file. One table's scratch file may hold at
+most 4 GiB, counted as uncompressed JSON lines. A request past that fails before it
+fills the disk, and the job's error says what to change. `glossogen export` writes no
+scratch file, so this limit does not apply to it.
 
-The raw ceiling is conservative on purpose: it sizes folders on disk, and the delivered zip measured
-5.7x to 7.0x smaller across three scenarios here, so 4 GiB counted is roughly
-600 MiB received.
-
-A Parquet table is typed from a scratch file of its rows in the server's temporary
-directory, written before the Parquet file. The table scratch ceiling bounds that file,
-so a request too large to deliver is refused before it fills the disk.
-
-The table ceilings apply to the REST endpoint only. `glossogen export` writes to a
-directory and holds no table in memory. For a single CSV, counted equals
-delivered, and one cohort's `round_level.csv` alone reaches 273 MiB, which is a
-large object for a browser tab to hold. Anything near that belongs on the CLI.
-The raw ceiling does apply to the CLI.
-
-Past any ceiling the job fails, and its error names which limit and what to change. The
-preview still answers, and reports all three limits so an interface quotes the
-value the endpoint enforces. The job builds its file as a temporary file under
-`TMPDIR`. Point that at a larger volume if the default is small.
+The finished file has no size limit. The job writes it as a temporary file under
+`TMPDIR`; point that at a larger volume if the default is small.
 
 ## What the raw zip holds
 

@@ -40,6 +40,7 @@ from glossogen.server.runs.analysis_record_cache import (
 from glossogen.server.runs.analysis_router import router as analysis_router
 from glossogen.server.runs.bundle_router import router as bundle_router
 from glossogen.server.runs.dashboard_router import router as dashboard_router
+from glossogen.server.runs.export_file_router import router as export_file_router
 from glossogen.server.runs.export_jobs import ExportJobStore
 from glossogen.server.runs.label_description_router import router as label_description_router
 from glossogen.server.runs.label_mirror import backfill_run_label_mirror
@@ -192,6 +193,7 @@ def _include_api_routers(app: FastAPI, identity_provider: IdentityProvider | Non
     app.include_router(pdf_export_router)
     app.include_router(bundle_router)
     app.include_router(multi_export_router)
+    app.include_router(export_file_router)
     app.include_router(analysis_router)
     app.include_router(dashboard_router)
     app.include_router(label_description_router)

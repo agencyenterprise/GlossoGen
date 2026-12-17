@@ -1,4 +1,5 @@
-import { api, downloadAuthenticatedFile } from "@/shared/lib/api-client";
+import { getApiUrl } from "@/shared/config/runtime-config";
+import { api } from "@/shared/lib/api-client";
 import { apiError } from "@/shared/lib/api-error";
 import type { components } from "@/types/api.gen";
 
@@ -6,10 +7,10 @@ import type { components } from "@/types/api.gen";
  * Running a multi-run export as a server job.
  *
  * The export endpoints answer at once with a job. This polls the job until its
- * build ends, then downloads the file. No request stays open while the server
- * builds, so an export that takes longer than the browser waits for a response
- * still finishes. The server cancels a build nobody polls for a few minutes, so
- * polling is also what keeps the build going.
+ * build ends, then hands the file to the browser's own downloader. No request
+ * stays open while the server builds, so an export that takes longer than the
+ * browser waits for a response still finishes. The server cancels a build nobody
+ * polls for a few minutes, so polling is also what keeps the build going.
  */
 
 export type ExportJobStatus = components["schemas"]["ExportJobStatus"];
@@ -68,25 +69,30 @@ export async function waitForExportJob(
   return status;
 }
 
-/** Download a ready job's file, reporting progress. */
-export async function downloadExportJobFile(
-  status: ExportJobStatus,
-  onProgress: (received: number, total: number | null) => void
-): Promise<void> {
-  await downloadAuthenticatedFile({
-    path: `/api/g/{group_slug}/runs/export/jobs/${encodeURIComponent(status.job_id)}/file`,
-    searchParams: new URLSearchParams(),
-    fallbackFilename: status.filename,
-    method: "GET",
-    onProgress,
-  });
+/**
+ * Start the browser's download of a ready job's file.
+ *
+ * The job's download path needs no sign-in, so a plain link opens it, and the
+ * browser saves the file straight to disk rather than into the tab's memory. The
+ * server deletes the file on its own a while after the build ends.
+ */
+export function downloadExportJobFile(status: ExportJobStatus): void {
+  if (status.download_path === null) {
+    throw new Error("This export has no file to download");
+  }
+  const anchor = document.createElement("a");
+  anchor.href = `${getApiUrl()}${status.download_path}`;
+  anchor.download = status.filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
 }
 
 /**
- * Ask the server to stop the job's build if it is running and delete its file.
+ * Ask the server to stop the job's build and delete its file.
  *
- * Called once the file is downloaded, and when the dialog closes mid-build. A
- * failure is not reported: the server deletes the file on its own later.
+ * Called when the dialog closes mid-build. A failure is not reported: the server
+ * cancels a build nobody polls on its own.
  */
 export async function discardExportJob(jobId: string): Promise<void> {
   await api.DELETE("/api/g/{group_slug}/runs/export/jobs/{job_id}", {

@@ -233,9 +233,8 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
   const [includeMetricSummaries, setIncludeMetricSummaries] = useState(false);
   const [seededFrom, setSeededFrom] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const [progress, setProgress] = useState<{ received: number; total: number | null } | null>(null);
   const [jobStatus, setJobStatus] = useState<ExportJobStatus | null>(null);
-  // The job being built or downloaded, so closing the dialog can stop it.
+  // The job being built, so closing the dialog can stop it.
   const runningJob = useRef<{ jobId: string | null; abort: AbortController } | null>(null);
 
   const stopRunningJob = useCallback(() => {
@@ -335,8 +334,6 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
 
   const runCount = preview?.run_count ?? 0;
   const rawEstimate = preview?.raw_bytes_estimate ?? null;
-  const overRawCap =
-    preview !== undefined && rawEstimate !== null && rawEstimate > preview.max_raw_bytes;
 
   // Every metric is a column, so the round rows they fall on are shared. One
   // metric's rounds are almost always a subset of another's rather than
@@ -377,16 +374,14 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
 
   const exportMutation = useMutation({
     mutationFn: async () => {
-      setProgress(null);
       setJobStatus(null);
       const running = { jobId: null as string | null, abort: new AbortController() };
       runningJob.current = running;
       const started = await startExportJob();
       running.jobId = started.job_id;
       const ready = await waitForExportJob(started, setJobStatus, running.abort.signal);
-      await downloadExportJobFile(ready, (received, total) => setProgress({ received, total }));
       runningJob.current = null;
-      void discardExportJob(ready.job_id);
+      downloadExportJobFile(ready);
     },
     onSuccess: onClose,
     onError: stopRunningJob,
@@ -420,19 +415,14 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
       enabledFrames.includes("message_level") ||
       enabledFrames.includes("round_context"));
 
-  const canSubmit = tab === "raw" ? runCount > 0 && !overRawCap : tablesCanSubmit;
+  const canSubmit = tab === "raw" ? runCount > 0 : tablesCanSubmit;
 
   const submitLabel = () => {
     if (!exportMutation.isPending) return "Export";
-    if (progress === null) {
-      if (jobStatus?.state === "queued") return "Waiting for other exports...";
-      if (jobStatus?.state === "building")
-        return `Building ${formatDuration(jobStatus.elapsed_seconds)}`;
-      return "Preparing...";
-    }
-    if (progress.total === null) return `Downloading ${formatBytes(progress.received)}`;
-    const percent = Math.round((progress.received / progress.total) * 100);
-    return `Downloading ${percent}%`;
+    if (jobStatus?.state === "queued") return "Waiting for other exports...";
+    if (jobStatus?.state === "building")
+      return `Building ${formatDuration(jobStatus.elapsed_seconds)}`;
+    return "Preparing...";
   };
 
   const columnsByGroup = (group: string): ExportValueColumn[] => {
@@ -596,12 +586,6 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
                         includeLogs ? ", logs included" : ""
                       }, before compression.`}
                 </p>
-                {overRawCap ? (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-500">
-                    Larger than the {formatBytes(preview.max_raw_bytes)} limit. Narrow the
-                    selection.
-                  </p>
-                ) : null}
               </section>
             ) : (
               <>
@@ -793,8 +777,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
                       : `Delivered as a single ${fileFormat === "csv" ? "CSV" : "Parquet"} file`}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Tables over {formatBytes(preview.max_table_bytes)} are refused. Turning off
-                    repeating the run columns is the biggest saving.
+                    Turning off repeating the run columns makes the files smaller.
                   </p>
                 </section>
               </>

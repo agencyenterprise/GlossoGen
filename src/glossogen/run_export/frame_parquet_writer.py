@@ -125,8 +125,9 @@ def write_frame_as_parquet(
 
     ``run_kinds`` is :func:`run_column_kinds` over the export's runs. ``scratch_check``
     is called with the scratch file's size every few hundred rows of the first pass, and
-    ``check`` after each batch of the second. Each is expected to raise if the export
-    has grown too large; ``None`` writes without that ceiling.
+    ``check`` after each batch of the second. Each raises to stop the write: the
+    scratch check past the scratch ceiling, the other when the export job is
+    cancelled. ``None`` writes without that check.
     """
     _check_unique_columns(frame=frame)
     with tempfile.TemporaryFile() as scratch:

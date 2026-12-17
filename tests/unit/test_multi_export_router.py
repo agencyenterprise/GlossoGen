@@ -6,8 +6,8 @@ which status code a bad request gets, which requests start a job that then fails
 and whether one table comes back as a bare CSV or a zip. Resolution itself is group
 scoping plus the shared filter helpers, covered in `test_listing_filters`.
 
-The ceilings are patched down rather than fed real cohorts, so the tests state the
-rule instead of depending on how much data happens to be on the machine.
+The scratch ceiling is patched down rather than fed real cohorts, so its test states
+the rule instead of depending on how much data happens to be on the machine.
 """
 
 import uuid
@@ -382,41 +382,6 @@ async def test_a_download_naming_a_run_that_does_not_resolve_is_refused(
     assert f"{SCENARIO}/999" in str(raised.value.detail)
 
 
-async def test_a_csv_export_over_the_byte_ceiling_fails(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Counted while writing; the job fails and leaves nothing to download."""
-    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    monkeypatch.setattr(export_limits, "MAX_TABLE_EXPORT_BYTES", 1)
-    request = job_request(job_dir=tmp_path)
-    status = await export_runs_tables(
-        body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
-        request=request,
-    )
-    job = await finished_job(request=request, status=status)
-    assert job.state == ExportJobState.FAILED
-    assert "to download" in str(job.error)
-    assert not job.path.exists()
-
-
-async def test_a_parquet_export_over_the_byte_ceiling_fails(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Counted after each batch written into the zip."""
-    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    monkeypatch.setattr(export_limits, "MAX_TABLE_EXPORT_BYTES", 1)
-    body = csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[])
-    request = job_request(job_dir=tmp_path)
-    status = await export_runs_tables(
-        body=body.model_copy(update={"file_format": TableFileFormat.PARQUET}),
-        request=request,
-    )
-    job = await finished_job(request=request, status=status)
-    assert job.state == ExportJobState.FAILED
-    assert "to download" in str(job.error)
-    assert not job.path.exists()
-
-
 async def test_a_parquet_export_over_the_scratch_ceiling_fails(
     runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -432,25 +397,6 @@ async def test_a_parquet_export_over_the_scratch_ceiling_fails(
     job = await finished_job(request=request, status=status)
     assert job.state == ExportJobState.FAILED
     assert "before compression" in str(job.error)
-
-
-async def test_a_raw_export_over_the_byte_ceiling_fails(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Sized before building, so the refusal costs no compression."""
-    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    monkeypatch.setattr(export_limits, "MAX_RAW_EXPORT_BYTES", 1)
-    body = RawExportRequest(
-        selection=ExplicitRunSelection(kind="explicit", run_ids=[r.run_id for r in runs]),
-        include_logs=False,
-        trajectory_format=None,
-    )
-    request = job_request(job_dir=tmp_path)
-    status = await export_runs_raw(body=body, request=request)
-    job = await finished_job(request=request, status=status)
-    assert job.state == ExportJobState.FAILED
-    assert "The limit is" in str(job.error)
-    assert not job.path.exists()
 
 
 # --- the shape of an answer -----------------------------------------------------
@@ -595,28 +541,3 @@ async def test_the_preview_sizes_the_raw_export_with_the_logs_setting(
         return preview.raw_bytes_estimate
 
     assert await estimate(include_logs=True) > await estimate(include_logs=False)
-
-
-async def test_the_preview_reports_every_ceiling_it_is_held_to(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A caller states the limit the endpoint enforces rather than a copy of it."""
-    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    preview = await preview_multi_run_export(
-        body=ExportPreviewRequest(
-            selection=FilterRunSelection(
-                kind="filters",
-                scenario=[],
-                labels=[],
-                run_id_contains=None,
-                knob=[],
-                status=None,
-                contains_agent_id=None,
-            ),
-            include_raw_size_estimate=False,
-            include_logs=False,
-        ),
-        request=REQUEST,
-    )
-    assert preview.max_raw_bytes == export_limits.MAX_RAW_EXPORT_BYTES
-    assert preview.max_table_bytes == export_limits.MAX_TABLE_EXPORT_BYTES

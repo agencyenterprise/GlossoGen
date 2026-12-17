@@ -1509,19 +1509,19 @@
         }
       }
     },
-    "/api/g/{group_slug}/runs/export/jobs/{job_id}/file": {
+    "/api/export-files/{token}": {
       "get": {
-        "summary": "Export Job File",
-        "description": "Send a finished export job's file.",
-        "operationId": "export_job_file_api_g__group_slug__runs_export_jobs__job_id__file_get",
+        "summary": "Download Export File",
+        "description": "Send the file of the ready export job whose download token is ``token``.",
+        "operationId": "download_export_file_api_export_files__token__get",
         "parameters": [
           {
-            "name": "job_id",
+            "name": "token",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Job Id"
+              "title": "Token"
             }
           }
         ],
@@ -5268,6 +5268,17 @@
               }
             ],
             "title": "Error"
+          },
+          "download_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Download Path"
           }
         },
         "type": "object",
@@ -5277,10 +5288,11 @@
           "filename",
           "elapsed_seconds",
           "size_bytes",
-          "error"
+          "error",
+          "download_path"
         ],
         "title": "ExportJobStatus",
-        "description": "What a client polling an export job is told."
+        "description": "What a client polling an export job is told.\n\n``download_path`` is set once the job is ready: the server-relative path that\nsends the file, without a sign-in."
       },
       "ExportMetricColumn": {
         "properties": {
@@ -7013,14 +7025,6 @@
             },
             "type": "array",
             "title": "Metrics"
-          },
-          "max_raw_bytes": {
-            "type": "integer",
-            "title": "Max Raw Bytes"
-          },
-          "max_table_bytes": {
-            "type": "integer",
-            "title": "Max Table Bytes"
           }
         },
         "type": "object",
@@ -7037,9 +7041,7 @@
           "message_row_count",
           "round_context_row_estimate",
           "columns",
-          "metrics",
-          "max_raw_bytes",
-          "max_table_bytes"
+          "metrics"
         ],
         "title": "MultiRunExportPreview",
         "description": "Everything a client needs to describe an export before requesting it.\n\n``raw_bytes_estimate`` is the on-disk size of the run folders a raw export\nwould carry, and is ``None`` when it was not asked for. ``missing_run_ids``\nlists explicitly named ids that no longer resolve to a run this group owns.\n\n``agent_row_count`` and ``message_row_count`` are what the agent and message\ntables would hold. Both are run-level totals rather than per-metric ones: an\nagent row is an agent and a message row is a message, so no choice of metrics\nchanges either. The agent count is the registered roster, which is what that\ntable is keyed on.\n\n``round_context_row_estimate`` is the rounds the selection played, which is\nwhat a table of one row per run and round holds. It is an estimate and named\none, because a round nothing was injected in has no row and the preview does\nnot open the event logs to find out."

@@ -17,14 +17,15 @@ from fastapi import HTTPException, Request, UploadFile
 
 from glossogen.db.local_tenant import LOCAL_GROUP_ID
 from glossogen.models.event import RunStatus, SimulationEnded, SimulationStarted
-from glossogen.run_export.export_limits import MAX_RAW_EXPORT_BYTES, ExportTooLargeError
 from glossogen.run_storage.run_bundle import BundleManifest, build_bundle_bytes
 from glossogen.server.identity.identity_model import Identity
 from glossogen.server.runs.bundle_router import _validate_tar_members, import_run_bundle
 from glossogen.server.runs.bundle_tar_limits import (
+    MAX_BUNDLE_BYTES,
     MAX_BUNDLE_EXTENDED_HEADER_BYTES,
     MAX_BUNDLE_MEMBER_COUNT,
     BundleTarFile,
+    BundleTooLargeError,
 )
 
 SCENARIO = "veyru"
@@ -181,12 +182,12 @@ async def test_a_traversal_member_is_reported_as_an_invalid_bundle(tmp_path: Pat
     assert "traversal" in str(refusal.value.detail)
 
 
-def test_a_bundle_cannot_declare_more_than_the_raw_export_ceiling() -> None:
+def test_a_bundle_cannot_declare_more_than_the_bundle_ceiling() -> None:
     oversized = tarfile.TarInfo(name="large.bin")
-    oversized.size = MAX_RAW_EXPORT_BYTES + 1
+    oversized.size = MAX_BUNDLE_BYTES + 1
     tar = cast(tarfile.TarFile, cast(object, _TarWithMembers(members=[oversized])))
 
-    with pytest.raises(ExportTooLargeError):
+    with pytest.raises(BundleTooLargeError):
         _validate_tar_members(tar=tar)
 
 
@@ -216,7 +217,7 @@ def test_member_validation_stops_reading_at_the_ceiling() -> None:
     bundle = _bundle_of_empty_members(count=MAX_BUNDLE_MEMBER_COUNT * 2)
 
     with tarfile.open(fileobj=io.BytesIO(bundle), mode="r:gz") as tar:
-        with pytest.raises(ExportTooLargeError):
+        with pytest.raises(BundleTooLargeError):
             _validate_tar_members(tar=tar)
         assert tar.offset == (MAX_BUNDLE_MEMBER_COUNT + 1) * tarfile.BLOCKSIZE
 
@@ -288,7 +289,7 @@ async def test_a_pax_declared_sparse_map_is_refused(tmp_path: Path) -> None:
 async def test_a_member_of_unknown_type_counts_toward_the_size_ceiling(tmp_path: Path) -> None:
     # tarfile decompresses and skips an unknown member's data, so its size costs the
     # server as much as a regular file's would.
-    bundle = _bundle_of_one_header(member_type=b"Z", size=MAX_RAW_EXPORT_BYTES + 1)
+    bundle = _bundle_of_one_header(member_type=b"Z", size=MAX_BUNDLE_BYTES + 1)
 
     refusal = await _import_status(bundle=bundle, runs_dir=tmp_path / "runs")
 

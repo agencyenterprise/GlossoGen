@@ -27,7 +27,6 @@ from glossogen.atif_export.inspect_log_builder import (
     serialize_inspect_log,
 )
 from glossogen.models.event import RunStatus, SimulationStarted
-from glossogen.run_export.export_limits import ExportTooLargeError, check_raw_bytes
 from glossogen.run_export.run_trajectory_loader import load_run_trajectories
 from glossogen.run_export.runs_zip_archive import write_single_run_zip
 from glossogen.run_storage.archive_member_filter import is_always_excluded
@@ -53,6 +52,8 @@ from glossogen.server.runs.bundle_tar_limits import (
     MAX_BUNDLE_MEMBER_COUNT,
     BundleHeaderTooLargeError,
     BundleTarFile,
+    BundleTooLargeError,
+    check_bundle_bytes,
 )
 from glossogen.server.runs.listing import list_runs_for_group
 from glossogen.server.runs.lookup import register_new_run, resolve_run_or_404
@@ -222,7 +223,7 @@ async def export_run_inspect_log(
 
 
 def _validate_tar_members(tar: tarfile.TarFile) -> None:
-    """Reject unsafe paths, archives over the raw-export size ceiling, and archives
+    """Reject unsafe paths, archives over :data:`MAX_BUNDLE_BYTES`, and archives
     with more than :data:`MAX_BUNDLE_MEMBER_COUNT` members.
 
     Members are read one at a time, so an archive over the member ceiling is refused
@@ -233,7 +234,7 @@ def _validate_tar_members(tar: tarfile.TarFile) -> None:
     total_bytes = 0
     for member_count, member in enumerate(tar, start=1):
         if member_count > MAX_BUNDLE_MEMBER_COUNT:
-            raise ExportTooLargeError(
+            raise BundleTooLargeError(
                 f"This bundle has more than {MAX_BUNDLE_MEMBER_COUNT} files. "
                 "A run bundle carries far fewer."
             )
@@ -243,7 +244,7 @@ def _validate_tar_members(tar: tarfile.TarFile) -> None:
         if ".." in member_path.parts:
             raise ValueError(f"Unsafe tar member path (traversal): {member.name}")
         total_bytes += member.size
-        check_raw_bytes(total_bytes=total_bytes)
+        check_bundle_bytes(total_bytes=total_bytes)
 
 
 def _reject_link_members(tar: tarfile.TarFile) -> None:
@@ -505,9 +506,9 @@ async def import_run_bundle(
 
     if file.size is not None:
         try:
-            check_raw_bytes(total_bytes=file.size)
-        except ExportTooLargeError as exc:
-            logger.exception("Bundle upload exceeds the raw export size limit")
+            check_bundle_bytes(total_bytes=file.size)
+        except BundleTooLargeError as exc:
+            logger.exception("Bundle upload exceeds the bundle size limit")
             raise HTTPException(status_code=413, detail=str(exc)) from exc
 
     summaries = await list_runs_for_group(request=request, scenario_filter=None)
@@ -523,7 +524,7 @@ async def import_run_bundle(
     except HTTPException:
         logger.exception("Bundle import rejected")
         raise
-    except (ExportTooLargeError, BundleHeaderTooLargeError) as exc:
+    except (BundleTooLargeError, BundleHeaderTooLargeError) as exc:
         logger.exception("Bundle import exceeds a bundle size limit")
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except (ValueError, tarfile.TarError) as exc:
