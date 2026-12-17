@@ -218,7 +218,7 @@
 | src/glossogen/run\_export/agent\_level\_frame.py                                                       |       44 |        0 |       14 |        0 |    100% |           |
 | src/glossogen/run\_export/column\_kinds.py                                                             |       61 |        3 |       26 |        0 |     97% |     96-98 |
 | src/glossogen/run\_export/csv\_cell\_text.py                                                           |       49 |        2 |       24 |        2 |     95% |  102, 114 |
-| src/glossogen/run\_export/csv\_frame.py                                                                |        3 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/run\_export/csv\_frame.py                                                                |        9 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/run\_export/csv\_frame\_writer.py                                                        |       27 |        1 |        6 |        1 |     94% |        68 |
 | src/glossogen/run\_export/export\_column\_catalog.py                                                   |       74 |        3 |       26 |        2 |     95% |79, 104-107 |
 | src/glossogen/run\_export/export\_limits.py                                                            |       17 |        0 |        6 |        0 |    100% |           |
@@ -598,7 +598,7 @@
 | src/glossogen/server/\_\_init\_\_.py                                                                   |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/access\_log\_redaction.py                                                         |       35 |        4 |       14 |        4 |     84% |35, 38, 41, 78 |
 | src/glossogen/server/app.py                                                                            |       11 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/server/app\_factory.py                                                                   |      108 |       37 |       18 |        0 |     61% |61-70, 82-85, 94-107, 120-142 |
+| src/glossogen/server/app\_factory.py                                                                   |      118 |       41 |       18 |        0 |     61% |66-75, 87-90, 99-112, 125-152 |
 | src/glossogen/server/error\_logging\_handlers.py                                                       |       15 |        1 |        4 |        1 |     89% |        25 |
 | src/glossogen/server/extensions/\_\_init\_\_.py                                                        |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/extensions/server\_extension.py                                                   |        6 |        0 |        0 |        0 |    100% |           |
@@ -639,7 +639,7 @@
 | src/glossogen/server/runs/\_\_init\_\_.py                                                              |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/runs/analysis\_record\_cache.py                                                   |       40 |        0 |       10 |        1 |     98% | 100-\>102 |
 | src/glossogen/server/runs/analysis\_router.py                                                          |       42 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/server/runs/archive\_streaming\_response.py                                              |       27 |        0 |        2 |        0 |    100% |           |
+| src/glossogen/server/runs/archive\_streaming\_response.py                                              |       27 |        3 |        2 |        0 |     90% |     76-78 |
 | src/glossogen/server/runs/branch\_sources.py                                                           |       56 |        0 |       10 |        0 |    100% |           |
 | src/glossogen/server/runs/bundle\_router.py                                                            |      207 |       25 |       48 |       12 |     85% |82-84, 242, 283, 296, 299, 302, 323, 327, 385-387, 398-399, 410, 447-449, 503, 509-511, 539-540 |
 | src/glossogen/server/runs/bundle\_tar\_limits.py                                                       |       32 |        0 |       10 |        1 |     98% |   62-\>68 |
@@ -647,6 +647,7 @@
 | src/glossogen/server/runs/dashboard\_store\_resolution.py                                              |       16 |        1 |        4 |        1 |     90% |        26 |
 | src/glossogen/server/runs/derived\_run\_references.py                                                  |       99 |        6 |       32 |        3 |     93% |77-84, 238-243, 255 |
 | src/glossogen/server/runs/detail\_reader.py                                                            |      253 |       32 |      106 |       11 |     85% |270-275, 295-314, 317, 344-346, 365-383, 394, 402, 480-\>260, 500, 531, 633-634 |
+| src/glossogen/server/runs/export\_jobs.py                                                              |      115 |        7 |       20 |        1 |     93% |173, 189-191, 195-197 |
 | src/glossogen/server/runs/export\_selection.py                                                         |       13 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/server/runs/label\_description\_router.py                                                |       30 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/server/runs/label\_description\_store\_resolution.py                                     |       11 |        1 |        2 |        1 |     85% |        26 |
@@ -654,7 +655,7 @@
 | src/glossogen/server/runs/listing.py                                                                   |      217 |        7 |       58 |        4 |     96% |105-107, 183-\>192, 421, 782-783, 788 |
 | src/glossogen/server/runs/lookup.py                                                                    |       47 |        0 |       14 |        0 |    100% |           |
 | src/glossogen/server/runs/models.py                                                                    |       75 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/server/runs/multi\_export\_router.py                                                     |      107 |        0 |       20 |        0 |    100% |           |
+| src/glossogen/server/runs/multi\_export\_router.py                                                     |      134 |        4 |       26 |        2 |     96% |193, 351, 358-359 |
 | src/glossogen/server/runs/reasoning\_entries.py                                                        |       19 |        0 |        8 |        0 |    100% |           |
 | src/glossogen/server/runs/router.py                                                                    |      259 |       17 |       40 |        3 |     93% |152, 560-578, 618-625, 658-659, 741-742 |
 | src/glossogen/server/runs/scenario\_extension.py                                                       |       14 |        0 |        6 |        0 |    100% |           |
@@ -675,14 +676,14 @@
 | src/glossogen/testing/scenario\_registration.py                                                        |       26 |        0 |       10 |        0 |    100% |           |
 | src/glossogen/testing/scenario\_runtime.py                                                             |      102 |       14 |       42 |       14 |     81% |156, 162, 205, 207, 212, 218, 235, 243, 248, 257, 260, 268, 270, 280 |
 | src/glossogen/testing/scripted\_agent.py                                                               |      118 |        4 |       36 |        4 |     95% |180, 231, 235, 254 |
-| src/glossogen/testing/simulation\_harness.py                                                           |      174 |        3 |       22 |        3 |     97% |189, 205, 432 |
+| src/glossogen/testing/simulation\_harness.py                                                           |      174 |        5 |       22 |        3 |     96% |189, 205, 432, 455-456 |
 | src/glossogen/testing/smoke\_scenario.py                                                               |       90 |        1 |        4 |        1 |     98% |       207 |
 | src/glossogen/testing/stub\_llm\_provider.py                                                           |       25 |        1 |        4 |        1 |     93% |        67 |
 | src/glossogen/thread\_export/\_\_init\_\_.py                                                           |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **33692** | **3922** | **9624** | **1224** | **86%** |           |
+| **TOTAL**                                                                                              | **33850** | **3942** | **9652** | **1227** | **86%** |           |
 
 
 ## Setup coverage badge
