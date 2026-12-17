@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 from glossogen.models.event import RunStatus
-from glossogen.run_export.export_limits import MAX_EXPORT_RUN_COUNT
 from glossogen.run_export.export_request_models import (
     ExplicitRunSelection,
     FilterRunSelection,
@@ -86,12 +85,6 @@ def add_run_selection_flags(parser: argparse.ArgumentParser, verb: str) -> None:
         choices=[status.value for status in RunStatus],
         help="Only runs in this state (e.g. scenario_complete to skip crashed runs)",
     )
-    parser.add_argument(
-        "--max-runs",
-        type=int,
-        default=MAX_EXPORT_RUN_COUNT,
-        help=f"Refuse a selection larger than this (default: {MAX_EXPORT_RUN_COUNT})",
-    )
 
 
 def _export_selection_from_args(args: argparse.Namespace) -> RunSelection:
@@ -143,8 +136,7 @@ async def resolved_local_runs(args: argparse.Namespace) -> LocalSelection:
 
     Shared by the export and the analysis commands: both read the runs directory
     directly, so neither needs a server or a database, and both refuse the same
-    three ways (a named run that is not there, a selection matching nothing, and one
-    over the run ceiling).
+    two ways: a named run that is not there, and a selection matching nothing.
     """
     selection = _export_selection_from_args(args=args)
     runs_dir = Path(args.runs_dir).resolve()
@@ -160,9 +152,4 @@ async def resolved_local_runs(args: argparse.Namespace) -> LocalSelection:
         raise SystemExit(f"No run found for: {', '.join(sorted(resolved.missing_run_ids))}")
     if not resolved.summaries:
         raise SystemExit("That selection matches no runs.")
-    if len(resolved.summaries) > args.max_runs:
-        raise SystemExit(
-            f"That selection is {len(resolved.summaries)} runs, over the --max-runs "
-            f"limit of {args.max_runs}."
-        )
     return LocalSelection(selection=selection, summaries=resolved.summaries)

@@ -30,7 +30,6 @@ from glossogen.run_analysis.analysis_run_record import (
     project_run_record,
 )
 from glossogen.run_analysis.measure_resolution import MeasureSource
-from glossogen.run_export import export_limits
 from glossogen.run_export.export_request_models import FilterRunSelection
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.run_selection_resolution import ResolvedSelection
@@ -197,18 +196,6 @@ async def test_a_selection_matching_nothing_is_answered_rather_than_refused(
 
     assert result.rows == []
     assert result.run_count == 0
-
-
-async def test_a_selection_over_the_run_ceiling_is_refused(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(export_limits, "MAX_EXPORT_RUN_COUNT", 1)
-    stub_selection(monkeypatch=monkeypatch, records=records_for(scores=[0.4, 0.6]), missing=[])
-
-    with pytest.raises(HTTPException) as refusal:
-        await analysis_query(body=query_body(group_by=[]), request=make_request())
-
-    assert refusal.value.status_code == 413
 
 
 async def test_a_query_naming_a_key_the_selection_lacks_is_refused_with_422(

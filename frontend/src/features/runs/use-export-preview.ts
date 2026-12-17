@@ -43,7 +43,7 @@ export function useExportPreview({
       });
       if (error) {
         // The server says what was wrong with the selection; a generic message here
-        // would replace "this selection is 3580 runs, the limit is 5000" with nothing.
+        // would replace why a knob value such as "round_count>=lots" cannot be compared.
         throw apiError(error, "Could not describe this export");
       }
       return data;

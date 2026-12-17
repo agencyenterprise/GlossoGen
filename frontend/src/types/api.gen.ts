@@ -3052,8 +3052,6 @@ export interface components {
             columns: components["schemas"]["ExportValueColumn"][];
             /** Metrics */
             metrics: components["schemas"]["ExportMetricColumn"][];
-            /** Max Run Count */
-            max_run_count: number;
             /** Max Raw Bytes */
             max_raw_bytes: number;
             /** Max Table Bytes */

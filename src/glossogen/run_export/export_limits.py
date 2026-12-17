@@ -1,13 +1,6 @@
 """Ceilings on how much one export may cover, and the error raised past them.
 
-Four different things are bounded here, so there are four numbers.
-
-The **run count** bounds how long a synchronous request runs. Cohorts here reach
-several thousand runs, and the largest labelled one is around 3,600, so a ceiling
-below that refuses the work people actually do. Measured: 1,200 runs export in about
-twelve seconds and 3,580 in about thirteen, because the cost is dominated by the
-directory scan and not by per-run work. This sits where the request still returns
-inside a proxy timeout, not where the data stops being interesting.
+Three different things are bounded here, so there are three numbers.
 
 The **raw byte** ceiling is estimated up front by sizing the run folders, and it
 counts them uncompressed. The zip a client receives is smaller: measured across three
@@ -44,8 +37,6 @@ directory and nothing holds a table in memory. The raw ceiling does apply to the
 exit.
 """
 
-MAX_EXPORT_RUN_COUNT: int = 5000
-
 MAX_RAW_EXPORT_BYTES: int = 4 * 1024 * 1024 * 1024
 
 MAX_TABLE_EXPORT_BYTES: int = 512 * 1024 * 1024
@@ -69,15 +60,6 @@ def _gibibytes(count: int) -> str:
 def _mebibytes(count: int) -> str:
     """Render a byte count in MiB, to the nearest whole one."""
     return f"{count / (1024 * 1024):.0f} MiB"
-
-
-def check_run_count(run_count: int) -> None:
-    """Raise :class:`ExportTooLargeError` if ``run_count`` is over the ceiling."""
-    if run_count > MAX_EXPORT_RUN_COUNT:
-        raise ExportTooLargeError(
-            f"This selection is {run_count} runs. The limit is {MAX_EXPORT_RUN_COUNT}. "
-            "Narrow the filters, select fewer runs, or use the glossogen export command."
-        )
 
 
 def check_raw_bytes(total_bytes: int) -> None:

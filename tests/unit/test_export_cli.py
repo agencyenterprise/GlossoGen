@@ -423,18 +423,6 @@ def test_an_unknown_table_name_is_named_in_the_error(
     assert "nonsense" in str(raised.value)
 
 
-def test_a_selection_over_max_runs_exits(
-    runs_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The flag exists to be raised locally, so it has to be enforced."""
-    with pytest.raises(SystemExit) as raised:
-        export(
-            ["--runs-dir", str(runs_dir), "--out", str(tmp_path / "out"), "--max-runs", "1"],
-            monkeypatch,
-        )
-    assert "1" in str(raised.value)
-
-
 # --- what gets written ----------------------------------------------------------
 
 

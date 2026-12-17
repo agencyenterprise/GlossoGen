@@ -137,23 +137,14 @@ def stub_resolution(
     summaries: list[RunSummary],
     missing: list[str],
 ) -> None:
-    """Make the endpoints resolve to a fixed selection.
-
-    The cap check that runs before resolution answers None, so every endpoint
-    goes on to the fixed selection.
-    """
+    """Make the endpoints resolve to a fixed selection."""
 
     async def resolve(request: Request, selection: object) -> ResolvedSelection:
         """Answer with the fixed selection, ignoring the request."""
         _ = request, selection
         return ResolvedSelection(summaries=summaries, missing_run_ids=missing)
 
-    async def not_over_cap(request: Request, selection: object) -> None:
-        """Answer that the selection is not over the cap before resolution."""
-        _ = request, selection
-
     monkeypatch.setattr(multi_export_router, "resolve_export_selection", resolve)
-    monkeypatch.setattr(multi_export_router, "filter_selection_over_cap", not_over_cap)
 
 
 # A real Request so the handlers typecheck. Nothing reads it: the one thing that
@@ -306,12 +297,7 @@ def stub_resolution_refusing_a_knob_value(monkeypatch: pytest.MonkeyPatch) -> No
             accepted="Write a number.",
         )
 
-    async def not_over_cap(request: Request, selection: object) -> None:
-        """Answer that the selection is not over the cap, so resolution runs."""
-        _ = request, selection
-
     monkeypatch.setattr(multi_export_router, "resolve_export_selection", resolve)
-    monkeypatch.setattr(multi_export_router, "filter_selection_over_cap", not_over_cap)
 
 
 async def test_a_knob_value_that_cannot_be_compared_refuses_the_preview_with_422(
@@ -367,21 +353,6 @@ async def test_a_download_naming_a_run_that_does_not_resolve_is_refused(
         )
     assert raised.value.status_code == 404
     assert f"{SCENARIO}/999" in str(raised.value.detail)
-
-
-async def test_a_download_over_the_run_ceiling_is_refused(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The ceiling names both numbers, so the message is actionable."""
-    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    monkeypatch.setattr(export_limits, "MAX_EXPORT_RUN_COUNT", 1)
-    with pytest.raises(HTTPException) as raised:
-        await export_runs_tables(
-            body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
-            request=REQUEST,
-        )
-    assert raised.value.status_code == 413
-    assert "2 runs" in str(raised.value.detail)
 
 
 async def test_a_csv_export_over_the_byte_ceiling_is_refused(
@@ -582,39 +553,6 @@ async def test_the_preview_sizes_the_raw_export_with_the_logs_setting(
     assert await estimate(include_logs=True) > await estimate(include_logs=False)
 
 
-async def test_the_preview_answers_an_oversized_selection_rather_than_refusing(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A caller renders the count against the ceiling; an error string cannot.
-
-    It also must not read a report per run to do it, which is why the offered
-    columns come back empty.
-    """
-    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    monkeypatch.setattr(export_limits, "MAX_EXPORT_RUN_COUNT", 1)
-
-    preview = await preview_multi_run_export(
-        body=ExportPreviewRequest(
-            selection=FilterRunSelection(
-                kind="filters",
-                scenario=[],
-                labels=[],
-                run_id_contains=None,
-                knob=[],
-                status=None,
-                contains_agent_id=None,
-            ),
-            include_raw_size_estimate=False,
-            include_logs=False,
-        ),
-        request=REQUEST,
-    )
-    assert preview.run_count == 2
-    assert preview.max_run_count == 1
-    assert preview.columns == []
-    assert preview.metrics == []
-
-
 async def test_the_preview_reports_every_ceiling_it_is_held_to(
     runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -636,6 +574,5 @@ async def test_the_preview_reports_every_ceiling_it_is_held_to(
         ),
         request=REQUEST,
     )
-    assert preview.max_run_count == export_limits.MAX_EXPORT_RUN_COUNT
     assert preview.max_raw_bytes == export_limits.MAX_RAW_EXPORT_BYTES
     assert preview.max_table_bytes == export_limits.MAX_TABLE_EXPORT_BYTES

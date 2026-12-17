@@ -7,15 +7,11 @@ opaque 414 that no interface can explain. Sharing one body model between the pre
 and the downloads is also what keeps "the preview describes what the download
 produces" true by construction.
 
-A slow export is answered synchronously, held down by the run-count ceiling and by
-a byte ceiling per shape: run folders get sized before the build, tables get
-counted during it. Once a selection can outlive a proxy timeout the answer becomes a
+A slow export is answered synchronously, held down by a byte ceiling per shape:
+run folders get sized before the build, tables get counted during it. Once a selection can outlive a proxy timeout the answer becomes a
 job that is polled for, and that needs a job store, a worker, and artifact
 retention. None of those exist yet, and the ceilings keep the synchronous path
 honest until they do.
-
-An oversized selection still gets a preview, so a caller can show the count beside
-the ceiling. Only the downloads refuse.
 """
 
 import logging
@@ -26,18 +22,15 @@ from typing import IO
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from glossogen.run_export import export_limits
 from glossogen.run_export.column_kinds import ColumnKind
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_column_catalog import (
     build_export_preview,
     estimate_raw_bytes,
-    oversized_export_preview,
 )
 from glossogen.run_export.export_limits import (
     ExportTooLargeError,
     check_raw_bytes,
-    check_run_count,
     check_table_bytes,
 )
 from glossogen.run_export.export_preview_models import MultiRunExportPreview
@@ -60,11 +53,7 @@ from glossogen.run_export.table_export_archive import (
 )
 from glossogen.run_storage.knob_filter import KnobFilterValueError
 from glossogen.server.runs.archive_streaming_response import build_temp_file_archive_response
-from glossogen.server.runs.export_selection import (
-    OverCapSelection,
-    filter_selection_over_cap,
-    resolve_export_selection,
-)
+from glossogen.server.runs.export_selection import resolve_export_selection
 
 logger = logging.getLogger(__name__)
 
@@ -130,18 +119,6 @@ async def resolve_selection_or_422(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-async def _filter_selection_over_cap_or_422(
-    request: Request,
-    selection: RunSelection,
-) -> OverCapSelection | None:
-    """:func:`filter_selection_over_cap`, answering 422 for a knob value that cannot be compared."""
-    try:
-        return await filter_selection_over_cap(request=request, selection=selection)
-    except KnobFilterValueError as exc:
-        logger.exception("Rejected a knob filter value that cannot be compared")
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
 def _check_requested_columns(body: TableExportRequest, records: list[ExportRunRecord]) -> None:
     """Refuse a column or metric name the selection cannot fill.
 
@@ -174,18 +151,11 @@ async def _resolved_records(
     request: Request,
     selection: RunSelection,
 ) -> list[ExportRunRecord]:
-    """Resolve a selection to records, refusing an empty or oversized one.
+    """Resolve a selection to records, refusing an empty one.
 
     Missing ids are fatal for a download. A caller who asked for a run and got a
-    table without it has no way to notice. A filter selection whose run count is
-    over the cap before any summary is built is refused at that point.
+    table without it has no way to notice.
     """
-    over_cap = await _filter_selection_over_cap_or_422(request=request, selection=selection)
-    if over_cap is not None:
-        try:
-            check_run_count(run_count=len(over_cap.run_ids))
-        except ExportTooLargeError as exc:
-            raise HTTPException(status_code=413, detail=str(exc)) from exc
     resolved = await resolve_selection_or_422(request=request, selection=selection)
     if resolved.missing_run_ids:
         raise HTTPException(
@@ -197,10 +167,6 @@ async def _resolved_records(
         )
     if not resolved.summaries:
         raise HTTPException(status_code=422, detail="This selection matches no runs.")
-    try:
-        check_run_count(run_count=len(resolved.summaries))
-    except ExportTooLargeError as exc:
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
     return await load_export_run_records(runs=resolved.summaries)
 
 
@@ -210,27 +176,7 @@ async def preview_multi_run_export(
     request: Request,
 ) -> MultiRunExportPreview:
     """Describe what a selection would export, without building anything."""
-    over_cap = await _filter_selection_over_cap_or_422(request=request, selection=body.selection)
-    if over_cap is not None:
-        return oversized_export_preview(
-            run_ids=over_cap.run_ids,
-            scenario_names=over_cap.scenario_names,
-            missing_run_ids=[],
-        )
-
     resolved = await resolve_selection_or_422(request=request, selection=body.selection)
-
-    # An oversized selection is answered, not refused, so a caller can render
-    # the count against the ceiling instead of guessing from an error. What it skips
-    # is reading a report for every run: the offered columns come from those reports,
-    # and an export that cannot run has none to offer.
-    if len(resolved.summaries) > export_limits.MAX_EXPORT_RUN_COUNT:
-        return oversized_export_preview(
-            run_ids=[summary.run_id for summary in resolved.summaries],
-            scenario_names=sorted({summary.scenario_name for summary in resolved.summaries}),
-            missing_run_ids=resolved.missing_run_ids,
-        )
-
     records = await load_export_run_records(runs=resolved.summaries)
 
     raw_bytes_estimate = None

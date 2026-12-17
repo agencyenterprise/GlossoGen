@@ -8,9 +8,9 @@
  * React Query does not care about the verb, and the selection is part of the query
  * key, so flipping a filter refetches and flipping it back is instant.
  *
- * The server's own `detail` is surfaced verbatim. It says things like "this selection
- * is 6000 runs, the limit is 5000", and replacing that with a generic message would
- * leave the reader with nothing to act on.
+ * The server's own `detail` is surfaced verbatim. It says things like why a knob
+ * value such as "round_count>=lots" cannot be compared, and replacing that with a
+ * generic message would leave the reader with nothing to act on.
  */
 
 import { useQuery } from "@tanstack/react-query";

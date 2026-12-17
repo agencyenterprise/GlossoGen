@@ -87,6 +87,5 @@ class MultiRunExportPreview(BaseModel):
     round_context_row_estimate: int
     columns: list[ExportValueColumn]
     metrics: list[ExportMetricColumn]
-    max_run_count: int
     max_raw_bytes: int
     max_table_bytes: int

@@ -6839,10 +6839,6 @@
             "type": "array",
             "title": "Metrics"
           },
-          "max_run_count": {
-            "type": "integer",
-            "title": "Max Run Count"
-          },
           "max_raw_bytes": {
             "type": "integer",
             "title": "Max Raw Bytes"
@@ -6867,7 +6863,6 @@
           "round_context_row_estimate",
           "columns",
           "metrics",
-          "max_run_count",
           "max_raw_bytes",
           "max_table_bytes"
         ],

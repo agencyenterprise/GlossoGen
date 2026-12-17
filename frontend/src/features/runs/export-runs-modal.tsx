@@ -309,7 +309,6 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
   };
 
   const runCount = preview?.run_count ?? 0;
-  const overRunCap = preview !== undefined && runCount > preview.max_run_count;
   const rawEstimate = preview?.raw_bytes_estimate ?? null;
   const overRawCap =
     preview !== undefined && rawEstimate !== null && rawEstimate > preview.max_raw_bytes;
@@ -397,13 +396,12 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
   // column nor a metric checked to be worth downloading.
   const tablesCanSubmit =
     runCount > 0 &&
-    !overRunCap &&
     enabledFrames.length > 0 &&
     (columnKeys.size + metricNames.size > 0 ||
       enabledFrames.includes("message_level") ||
       enabledFrames.includes("round_context"));
 
-  const canSubmit = tab === "raw" ? runCount > 0 && !overRunCap && !overRawCap : tablesCanSubmit;
+  const canSubmit = tab === "raw" ? runCount > 0 && !overRawCap : tablesCanSubmit;
 
   const submitLabel = () => {
     if (!exportMutation.isPending) return "Export";
@@ -522,28 +520,13 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
           </div>
         ) : null}
 
-        {preview !== undefined && preview.run_count > 0 && overRunCap ? (
-          <ExportNotices
-            scenarioNames={preview.scenario_names}
-            inProgressCount={preview.in_progress_run_count}
-            runsWithoutReport={0}
-            missingRunIds={mode === "explicit" ? [...knownMissing] : []}
-            overRunCap={overRunCap}
-            runCount={runCount}
-            maxRunCount={preview.max_run_count}
-          />
-        ) : null}
-
-        {preview !== undefined && preview.run_count > 0 && !overRunCap ? (
+        {preview !== undefined && preview.run_count > 0 ? (
           <>
             <ExportNotices
               scenarioNames={preview.scenario_names}
               inProgressCount={preview.in_progress_run_count}
               runsWithoutReport={preview.runs_without_report.length}
               missingRunIds={mode === "explicit" ? [...knownMissing] : []}
-              overRunCap={overRunCap}
-              runCount={runCount}
-              maxRunCount={preview.max_run_count}
             />
 
             {tab === "raw" ? (
@@ -843,26 +826,14 @@ function ExportNotices({
   inProgressCount,
   runsWithoutReport,
   missingRunIds,
-  overRunCap,
-  runCount,
-  maxRunCount,
 }: {
   scenarioNames: string[];
   inProgressCount: number;
   runsWithoutReport: number;
   missingRunIds: string[];
-  overRunCap: boolean;
-  runCount: number;
-  maxRunCount: number;
 }) {
   return (
     <div className="space-y-1">
-      {overRunCap ? (
-        <p className="text-[11px] text-amber-600 dark:text-amber-500">
-          This selection is {runCount} runs. The limit is {maxRunCount}. Narrow the filters or check
-          fewer rows.
-        </p>
-      ) : null}
       {scenarioNames.length > 1 ? (
         <p className="text-[11px] text-muted-foreground">
           Spans {scenarioNames.join(" and ")}. Knobs that only some scenarios define are blank for

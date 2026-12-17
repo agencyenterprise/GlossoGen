@@ -119,8 +119,8 @@ async def load_analysis_records(
 
     Loading every full record first and projecting afterwards holds both at once. The
     projection is what the cache is sized for, at a fraction of the full record's
-    cost, so a selection at the export's run ceiling would peak near a gigabyte before
-    a single row was built. Projecting inside the fan-out means only the runs in
+    cost, so a selection of five thousand runs would peak near a gigabyte before a
+    single row was built. Projecting inside the fan-out means only the runs in
     flight are ever held whole.
 
     ``read_sidecars`` is what the keyed grain needs and what every other grain must

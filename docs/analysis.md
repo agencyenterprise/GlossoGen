@@ -118,7 +118,6 @@ Other flags:
 | `--filter key:operator[:values]` | repeatable; operators are `in`, `not_in`, `contains`, `gte`, `lte`, `is_empty`, `is_not_empty` |
 | `--sort group\|measure_ascending\|measure_descending` with `--sort-measure N` | row order |
 | `--limit N` | keep at most N groups; defaults to the result row limit |
-| `--max-runs N` | refuse a larger selection; defaults to the export's run ceiling |
 | `--json` | the full answer, including per-cell counts |
 | `--list-fields` | print the dimensions and measures, then stop |
 
@@ -203,8 +202,7 @@ A selection matching nothing is answered with an empty result rather than refuse
 a saved dashboard pointing at a cohort that is empty today renders an empty chart
 rather than an error.
 Runs the selection names that no longer exist come back on the answer under
-`missing_run_ids`, since a dashboard outlives the runs it was built on. A selection
-over the export's run ceiling is refused with 413.
+`missing_run_ids`, since a dashboard outlives the runs it was built on.
 
 Loaded runs are cached in the server process for a minute per selection, so a run
 evaluated or added since can take up to a minute to show in a chart.
@@ -213,7 +211,6 @@ evaluated or added since can take up to a minute to show in a chart.
 
 | Limit | Value | Why |
 |---|---|---|
-| Runs per selection | the export's `MAX_EXPORT_RUN_COUNT` | one report read per run |
 | Group-by keys | 2 | a chart has an x axis and a series |
 | Result rows | 5000 | past that a chart is a download |
 | Dimension values offered per filter | 200 | a picker, not a listing; the true count is reported beside it |

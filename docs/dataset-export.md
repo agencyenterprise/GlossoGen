@@ -28,7 +28,6 @@ that the run reached the end of its scenario. It logs how many runs it left out.
 | `--license ID` | the card's `license`, as a Hugging Face license id (required) |
 | `--canary GUID` | the canary GUID (required) |
 | `--runs-dir DIR` | the runs directory to read; `./runs` by default |
-| `--max-runs N` | refuse a selection of more than N runs; 5000 by default |
 | `--include-unfinished` | also export the runs whose status is `error`, `killed`, `in_progress` or `starting` |
 
 The flags that select runs are the ones `glossogen export` takes: `--scenario`,
