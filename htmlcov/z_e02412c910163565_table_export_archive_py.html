@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_22851269e29c8fcf_message_history_builder_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-17 16:31 +0000
+            created at 2026-12-17 17:04 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -104,9 +104,9 @@
     <p class="pln"><span class="n"><a id="t20" href="#t20">20</a></span><span class="t"><span class="str">A single-frame export is the bare file, so a double-click opens a CSV. It has no</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t21" href="#t21">21</a></span><span class="t"><span class="str">legend, which is the tradeoff a caller accepts by asking for one table.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t22" href="#t22">22</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t23" href="#t23">23</a></span><span class="t"><span class="str">The zip and the single file are downloads, so they check their size as they grow. A</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t24" href="#t24">24</a></span><span class="t"><span class="str">Parquet table also checks the scratch file that types its columns. Parquet files are</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t25" href="#t25">25</a></span><span class="t"><span class="str">already compressed, so the zip stores them as they are.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t23" href="#t23">23</a></span><span class="t"><span class="str">The zip and the single file call a check as they grow, which raises to stop the</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t24" href="#t24">24</a></span><span class="t"><span class="str">write. A Parquet table also checks the size of the scratch file that types its</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t25" href="#t25">25</a></span><span class="t"><span class="str">columns. Parquet files are already compressed, so the zip stores them as they are.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t26" href="#t26">26</a></span><span class="t"><span class="str">&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t27" href="#t27">27</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t28" href="#t28">28</a></span><span class="t"><span class="key">import</span> <span class="nam">logging</span>&nbsp;</span><span class="r"></span></p>
@@ -329,8 +329,8 @@
     <p class="pln"><span class="n"><a id="t245" href="#t245">245</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Write every frame plus the legend into one zip, in ``file_format``.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t246" href="#t246">246</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t247" href="#t247">247</a></span><span class="t"><span class="str">    ``run_kinds`` types the run columns of a Parquet export, from</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t248" href="#t248">248</a></span><span class="t"><span class="str">    :func:`run_column_kinds`. ``check`` is called periodically during the write and is</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t249" href="#t249">249</a></span><span class="t"><span class="str">    expected to raise if the export has grown too large.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t248" href="#t248">248</a></span><span class="t"><span class="str">    :func:`run_column_kinds`. ``check`` is called periodically during the write and</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t249" href="#t249">249</a></span><span class="t"><span class="str">    raises to stop it, as when the export job is cancelled.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t250" href="#t250">250</a></span><span class="t"><span class="str">    &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t251" href="#t251">251</a></span><span class="t">    <span class="nam">compression</span> <span class="op">=</span> <span class="nam">zipfile</span><span class="op">.</span><span class="nam">ZIP_DEFLATED</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t252" href="#t252">252</a></span><span class="t">    <span class="key">if</span> <span class="nam">file_format</span> <span class="op">==</span> <span class="nam">TableFileFormat</span><span class="op">.</span><span class="nam">PARQUET</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -430,7 +430,7 @@
     <p class="run run2"><span class="n"><a id="t346" href="#t346">346</a></span><span class="t">            <span class="nam">check</span><span class="op">=</span><span class="nam">check</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t347" href="#t347">347</a></span><span class="t">            <span class="nam">scratch_check</span><span class="op">=</span><span class="nam">scratch_check</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t348" href="#t348">348</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t349" href="#t349">349</a></span><span class="t">    <span class="nam">row_count</span><span class="op">,</span> <span class="nam">_</span> <span class="op">=</span> <span class="nam">write_frame</span><span class="op">(</span><span class="nam">frame</span><span class="op">=</span><span class="nam">frame</span><span class="op">,</span> <span class="nam">destination</span><span class="op">=</span><span class="nam">destination</span><span class="op">,</span> <span class="nam">check</span><span class="op">=</span><span class="nam">check</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t349" href="#t349">349</a></span><span class="t">    <span class="nam">row_count</span> <span class="op">=</span> <span class="nam">write_frame</span><span class="op">(</span><span class="nam">frame</span><span class="op">=</span><span class="nam">frame</span><span class="op">,</span> <span class="nam">destination</span><span class="op">=</span><span class="nam">destination</span><span class="op">,</span> <span class="nam">check</span><span class="op">=</span><span class="nam">check</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t350" href="#t350">350</a></span><span class="t">    <span class="key">return</span> <span class="nam">row_count</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
@@ -441,7 +441,7 @@
             <a class="nav" href="z_22851269e29c8fcf_message_history_builder_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-17 16:31 +0000
+            created at 2026-12-17 17:04 +0000
         </p>
     </div>
 </footer>
