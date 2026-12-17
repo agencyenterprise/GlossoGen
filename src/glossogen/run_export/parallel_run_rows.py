@@ -12,8 +12,10 @@ few dozen runs' rows in memory, not all of them.
 
 Workers are spawned, not forked: a fork of the server would copy its event loop
 and threads. Spawning costs each worker an import of glossogen and its scenario
-catalog, so a selection smaller than ``PARALLEL_FROM_RUN_COUNT`` is built in the
-calling process.
+catalog, 2s to 3s measured on a laptop, so a selection smaller than
+``PARALLEL_FROM_RUN_COUNT`` is built in the calling process. On the same laptop,
+8 workers built the message table for 600 veyru runs in 5.8s against 4.1s in one
+process, and for 1,000 runs in 6.7s against 9.5s.
 """
 
 import multiprocessing
@@ -28,7 +30,7 @@ from glossogen.scenario_contract.scenario_sources import (
     load_catalog_in_worker,
 )
 
-PARALLEL_FROM_RUN_COUNT = 100
+PARALLEL_FROM_RUN_COUNT = 1000
 MAX_WORKER_PROCESSES = 8
 _RUNS_IN_FLIGHT_PER_WORKER = 4
 
