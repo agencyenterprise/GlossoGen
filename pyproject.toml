@@ -18,7 +18,7 @@ dependencies = [
     "fastapi>=0.167.0",
     "uvicorn[standard]>=0.56.0",
     "mcp>=2.3.0",
-    "pydantic-ai[groq,mistral,openrouter,xai]>=2.80.0,<3.0.0",
+    "pydantic-ai[groq,mistral,openrouter,xai]>=2.82.0,<3.0.0",
     "openai>=3.66.0",
     "httpx>=0.29.0",
     "huggingface_hub>=2.7.0",
@@ -31,7 +31,7 @@ dependencies = [
     "psycopg-pool>=3.3.4",
     "alembic>=1.20.1",
     "langfuse>=5.3.0",
-    "genai-prices>=0.3.0",
+    "genai-prices>=0.4.0",
     "pillow>=13.0.0",
     "pyarrow>=26.0.1",
 ]
