@@ -2323,8 +2323,9 @@ covers runs that were never evaluated and runs still in progress.</p>
 <p>Every column and metric available for the selection is included. The flags trim
 tables, not columns. Use the REST endpoint to pick columns.</p>
 <h2 id="rest">REST<a class="headerlink" href="#rest" title="Permanent link">&para;</a></h2>
-<p>All three are POSTs, because a selection can carry hundreds of run ids and a
-column list a hundred keys, which is more than a query string reliably holds.</p>
+<p>The preview and the two downloads are POSTs, because a selection can carry hundreds
+of run ids and a column list a hundred keys. That is more than a query string
+reliably holds.</p>
 <table>
 <thead>
 <tr>
@@ -2339,17 +2340,36 @@ column list a hundred keys, which is more than a query string reliably holds.</p
 </tr>
 <tr>
 <td><code>POST /api/g/{slug}/runs/export/tables</code></td>
-<td>one CSV or Parquet file, or a zip of tables plus the legend</td>
+<td>202 and a job that builds one CSV or Parquet file, or a zip of tables plus the legend</td>
 </tr>
 <tr>
 <td><code>POST /api/g/{slug}/runs/export/raw</code></td>
-<td>zip of the run folders</td>
+<td>202 and a job that builds a zip of the run folders</td>
+</tr>
+<tr>
+<td><code>GET /api/g/{slug}/runs/export/jobs/{job_id}</code></td>
+<td>the job's status: <code>queued</code>, <code>building</code>, <code>ready</code> or <code>failed</code>, with the error when it failed</td>
+</tr>
+<tr>
+<td><code>GET /api/g/{slug}/runs/export/jobs/{job_id}/file</code></td>
+<td>the finished file, once the job is <code>ready</code></td>
+</tr>
+<tr>
+<td><code>DELETE /api/g/{slug}/runs/export/jobs/{job_id}</code></td>
+<td>stops the build and deletes the file</td>
 </tr>
 </tbody>
 </table>
 <p>The preview and the downloads share one selection model, so the preview describes
 exactly what the download produces.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$API</span><span class="s2">/api/g/local/runs/export/tables&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
+<p>A download answers with a job instead of the file. A browser stops waiting for a
+response after about five minutes, and an export of a few thousand runs can take
+longer than that to build. The client polls the job every few seconds and fetches
+the file when the job is <code>ready</code>. The server cancels a build that nobody has polled
+for 3 minutes. It deletes a finished file 30 minutes after the build ends. At most
+2 builds run at once, and later jobs wait as <code>queued</code>. Jobs are held in the server
+process, so a restart drops them, and polling a dropped job answers 404.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">job</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$API</span><span class="s2">/api/g/local/runs/export/tables&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="s1">  &quot;selection&quot;: {&quot;kind&quot;:&quot;filters&quot;,&quot;scenario&quot;:[&quot;veyru&quot;],&quot;labels&quot;:[&quot;baseline_oss&quot;],</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="s1">                &quot;run_id_contains&quot;:null,&quot;status&quot;:null,&quot;contains_agent_id&quot;:null,</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="s1">                &quot;knob&quot;:[&quot;round_time_budget_seconds&gt;=200&quot;]},</span>
@@ -2359,10 +2379,15 @@ exactly what the download produces.</p>
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="s1">  &quot;repeat_run_columns&quot;: false,</span>
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="s1">  &quot;include_metric_summaries&quot;: false,</span>
 <a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="s1">  &quot;file_format&quot;: &quot;csv&quot;</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="s1">}&#39;</span><span class="w"> </span>-o<span class="w"> </span>run_level.csv
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="s1">}&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span>.job_id<span class="k">)</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="k">until</span><span class="w"> </span>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$API</span><span class="s2">/api/g/local/runs/export/jobs/</span><span class="nv">$job</span><span class="s2">&quot;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-e<span class="w"> </span><span class="s1">&#39;.state == &quot;ready&quot; or .state == &quot;failed&quot;&#39;</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">  </span>sleep<span class="w"> </span><span class="m">2</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="k">done</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$API</span><span class="s2">/api/g/local/runs/export/jobs/</span><span class="nv">$job</span><span class="s2">/file&quot;</span><span class="w"> </span>-o<span class="w"> </span>run_level.csv
 </code></pre></div>
-<p>A download refuses a selection that matches no runs, and a column or metric name
-the preview does not offer for it, with a 422. An explicit id that no longer resolves shows up on the preview, and a
+<p>A download refuses a selection that matches no runs with a 422. A column or metric
+name that the preview does not offer for the selection fails the job, with the
+names in the job's error. An explicit id that no longer resolves shows up on the preview, and a
 download refuses it with a 404. Refusing is the safer failure: a table with one row fewer
 than asked for looks exactly like a correct one. The Export dialog drops such ids
 from the request and reports how many, leaving the 404 for a run deleted between
@@ -2409,9 +2434,9 @@ directory and holds no table in memory. For a single CSV, counted equals
 delivered, and one cohort's <code>round_level.csv</code> alone reaches 273 MiB, which is a
 large object for a browser tab to hold. Anything near that belongs on the CLI.
 The raw ceiling does apply to the CLI.</p>
-<p>Past any ceiling the download refuses, naming which limit and what to change. The
+<p>Past any ceiling the job fails, and its error names which limit and what to change. The
 preview still answers, and reports all three limits so an interface quotes the
-value the endpoint enforces. The archive is built into a temporary file under
+value the endpoint enforces. The job builds its file as a temporary file under
 <code>TMPDIR</code>. Point that at a larger volume if the default is small.</p>
 <h2 id="what-the-raw-zip-holds">What the raw zip holds<a class="headerlink" href="#what-the-raw-zip-holds" title="Permanent link">&para;</a></h2>
 <p>Each run nests under <code>{scenario_name}/{run_dir_name}/</code>, so extracting at <code>runs/</code>
