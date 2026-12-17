@@ -19,7 +19,6 @@ process, and for 1,000 runs in 6.7s against 9.5s.
 """
 
 import multiprocessing
-import os
 from collections import deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ProcessPoolExecutor
@@ -44,10 +43,7 @@ def export_worker_count(run_count: int) -> int:
     """
     if run_count < PARALLEL_FROM_RUN_COUNT:
         return 1
-    available = os.process_cpu_count()
-    if available is None:
-        return 1
-    return max(1, min(MAX_WORKER_PROCESSES, available))
+    return max(1, min(MAX_WORKER_PROCESSES, multiprocessing.cpu_count()))
 
 
 def rows_by_run(
