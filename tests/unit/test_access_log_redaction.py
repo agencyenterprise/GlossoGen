@@ -1,4 +1,5 @@
-"""The server keeps `?token=` credentials out of uvicorn's access log.
+"""The server keeps `?token=` credentials and export download tokens out of uvicorn's
+access log.
 
 The browser sends its session token as a query parameter on event-stream requests,
 and uvicorn logs each request's path with its query string. The first test does
@@ -20,7 +21,7 @@ from uvicorn.protocols.http.h11_impl import H11Protocol
 from uvicorn.protocols.http.httptools_impl import HttpToolsProtocol
 from uvicorn.server import ServerState
 
-from glossogen.server.access_log_redaction import REDACTED_VALUE, redact_query_credentials
+from glossogen.server.access_log_redaction import REDACTED_VALUE, redact_credentials
 
 _SECRET = "eyJhbGciOiJSUzI1NiJ9.session-claims.signature"
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
@@ -138,7 +139,10 @@ async def test_access_log_omits_the_query_token(
         ),
         ("/api/x?tokens=kept&my_token=kept", "/api/x?tokens=kept&my_token=kept"),
         ("/api/x?token", "/api/x?token"),
+        (f"/api/export-files/{_SECRET}", f"/api/export-files/{REDACTED_VALUE}"),
+        (f"/api/export-files/{_SECRET}?a=1", f"/api/export-files/{REDACTED_VALUE}?a=1"),
+        ("/api/g/lab/runs/export/jobs/abc", "/api/g/lab/runs/export/jobs/abc"),
     ],
 )
-def test_redact_query_credentials(path: str, expected: str) -> None:
-    assert redact_query_credentials(path_with_query=path) == expected
+def test_redact_credentials(path: str, expected: str) -> None:
+    assert redact_credentials(path_with_query=path) == expected

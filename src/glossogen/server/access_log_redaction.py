@@ -5,6 +5,9 @@ session token as a `?token=` query parameter, and the identity middleware accept
 any bearer there. uvicorn's access log writes each request's path with its query
 string, so without this filter every such token lands in the log in the clear.
 
+A finished export's download path carries its token as the last path segment, so
+the filter replaces that segment too.
+
 The filter covers the HTTP access log only. uvicorn logs a WebSocket handshake's
 path and query on `uvicorn.error` instead; the server has no WebSocket routes, and
 one that accepted `?token=` would need that logger redacted too.
@@ -13,6 +16,8 @@ one that accepted `?token=` would need that logger redacted too.
 import logging
 import urllib.parse
 
+from glossogen.server.runs.export_jobs import EXPORT_FILE_PATH_PREFIX
+
 REDACTED_VALUE = "[redacted]"
 
 _CREDENTIAL_QUERY_PARAMETERS = frozenset({"token"})
@@ -20,8 +25,8 @@ _ACCESS_LOGGER_NAME = "uvicorn.access"
 _ACCESS_LOG_PATH_ARG_INDEX = 2
 
 
-class RedactQueryCredentials(logging.Filter):
-    """Replace credential query-parameter values in uvicorn access-log records.
+class RedactCredentials(logging.Filter):
+    """Replace the credentials in the path of uvicorn access-log records.
 
     uvicorn logs each request as ``(client_addr, method, path_with_query,
     http_version, status)`` arguments. The filter rewrites the path argument and
@@ -36,7 +41,7 @@ class RedactQueryCredentials(logging.Filter):
         path = args[_ACCESS_LOG_PATH_ARG_INDEX]
         if not isinstance(path, str):
             return True
-        redacted = redact_query_credentials(path_with_query=path)
+        redacted = redact_credentials(path_with_query=path)
         if redacted == path:
             return True
         record.args = (
@@ -45,16 +50,19 @@ class RedactQueryCredentials(logging.Filter):
         return True
 
 
-def redact_query_credentials(path_with_query: str) -> str:
-    """Return the path with each credential parameter's value replaced.
+def redact_credentials(path_with_query: str) -> str:
+    """Return the path with an export download token and each credential parameter's
+    value replaced.
 
     Parameter names are compared after percent-decoding, as Starlette does when the
     middleware reads them, so ``%74oken=`` is redacted too. Every other parameter
     keeps its original spelling.
     """
     path, separator, query = path_with_query.partition("?")
+    if path.startswith(EXPORT_FILE_PATH_PREFIX):
+        path = f"{EXPORT_FILE_PATH_PREFIX}{REDACTED_VALUE}"
     if not separator:
-        return path_with_query
+        return path
     pairs: list[str] = []
     for pair in query.split("&"):
         name, equals, _value = pair.partition("=")
@@ -74,6 +82,6 @@ def redact_credentials_in_access_log() -> None:
     plain `uvicorn` command alike.
     """
     access_logger = logging.getLogger(_ACCESS_LOGGER_NAME)
-    if any(isinstance(existing, RedactQueryCredentials) for existing in access_logger.filters):
+    if any(isinstance(existing, RedactCredentials) for existing in access_logger.filters):
         return
-    access_logger.addFilter(RedactQueryCredentials())
+    access_logger.addFilter(RedactCredentials())
