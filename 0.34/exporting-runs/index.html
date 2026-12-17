@@ -2348,7 +2348,7 @@ reliably holds.</p>
 </tr>
 <tr>
 <td><code>GET /api/g/{slug}/runs/export/jobs/{job_id}</code></td>
-<td>the job's status: <code>queued</code>, <code>building</code>, <code>ready</code> or <code>failed</code>, with the error when it failed and the <code>download_path</code> when it is ready</td>
+<td>the job's status: <code>queued</code>, <code>building</code>, <code>ready</code> or <code>failed</code>, with the progress while it builds, the error when it failed and the <code>download_path</code> when it is ready</td>
 </tr>
 <tr>
 <td><code>GET /api/export-files/{token}</code></td>
@@ -2366,7 +2366,10 @@ exactly what the download produces.</p>
 response after about five minutes, and an export of a few thousand runs can take
 longer than that to build. The client polls the job every few seconds. When the job
 is <code>ready</code>, its status carries a <code>download_path</code>, and the client downloads the file
-from there. The server cancels a build that nobody has polled
+from there. While the job is <code>building</code>, its status carries a <code>progress</code> once the
+build starts reading runs: how many of the selected runs it has read, and for a
+table export which table it is writing. The Export dialog shows it on the button.
+The server cancels a build that nobody has polled
 for 3 minutes. It deletes a finished file 30 minutes after the build ends. At most
 2 builds run at once, and later jobs wait as <code>queued</code>. Jobs are held in the server
 process, so a restart drops them, and polling a dropped job answers 404.</p>
