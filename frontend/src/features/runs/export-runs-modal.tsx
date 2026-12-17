@@ -1,13 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Inbox, ListChecks, Loader2, X } from "lucide-react";
 import { Modal } from "@/shared/components/ui/modal";
-import { downloadAuthenticatedFile } from "@/shared/lib/api-client";
+import { api } from "@/shared/lib/api-client";
+import { apiError } from "@/shared/lib/api-error";
 import { cn } from "@/shared/lib/cn";
 import type { components } from "@/types/api.gen";
-import { formatBytes } from "./format";
+import { formatBytes, formatDuration } from "./format";
+import {
+  discardExportJob,
+  downloadExportJobFile,
+  waitForExportJob,
+  type ExportJobStatus,
+} from "./run-export-job";
 import { describeKnobFilter } from "./knob-filter-encoding";
 import { useRunExportSelection, type RunExportFilters } from "./run-export-selection-context";
 import { useExportPreview } from "./use-export-preview";
@@ -227,6 +234,24 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
   const [seededFrom, setSeededFrom] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [progress, setProgress] = useState<{ received: number; total: number | null } | null>(null);
+  const [jobStatus, setJobStatus] = useState<ExportJobStatus | null>(null);
+  // The job being built or downloaded, so closing the dialog can stop it.
+  const runningJob = useRef<{ jobId: string | null; abort: AbortController } | null>(null);
+
+  const stopRunningJob = useCallback(() => {
+    const running = runningJob.current;
+    runningJob.current = null;
+    if (running === null) return;
+    running.abort.abort();
+    if (running.jobId !== null) void discardExportJob(running.jobId);
+  }, []);
+
+  useEffect(() => stopRunningJob, [stopRunningJob]);
+
+  const close = () => {
+    stopRunningJob();
+    onClose();
+  };
 
   const [knownMissing, setKnownMissing] = useState<ReadonlySet<string>>(new Set());
 
@@ -327,50 +352,44 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
   const messageRows = preview?.message_row_count ?? 0;
   const roundContextRows = preview?.round_context_row_estimate ?? 0;
 
-  const exportMutation = useMutation({
-    mutationFn: async () => {
-      setProgress(null);
-      const onProgress = (received: number, total: number | null) =>
-        setProgress({ received, total });
-
-      if (tab === "raw") {
-        const body: components["schemas"]["RawExportRequest"] = {
-          selection,
-          include_logs: includeLogs,
-          trajectory_format: trajectoryFormat,
-        };
-        await downloadAuthenticatedFile({
-          path: "/api/g/{group_slug}/runs/export/raw",
-          searchParams: new URLSearchParams(),
-          fallbackFilename: "glossogen_runs.zip",
-          method: "POST",
-          jsonBody: body,
-          onProgress,
-        });
-        return;
-      }
-
-      const frameList = enabledFrames;
-      const body: components["schemas"]["TableExportRequest"] = {
+  const startExportJob = async (): Promise<ExportJobStatus> => {
+    if (tab === "raw") {
+      const { data, error } = await api.POST("/api/g/{group_slug}/runs/export/raw", {
+        body: { selection, include_logs: includeLogs, trajectory_format: trajectoryFormat },
+      });
+      if (error) throw apiError(error, "Could not start this export");
+      return data;
+    }
+    const { data, error } = await api.POST("/api/g/{group_slug}/runs/export/tables", {
+      body: {
         selection,
-        frames: frameList,
+        frames: enabledFrames,
         columns: [...columnKeys],
         metrics: [...metricNames],
         repeat_run_columns: repeatRunColumns,
         include_metric_summaries: includeMetricSummaries,
         file_format: fileFormat,
-      };
-      await downloadAuthenticatedFile({
-        path: "/api/g/{group_slug}/runs/export/tables",
-        searchParams: new URLSearchParams(),
-        fallbackFilename:
-          frameList.length > 1 ? `glossogen_${fileFormat}.zip` : `${frameList[0]}.${fileFormat}`,
-        method: "POST",
-        jsonBody: body,
-        onProgress,
-      });
+      },
+    });
+    if (error) throw apiError(error, "Could not start this export");
+    return data;
+  };
+
+  const exportMutation = useMutation({
+    mutationFn: async () => {
+      setProgress(null);
+      setJobStatus(null);
+      const running = { jobId: null as string | null, abort: new AbortController() };
+      runningJob.current = running;
+      const started = await startExportJob();
+      running.jobId = started.job_id;
+      const ready = await waitForExportJob(started, setJobStatus, running.abort.signal);
+      await downloadExportJobFile(ready, (received, total) => setProgress({ received, total }));
+      runningJob.current = null;
+      void discardExportJob(ready.job_id);
     },
     onSuccess: onClose,
+    onError: stopRunningJob,
   });
 
   // A table nothing would fill is offered as disabled with the reason, rather
@@ -405,7 +424,12 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
 
   const submitLabel = () => {
     if (!exportMutation.isPending) return "Export";
-    if (progress === null) return "Preparing...";
+    if (progress === null) {
+      if (jobStatus?.state === "queued") return "Waiting for other exports...";
+      if (jobStatus?.state === "building")
+        return `Building ${formatDuration(jobStatus.elapsed_seconds)}`;
+      return "Preparing...";
+    }
     if (progress.total === null) return `Downloading ${formatBytes(progress.received)}`;
     const percent = Math.round((progress.received / progress.total) * 100);
     return `Downloading ${percent}%`;
@@ -424,12 +448,12 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
       width="3xl"
       panelClassName="flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden"
       panelId={null}
-      onClose={onClose}
+      onClose={close}
     >
       <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-2.5">
         <h2 className="text-sm font-semibold">Export runs</h2>
         <button
-          onClick={onClose}
+          onClick={close}
           aria-label="Close"
           className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
@@ -788,7 +812,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
       <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
         <button
           type="button"
-          onClick={onClose}
+          onClick={close}
           className="rounded-md border border-border px-3 py-1 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           Cancel

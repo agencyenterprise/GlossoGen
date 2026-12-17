@@ -1363,7 +1363,7 @@
     "/api/g/{group_slug}/runs/export/raw": {
       "post": {
         "summary": "Export Runs Raw",
-        "description": "Export the selected runs' folders as one zip.",
+        "description": "Start a job exporting the selected runs' folders as one zip.",
         "operationId": "export_runs_raw_api_g__group_slug__runs_export_raw_post",
         "requestBody": {
           "content": {
@@ -1376,13 +1376,14 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "Zip of the selected run folders, nested per scenario and run.",
+          "202": {
+            "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
-              },
-              "application/zip": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ExportJobStatus"
+                }
+              }
             }
           },
           "422": {
@@ -1401,7 +1402,7 @@
     "/api/g/{group_slug}/runs/export/tables": {
       "post": {
         "summary": "Export Runs Tables",
-        "description": "Export the selected runs as CSV or Parquet tables.",
+        "description": "Start a job exporting the selected runs as CSV or Parquet tables.\n\nThe job's file is one bare table when a single table was asked for, otherwise a\nzip of them plus the ``columns`` legend.",
         "operationId": "export_runs_tables_api_g__group_slug__runs_export_tables_post",
         "requestBody": {
           "content": {
@@ -1414,8 +1415,119 @@
           "required": true
         },
         "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/g/{group_slug}/runs/export/jobs/{job_id}": {
+      "get": {
+        "summary": "Export Job Status",
+        "description": "Report an export job's progress; polling is what keeps its build running.",
+        "operationId": "export_job_status_api_g__group_slug__runs_export_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
           "200": {
-            "description": "One CSV or Parquet file when a single table was asked for, otherwise a zip of them.",
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancel Export Job",
+        "description": "Cancel an export job and delete its file.",
+        "operationId": "cancel_export_job_api_g__group_slug__runs_export_jobs__job_id__delete",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/g/{group_slug}/runs/export/jobs/{job_id}/file": {
+      "get": {
+        "summary": "Export Job File",
+        "description": "Send a finished export job's file.",
+        "operationId": "export_job_file_api_g__group_slug__runs_export_jobs__job_id__file_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The finished export: a zip, or one CSV or Parquet file when a single table was asked for.",
             "content": {
               "application/json": {
                 "schema": {}
@@ -5106,6 +5218,69 @@
         ],
         "title": "ExportFrame",
         "description": "One table shape an export can emit."
+      },
+      "ExportJobState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "building",
+          "ready",
+          "failed"
+        ],
+        "title": "ExportJobState",
+        "description": "Where an export job is: waiting for a build slot, building, or finished."
+      },
+      "ExportJobStatus": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExportJobState"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "elapsed_seconds": {
+            "type": "number",
+            "title": "Elapsed Seconds"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "state",
+          "filename",
+          "elapsed_seconds",
+          "size_bytes",
+          "error"
+        ],
+        "title": "ExportJobStatus",
+        "description": "What a client polling an export job is told."
       },
       "ExportMetricColumn": {
         "properties": {

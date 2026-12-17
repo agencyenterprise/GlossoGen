@@ -2,22 +2,22 @@
 
 The handlers are called directly with a stubbed selection resolver rather than
 through the app, because everything under test here is downstream of resolution:
-which status code a bad request gets, whether one table comes back as a bare CSV or
-a zip, and whether the response declares its length. Resolution itself is group
+which status code a bad request gets, which requests start a job that then fails,
+and whether one table comes back as a bare CSV or a zip. Resolution itself is group
 scoping plus the shared filter helpers, covered in `test_listing_filters`.
 
 The ceilings are patched down rather than fed real cohorts, so the tests state the
 rule instead of depending on how much data happens to be on the machine.
 """
 
-import io
+import uuid
 import zipfile
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi import HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import ValidationError
 
 from glossogen.evaluation.reports.evaluation_report import EvaluationReport
@@ -37,7 +37,14 @@ from glossogen.run_export.run_selection_resolution import ResolvedSelection
 from glossogen.run_storage.knob_filter import KnobFilterValueError, parse_knob_filter
 from glossogen.run_storage.run_summary_models import AgentModelSummary, PlayedModel, RunSummary
 from glossogen.scenario_contract.measurement import Measurement, RoundObservation
+from glossogen.server.identity.identity_model import Identity
 from glossogen.server.runs import multi_export_router
+from glossogen.server.runs.export_jobs import (
+    ExportJob,
+    ExportJobState,
+    ExportJobStatus,
+    ExportJobStore,
+)
 from glossogen.server.runs.multi_export_router import (
     export_runs_raw,
     export_runs_tables,
@@ -151,6 +158,37 @@ def stub_resolution(
 # would, resolving the selection against the active group, is stubbed above.
 REQUEST = Request(scope={"type": "http", "method": "POST", "headers": []})
 
+JOB_GROUP_ID = uuid.UUID(int=1)
+JOB_USER_ID = "user"
+
+
+def job_request(job_dir: Path) -> Request:
+    """A request whose app keeps export jobs in ``job_dir``, made by a signed-in user."""
+    app = FastAPI()
+    app.state.export_jobs = ExportJobStore(clock=lambda: 0.0, directory=job_dir)
+    request = Request(
+        scope={"type": "http", "method": "POST", "headers": [], "app": app, "state": {}}
+    )
+    request.state.identity = Identity(
+        user_id=JOB_USER_ID, active_group_id=JOB_GROUP_ID, is_local_mode=False
+    )
+    return request
+
+
+async def finished_job(request: Request, status: ExportJobStatus) -> ExportJob:
+    """Wait for the job ``status`` names to end, and return it.
+
+    The test waits on the build's task rather than polling, so nothing depends on how
+    long the build takes.
+    """
+    job = request.app.state.export_jobs.job_for(
+        job_id=status.job_id, group_id=JOB_GROUP_ID, user_id=JOB_USER_ID
+    )
+    assert job is not None
+    assert job.task is not None
+    await job.task
+    return job
+
 
 def test_a_selection_saved_before_knob_filtering_still_reads() -> None:
     """`knob` is the one field here with a default, and this is why.
@@ -211,19 +249,6 @@ def csv_request(
     )
 
 
-async def body_of(response: StreamingResponse) -> bytes:
-    """Drain a streaming response.
-
-    The iterator is typed as yielding str or bytes, and these responses only ever
-    yield bytes, so a str would mean the archive path changed underneath this.
-    """
-    collected = bytearray()
-    async for chunk in response.body_iterator:
-        assert isinstance(chunk, bytes)
-        collected.extend(chunk)
-    return bytes(collected)
-
-
 # --- what the endpoints refuse --------------------------------------------------
 
 
@@ -252,37 +277,39 @@ async def test_a_csv_export_naming_no_columns_is_refused(
     assert raised.value.status_code == 422
 
 
-async def test_a_csv_export_naming_a_column_the_selection_lacks_is_refused(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+async def test_a_csv_export_naming_a_column_the_selection_lacks_fails(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A column no run fills would come back empty, with nothing saying why."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    with pytest.raises(HTTPException) as raised:
-        await export_runs_tables(
-            body=csv_request(
-                frames=[ExportFrame.RUN_LEVEL],
-                columns=["status", "knob.round_cuont", "label.bugdet"],
-                metrics=[],
-            ),
-            request=REQUEST,
-        )
-    assert raised.value.status_code == 422
-    assert "Unknown column(s): knob.round_cuont, label.bugdet" in str(raised.value.detail)
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_tables(
+        body=csv_request(
+            frames=[ExportFrame.RUN_LEVEL],
+            columns=["status", "knob.round_cuont", "label.bugdet"],
+            metrics=[],
+        ),
+        request=request,
+    )
+    job = await finished_job(request=request, status=status)
+    assert job.state == ExportJobState.FAILED
+    assert "Unknown column(s): knob.round_cuont, label.bugdet" in str(job.error)
 
 
-async def test_a_csv_export_naming_a_metric_no_report_carries_is_refused(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+async def test_a_csv_export_naming_a_metric_no_report_carries_fails(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    with pytest.raises(HTTPException) as raised:
-        await export_runs_tables(
-            body=csv_request(
-                frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=["round_succes"]
-            ),
-            request=REQUEST,
-        )
-    assert raised.value.status_code == 422
-    assert "round_succes" in str(raised.value.detail)
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_tables(
+        body=csv_request(
+            frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=["round_succes"]
+        ),
+        request=request,
+    )
+    job = await finished_job(request=request, status=status)
+    assert job.state == ExportJobState.FAILED
+    assert "round_succes" in str(job.error)
 
 
 def stub_resolution_refusing_a_knob_value(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -355,53 +382,60 @@ async def test_a_download_naming_a_run_that_does_not_resolve_is_refused(
     assert f"{SCENARIO}/999" in str(raised.value.detail)
 
 
-async def test_a_csv_export_over_the_byte_ceiling_is_refused(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+async def test_a_csv_export_over_the_byte_ceiling_fails(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Counted while writing, and nothing has been sent when it trips."""
+    """Counted while writing; the job fails and leaves nothing to download."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
     monkeypatch.setattr(export_limits, "MAX_TABLE_EXPORT_BYTES", 1)
-    with pytest.raises(HTTPException) as raised:
-        await export_runs_tables(
-            body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
-            request=REQUEST,
-        )
-    assert raised.value.status_code == 413
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_tables(
+        body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
+        request=request,
+    )
+    job = await finished_job(request=request, status=status)
+    assert job.state == ExportJobState.FAILED
+    assert "to download" in str(job.error)
+    assert not job.path.exists()
 
 
-async def test_a_parquet_export_over_the_byte_ceiling_is_refused(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+async def test_a_parquet_export_over_the_byte_ceiling_fails(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Counted after each batch written into the zip."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
     monkeypatch.setattr(export_limits, "MAX_TABLE_EXPORT_BYTES", 1)
     body = csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[])
-    with pytest.raises(HTTPException) as raised:
-        await export_runs_tables(
-            body=body.model_copy(update={"file_format": TableFileFormat.PARQUET}),
-            request=REQUEST,
-        )
-    assert raised.value.status_code == 413
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_tables(
+        body=body.model_copy(update={"file_format": TableFileFormat.PARQUET}),
+        request=request,
+    )
+    job = await finished_job(request=request, status=status)
+    assert job.state == ExportJobState.FAILED
+    assert "to download" in str(job.error)
+    assert not job.path.exists()
 
 
-async def test_a_parquet_export_over_the_scratch_ceiling_is_refused(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+async def test_a_parquet_export_over_the_scratch_ceiling_fails(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Counted while the rows are typed, before any Parquet is written."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
     monkeypatch.setattr(export_limits, "MAX_TABLE_SCRATCH_BYTES", 1)
     body = csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[])
-    with pytest.raises(HTTPException) as raised:
-        await export_runs_tables(
-            body=body.model_copy(update={"file_format": TableFileFormat.PARQUET}),
-            request=REQUEST,
-        )
-    assert raised.value.status_code == 413
-    assert "before compression" in str(raised.value.detail)
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_tables(
+        body=body.model_copy(update={"file_format": TableFileFormat.PARQUET}),
+        request=request,
+    )
+    job = await finished_job(request=request, status=status)
+    assert job.state == ExportJobState.FAILED
+    assert "before compression" in str(job.error)
 
 
-async def test_a_raw_export_over_the_byte_ceiling_is_refused(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+async def test_a_raw_export_over_the_byte_ceiling_fails(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Sized before building, so the refusal costs no compression."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
@@ -411,29 +445,35 @@ async def test_a_raw_export_over_the_byte_ceiling_is_refused(
         include_logs=False,
         trajectory_format=None,
     )
-    with pytest.raises(HTTPException) as raised:
-        await export_runs_raw(body=body, request=REQUEST)
-    assert raised.value.status_code == 413
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_raw(body=body, request=request)
+    job = await finished_job(request=request, status=status)
+    assert job.state == ExportJobState.FAILED
+    assert "The limit is" in str(job.error)
+    assert not job.path.exists()
 
 
 # --- the shape of an answer -----------------------------------------------------
 
 
 async def test_one_table_comes_back_as_a_bare_csv(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A double-click on it opens a spreadsheet, which a zip does not."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    response = await export_runs_tables(
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_tables(
         body=csv_request(
             frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=["round_success"]
         ),
-        request=REQUEST,
+        request=request,
     )
-    assert response.media_type == "text/csv"
-    assert "run_level_" in response.headers["content-disposition"]
+    job = await finished_job(request=request, status=status)
+    assert job.state == ExportJobState.READY
+    assert job.media_type == "text/csv"
+    assert job.filename.startswith("run_level_")
 
-    lines = (await body_of(response)).decode().splitlines()
+    lines = job.path.read_text().splitlines()
     assert lines[0] == (
         "run_id,scenario_name,status,metric.round_success,metric_rounds.round_success"
     )
@@ -441,39 +481,41 @@ async def test_one_table_comes_back_as_a_bare_csv(
 
 
 async def test_several_tables_come_back_as_a_zip_with_the_legend(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """The legend is what explains a blank cell, so it travels with the tables."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    response = await export_runs_tables(
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_tables(
         body=csv_request(
             frames=[ExportFrame.RUN_LEVEL, ExportFrame.ROUND_LEVEL],
             columns=["status"],
             metrics=["round_success"],
         ),
-        request=REQUEST,
+        request=request,
     )
-    assert response.media_type == "application/zip"
+    job = await finished_job(request=request, status=status)
+    assert job.media_type == "application/zip"
 
-    with zipfile.ZipFile(io.BytesIO(await body_of(response))) as archive:
+    with zipfile.ZipFile(job.path) as archive:
         assert sorted(archive.namelist()) == ["columns.csv", "round_level.csv", "run_level.csv"]
 
 
-async def test_a_download_declares_its_length(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+async def test_a_finished_job_reports_the_size_of_its_file(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Without it a browser cannot tell a truncated transfer from a complete one."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
-    response = await export_runs_tables(
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_tables(
         body=csv_request(frames=[ExportFrame.RUN_LEVEL], columns=["status"], metrics=[]),
-        request=REQUEST,
+        request=request,
     )
-    declared = int(response.headers["content-length"])
-    assert declared == len(await body_of(response))
+    job = await finished_job(request=request, status=status)
+    assert job.size_bytes == job.path.stat().st_size
 
 
 async def test_the_raw_zip_nests_each_run_under_its_scenario(
-    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Extracting at the runs directory reproduces the tree."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
@@ -482,9 +524,11 @@ async def test_the_raw_zip_nests_each_run_under_its_scenario(
         include_logs=False,
         trajectory_format=None,
     )
-    response = await export_runs_raw(body=body, request=REQUEST)
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_raw(body=body, request=request)
+    job = await finished_job(request=request, status=status)
 
-    with zipfile.ZipFile(io.BytesIO(await body_of(response))) as archive:
+    with zipfile.ZipFile(job.path) as archive:
         names = set(archive.namelist())
     assert f"{SCENARIO}/1777638061/{SCENARIO}.jsonl" in names
     assert f"{SCENARIO}/1777638061/{SCENARIO}_debug.jsonl" not in names

@@ -491,7 +491,7 @@ export interface paths {
         put?: never;
         /**
          * Export Runs Raw
-         * @description Export the selected runs' folders as one zip.
+         * @description Start a job exporting the selected runs' folders as one zip.
          */
         post: operations["export_runs_raw_api_g__group_slug__runs_export_raw_post"];
         delete?: never;
@@ -511,9 +511,56 @@ export interface paths {
         put?: never;
         /**
          * Export Runs Tables
-         * @description Export the selected runs as CSV or Parquet tables.
+         * @description Start a job exporting the selected runs as CSV or Parquet tables.
+         *
+         *     The job's file is one bare table when a single table was asked for, otherwise a
+         *     zip of them plus the ``columns`` legend.
          */
         post: operations["export_runs_tables_api_g__group_slug__runs_export_tables_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/g/{group_slug}/runs/export/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Job Status
+         * @description Report an export job's progress; polling is what keeps its build running.
+         */
+        get: operations["export_job_status_api_g__group_slug__runs_export_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Export Job
+         * @description Cancel an export job and delete its file.
+         */
+        delete: operations["cancel_export_job_api_g__group_slug__runs_export_jobs__job_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/g/{group_slug}/runs/export/jobs/{job_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Job File
+         * @description Send a finished export job's file.
+         */
+        get: operations["export_job_file_api_g__group_slug__runs_export_jobs__job_id__file_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2225,6 +2272,29 @@ export interface components {
          * @enum {string}
          */
         ExportFrame: "run_level" | "round_level" | "agent_level" | "message_level" | "round_context";
+        /**
+         * ExportJobState
+         * @description Where an export job is: waiting for a build slot, building, or finished.
+         * @enum {string}
+         */
+        ExportJobState: "queued" | "building" | "ready" | "failed";
+        /**
+         * ExportJobStatus
+         * @description What a client polling an export job is told.
+         */
+        ExportJobStatus: {
+            /** Job Id */
+            job_id: string;
+            state: components["schemas"]["ExportJobState"];
+            /** Filename */
+            filename: string;
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /** Size Bytes */
+            size_bytes: number | null;
+            /** Error */
+            error: string | null;
+        };
         /**
          * ExportMetricColumn
          * @description One evaluator metric an export can carry.
@@ -5539,14 +5609,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Zip of the selected run folders, nested per scenario and run. */
-            200: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
-                    "application/zip": unknown;
+                    "application/json": components["schemas"]["ExportJobStatus"];
                 };
             };
             /** @description Validation Error */
@@ -5573,7 +5642,98 @@ export interface operations {
             };
         };
         responses: {
-            /** @description One CSV or Parquet file when a single table was asked for, otherwise a zip of them. */
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_job_status_api_g__group_slug__runs_export_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_export_job_api_g__group_slug__runs_export_jobs__job_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_job_file_api_g__group_slug__runs_export_jobs__job_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The finished export: a zip, or one CSV or Parquet file when a single table was asked for. */
             200: {
                 headers: {
                     [name: string]: unknown;

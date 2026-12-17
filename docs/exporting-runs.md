@@ -347,20 +347,32 @@ tables, not columns. Use the REST endpoint to pick columns.
 
 ## REST
 
-All three are POSTs, because a selection can carry hundreds of run ids and a
-column list a hundred keys, which is more than a query string reliably holds.
+The preview and the two downloads are POSTs, because a selection can carry hundreds
+of run ids and a column list a hundred keys. That is more than a query string
+reliably holds.
 
 | Endpoint | Returns |
 |---|---|
 | `POST /api/g/{slug}/runs/export/preview` | JSON: run count, scenarios, available columns and metrics with per-column coverage, row counts per metric, and the limits |
-| `POST /api/g/{slug}/runs/export/tables` | one CSV or Parquet file, or a zip of tables plus the legend |
-| `POST /api/g/{slug}/runs/export/raw` | zip of the run folders |
+| `POST /api/g/{slug}/runs/export/tables` | 202 and a job that builds one CSV or Parquet file, or a zip of tables plus the legend |
+| `POST /api/g/{slug}/runs/export/raw` | 202 and a job that builds a zip of the run folders |
+| `GET /api/g/{slug}/runs/export/jobs/{job_id}` | the job's status: `queued`, `building`, `ready` or `failed`, with the error when it failed |
+| `GET /api/g/{slug}/runs/export/jobs/{job_id}/file` | the finished file, once the job is `ready` |
+| `DELETE /api/g/{slug}/runs/export/jobs/{job_id}` | stops the build and deletes the file |
 
 The preview and the downloads share one selection model, so the preview describes
 exactly what the download produces.
 
+A download answers with a job instead of the file. A browser stops waiting for a
+response after about five minutes, and an export of a few thousand runs can take
+longer than that to build. The client polls the job every few seconds and fetches
+the file when the job is `ready`. The server cancels a build that nobody has polled
+for 3 minutes. It deletes a finished file 30 minutes after the build ends. At most
+2 builds run at once, and later jobs wait as `queued`. Jobs are held in the server
+process, so a restart drops them, and polling a dropped job answers 404.
+
 ```bash
-curl -X POST "$API/api/g/local/runs/export/tables" -H 'content-type: application/json' -d '{
+job=$(curl -s -X POST "$API/api/g/local/runs/export/tables" -H 'content-type: application/json' -d '{
   "selection": {"kind":"filters","scenario":["veyru"],"labels":["baseline_oss"],
                 "run_id_contains":null,"status":null,"contains_agent_id":null,
                 "knob":["round_time_budget_seconds>=200"]},
@@ -370,11 +382,16 @@ curl -X POST "$API/api/g/local/runs/export/tables" -H 'content-type: application
   "repeat_run_columns": false,
   "include_metric_summaries": false,
   "file_format": "csv"
-}' -o run_level.csv
+}' | jq -r .job_id)
+until curl -s "$API/api/g/local/runs/export/jobs/$job" | jq -e '.state == "ready" or .state == "failed"'; do
+  sleep 2
+done
+curl -s "$API/api/g/local/runs/export/jobs/$job/file" -o run_level.csv
 ```
 
-A download refuses a selection that matches no runs, and a column or metric name
-the preview does not offer for it, with a 422. An explicit id that no longer resolves shows up on the preview, and a
+A download refuses a selection that matches no runs with a 422. A column or metric
+name that the preview does not offer for the selection fails the job, with the
+names in the job's error. An explicit id that no longer resolves shows up on the preview, and a
 download refuses it with a 404. Refusing is the safer failure: a table with one row fewer
 than asked for looks exactly like a correct one. The Export dialog drops such ids
 from the request and reports how many, leaving the 404 for a run deleted between
@@ -402,9 +419,9 @@ delivered, and one cohort's `round_level.csv` alone reaches 273 MiB, which is a
 large object for a browser tab to hold. Anything near that belongs on the CLI.
 The raw ceiling does apply to the CLI.
 
-Past any ceiling the download refuses, naming which limit and what to change. The
+Past any ceiling the job fails, and its error names which limit and what to change. The
 preview still answers, and reports all three limits so an interface quotes the
-value the endpoint enforces. The archive is built into a temporary file under
+value the endpoint enforces. The job builds its file as a temporary file under
 `TMPDIR`. Point that at a larger volume if the default is small.
 
 ## What the raw zip holds
