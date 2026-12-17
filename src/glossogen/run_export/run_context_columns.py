@@ -19,11 +19,11 @@ from glossogen.run_export.knob_flattening import knob_cells_by_key
 from glossogen.run_export.label_value_columns import label_cells_by_key
 from glossogen.run_export.lineage_columns import lineage_cells
 from glossogen.run_export.run_metadata_columns import IDENTITY_COLUMNS, run_metadata_cells
+from glossogen.run_storage.run_summary_models import RunSummary
 
 
-def run_context_cells(record: ExportRunRecord) -> dict[str, str]:
+def run_context_cells(summary: RunSummary) -> dict[str, str]:
     """Return every non-metric cell for one run, keyed by column name."""
-    summary = record.summary
     cells = run_metadata_cells(summary=summary)
     cells.update(knob_cells_by_key(scenario_config=summary.scenario_config))
     cells.update(label_cells_by_key(labels=summary.labels))
@@ -51,22 +51,22 @@ def run_context_prefix(
     repeat_run_columns: bool,
 ) -> list[str]:
     """Return one run's cells for the columns ``run_context_header`` names, in its order."""
-    context = run_context_cells(record=record)
+    context = run_context_cells(summary=record.summary)
     return [
         context.get(key, "")
         for key in run_context_header(columns=columns, repeat_run_columns=repeat_run_columns)
     ]
 
 
-def collect_context_keys(records: Iterable[ExportRunRecord]) -> dict[str, int]:
+def collect_context_keys(summaries: Iterable[RunSummary]) -> dict[str, int]:
     """Return every available context column and how many runs have a value in it.
 
     A column counts a run only when that run's cell is non-empty, so the count
     reads as coverage, not as presence of the key.
     """
     coverage: dict[str, int] = {}
-    for record in records:
-        for key, text in run_context_cells(record=record).items():
+    for summary in summaries:
+        for key, text in run_context_cells(summary=summary).items():
             filled = 0
             if text != "":
                 filled = 1

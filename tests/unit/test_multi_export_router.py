@@ -23,7 +23,7 @@ from pydantic import ValidationError
 from glossogen.evaluation.reports.evaluation_report import EvaluationReport
 from glossogen.llm.judge_cost import EvaluationCost, EvaluationTokenUsage
 from glossogen.models.event import RunStatus
-from glossogen.run_export import export_limits
+from glossogen.run_export import export_limits, report_digest
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_request_models import (
     ExplicitRunSelection,
@@ -34,8 +34,15 @@ from glossogen.run_export.export_request_models import (
     TableExportRequest,
     TableFileFormat,
 )
+from glossogen.run_export.export_run_record import (
+    ExportRunRecord,
+    load_export_run_record,
+    load_export_run_records,
+)
+from glossogen.run_export.report_digest import load_preview_runs, preview_runs_of
 from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.run_selection_resolution import ResolvedSelection
+from glossogen.run_storage.archive_member_filter import included_run_files
 from glossogen.run_storage.knob_filter import KnobFilterValueError, parse_knob_filter
 from glossogen.run_storage.run_summary_models import AgentModelSummary, PlayedModel, RunSummary
 from glossogen.scenario_contract.measurement import Measurement, RoundObservation
@@ -48,6 +55,7 @@ from glossogen.server.runs.export_jobs import (
     ExportJobStore,
 )
 from glossogen.server.runs.multi_export_router import (
+    estimate_raw_export_size,
     export_runs_raw,
     export_runs_tables,
     preview_multi_run_export,
@@ -338,8 +346,6 @@ async def test_a_knob_value_that_cannot_be_compared_refuses_the_preview_with_422
         await preview_multi_run_export(
             body=ExportPreviewRequest(
                 selection=csv_request(frames=[], columns=[], metrics=[]).selection,
-                include_raw_size_estimate=False,
-                include_logs=False,
             ),
             request=REQUEST,
         )
@@ -503,8 +509,6 @@ async def test_the_preview_describes_the_columns_on_offer(
                 status=None,
                 contains_agent_id=None,
             ),
-            include_raw_size_estimate=False,
-            include_logs=False,
         ),
         request=REQUEST,
     )
@@ -513,37 +517,116 @@ async def test_the_preview_describes_the_columns_on_offer(
     assert "knob.round_count" in {column.key for column in preview.columns}
     assert "label.budget" in {column.key for column in preview.columns}
     assert [metric.metric_name for metric in preview.metrics] == ["round_success"]
-    assert preview.raw_bytes_estimate is None
 
 
-async def test_the_preview_sizes_the_raw_export_with_the_logs_setting(
+ALL_RUNS = FilterRunSelection(
+    kind="filters",
+    scenario=[],
+    labels=[],
+    run_id_contains=None,
+    knob=[],
+    status=None,
+    contains_agent_id=None,
+)
+
+
+def count_report_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record the run id of every report the preview parses."""
+    reads: list[str] = []
+
+    async def counting_load(summary: RunSummary) -> ExportRunRecord:
+        """Parse the report as the preview would, and note which run it was."""
+        reads.append(summary.run_id)
+        return await load_export_run_record(summary=summary)
+
+    monkeypatch.setattr(report_digest, "load_export_run_record", counting_load)
+    return reads
+
+
+async def test_a_repeat_preview_parses_no_report_that_has_not_changed(
     runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The estimate sits under the checkbox that changes it, so it has to move."""
     stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
+    reads = count_report_reads(monkeypatch=monkeypatch)
+    body = ExportPreviewRequest(selection=ALL_RUNS)
 
-    async def estimate(include_logs: bool) -> int:
-        """Ask the preview for a size with the given logs setting."""
-        preview = await preview_multi_run_export(
-            body=ExportPreviewRequest(
-                selection=FilterRunSelection(
-                    kind="filters",
-                    scenario=[],
-                    labels=[],
-                    run_id_contains=None,
-                    knob=[],
-                    status=None,
-                    contains_agent_id=None,
-                ),
-                include_raw_size_estimate=True,
-                include_logs=include_logs,
+    first = await preview_multi_run_export(body=body, request=REQUEST)
+    second = await preview_multi_run_export(body=body, request=REQUEST)
+
+    assert sorted(reads) == sorted(summary.run_id for summary in runs)
+    assert second == first
+
+
+async def test_a_preview_parses_a_report_again_once_it_is_rewritten(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
+    body = ExportPreviewRequest(selection=ALL_RUNS)
+    await preview_multi_run_export(body=body, request=REQUEST)
+
+    rewritten = REPORT.model_copy(
+        update={
+            "measurements": [
+                *REPORT.measurements,
+                REPORT.measurements[0].model_copy(update={"metric_name": "message_length"}),
+            ]
+        }
+    )
+    report_path = Path(runs[0].run_dir) / f"{SCENARIO}_report.json"
+    report_path.write_bytes(rewritten.model_dump_json().encode())
+    preview = await preview_multi_run_export(body=body, request=REQUEST)
+
+    runs_with_value = {metric.metric_name: metric.runs_with_value for metric in preview.metrics}
+    assert runs_with_value == {"message_length": 1, "round_success": 2}
+
+
+async def test_the_preview_reads_reports_as_the_export_does(
+    runs: list[RunSummary], tmp_path: Path
+) -> None:
+    """A report the export cannot parse is absent from the preview too."""
+    unreadable_dir = tmp_path / SCENARIO / "1777638063"
+    unreadable_dir.mkdir(parents=True)
+    (unreadable_dir / f"{SCENARIO}_report.json").write_text("{not json")
+    selected = [*runs, summary_for(run_dir=unreadable_dir, run_dir_name="1777638063")]
+
+    from_memo = await load_preview_runs(runs=selected)
+    from_records = preview_runs_of(records=await load_export_run_records(runs=selected))
+
+    assert from_memo == from_records
+    assert [run.report.has_report for run in from_memo] == [True, True, False]
+
+
+async def test_the_raw_size_counts_the_files_each_logs_setting_archives(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both sizes come from one walk, and each matches the files that setting archives."""
+    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
+    estimate = await estimate_raw_export_size(
+        body=ExportPreviewRequest(
+            selection=FilterRunSelection(
+                kind="filters",
+                scenario=[],
+                labels=[],
+                run_id_contains=None,
+                knob=[],
+                status=None,
+                contains_agent_id=None,
             ),
-            request=REQUEST,
-        )
-        assert preview.raw_bytes_estimate is not None
-        return preview.raw_bytes_estimate
+        ),
+        request=REQUEST,
+    )
 
-    assert await estimate(include_logs=True) > await estimate(include_logs=False)
+    def archived_bytes(include_logs: bool) -> int:
+        """The size of the files an archive with this logs setting carries."""
+        return sum(
+            path.stat().st_size
+            for summary in runs
+            for path in included_run_files(run_dir=Path(summary.run_dir), include_logs=include_logs)
+        )
+
+    assert estimate.bytes_with_logs == archived_bytes(include_logs=True)
+    assert estimate.bytes_without_logs == archived_bytes(include_logs=False)
+    assert estimate.bytes_with_logs > estimate.bytes_without_logs
 
 
 def _counted_frame(name: str, runs_read: int) -> CsvFrame:

@@ -82,11 +82,7 @@ async def preview(client: httpx.AsyncClient, selection: dict[str, Any]) -> httpx
     async with client:
         return await client.post(
             PREVIEW_URL,
-            json={
-                "selection": selection,
-                "include_raw_size_estimate": False,
-                "include_logs": False,
-            },
+            json={"selection": selection},
         )
 
 

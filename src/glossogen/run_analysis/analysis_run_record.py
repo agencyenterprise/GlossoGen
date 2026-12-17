@@ -95,7 +95,7 @@ def project_run_record(
     return AnalysisRunRecord(
         run_id=record.summary.run_id,
         has_report=record.report is not None,
-        dimensions=run_context_cells(record=record),
+        dimensions=run_context_cells(summary=record.summary),
         agents=[
             AnalysisAgent(
                 agent_id=agent.agent_id,

@@ -20,6 +20,7 @@ import csv
 import io
 import logging
 import shutil
+import tempfile
 import time
 import zipfile
 from collections.abc import Callable
@@ -32,10 +33,8 @@ from glossogen.atif_export.atif_trajectory_builder import (
 )
 from glossogen.atif_export.inspect_log_builder import (
     INSPECT_LOG_FILE_NAME,
-    InspectLog,
-    InspectSample,
+    InspectLogWriter,
     build_inspect_samples,
-    serialize_inspect_log,
 )
 from glossogen.atif_export.trajectory_format import TrajectoryFormat
 from glossogen.run_export.run_counter import RunCounter
@@ -48,6 +47,8 @@ logger = logging.getLogger(__name__)
 _MANIFEST_MEMBER_NAME = "manifest.csv"
 
 _ATIF_MEMBER_DIR = "atif"
+
+_SPOOL_COPY_CHUNK_BYTES = 1024 * 1024
 
 _ZIP_MIN_DATE_TIME: tuple[int, int, int, int, int, int] = (1980, 1, 1, 0, 0, 0)
 
@@ -137,15 +138,20 @@ def _add_atif_trajectories(
     return RunZipTally(file_count=len(trajectories), byte_count=byte_count)
 
 
-def _add_inspect_log(archive: zipfile.ZipFile, samples: list[InspectSample]) -> int:
-    """Write one Inspect-format log at the archive root and return its size in bytes."""
-    payload = serialize_inspect_log(log=InspectLog(samples=samples)).encode("utf-8")
+def _add_inspect_log(archive: zipfile.ZipFile, spool: IO[bytes]) -> int:
+    """Copy the Inspect log written to ``spool`` to the archive root, and return its size.
+
+    The copy goes in chunks, so the log is never held in memory whole.
+    """
+    size = spool.tell()
+    spool.seek(0)
     info = zipfile.ZipInfo(
         filename=INSPECT_LOG_FILE_NAME, date_time=zip_date_time(mtime=time.time())
     )
     info.compress_type = zipfile.ZIP_DEFLATED
-    archive.writestr(info, payload)
-    return len(payload)
+    with archive.open(info, mode="w", force_zip64=True) as member:
+        shutil.copyfileobj(spool, member, _SPOOL_COPY_CHUNK_BYTES)
+    return size
 
 
 def write_single_run_zip(
@@ -198,11 +204,16 @@ def write_runs_zip(
     export job is cancelled. ``run_counter`` counts each run once its files are in.
     """
     manifest_rows: list[tuple[str, str, str, str, str, int]] = []
-    inspect_samples: list[InspectSample] = []
     total_files = 0
     total_bytes = 0
 
-    with zipfile.ZipFile(destination, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
+    # A zip takes one member at a time, so the Inspect log, which grows with every
+    # run, goes to a temporary file and is copied in after the last run.
+    with (
+        tempfile.TemporaryFile() as inspect_spool,
+        zipfile.ZipFile(destination, mode="w", compression=zipfile.ZIP_DEFLATED) as archive,
+    ):
+        inspect_log = InspectLogWriter(stream=inspect_spool)
         for summary in run_counter.counted(runs=runs):
             if check is not None:
                 check()
@@ -219,8 +230,8 @@ def write_runs_zip(
             total_files += tally.file_count
             total_bytes += tally.byte_count
             if trajectory_format == TrajectoryFormat.INSPECT:
-                inspect_samples.extend(
-                    build_inspect_samples(
+                inspect_log.write_samples(
+                    samples=build_inspect_samples(
                         trajectories=load_run_trajectories(
                             run_dir=run_dir, scenario_name=summary.scenario_name
                         )
@@ -238,7 +249,8 @@ def write_runs_zip(
             )
 
         if trajectory_format == TrajectoryFormat.INSPECT:
-            inspect_bytes = _add_inspect_log(archive=archive, samples=inspect_samples)
+            inspect_log.close()
+            inspect_bytes = _add_inspect_log(archive=archive, spool=inspect_spool)
             total_files += 1
             total_bytes += inspect_bytes
         archive.writestr(_MANIFEST_MEMBER_NAME, _manifest_bytes(rows=manifest_rows))

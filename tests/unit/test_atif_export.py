@@ -35,8 +35,10 @@ from glossogen.atif_export.inspect_log_builder import (
     INSPECT_LOG_FILE_NAME,
     InspectAssistantMessage,
     InspectLog,
+    InspectLogWriter,
     InspectToolMessage,
     build_inspect_samples,
+    serialize_inspect_log,
 )
 from glossogen.atif_export.seed_history_steps import build_seed_steps
 from glossogen.atif_export.tool_definition_reconstruction import reconstruct_tool_definitions
@@ -1279,6 +1281,23 @@ def test_an_inspect_sample_names_its_run_agent_and_model() -> None:
     assert sample.metadata["agent_id"] == "field_observer"
     assert sample.metadata["model"] == "claude-sonnet-4-6"
     assert sample.metadata["scenario_config"] == {"round_count": 3}
+
+
+def test_an_inspect_log_written_in_batches_matches_the_whole_log_as_json() -> None:
+    """The raw export writes each run's samples as it goes; the bytes must not change."""
+    [sample] = build_inspect_samples(
+        trajectories=[_only(_build(events=_single_agent_run(), cutoff_round=None))]
+    )
+    batches = [[sample, sample.model_copy(update={"epoch": 2})], [], [sample]]
+    buffer = io.BytesIO()
+    writer = InspectLogWriter(stream=buffer)
+    for batch in batches:
+        writer.write_samples(samples=batch)
+    writer.close()
+
+    whole = InspectLog(samples=[sample for batch in batches for sample in batch])
+    assert buffer.getvalue().decode("utf-8") == whole.model_dump_json(exclude_none=True)
+    assert serialize_inspect_log(log=InspectLog(samples=[])) == '{"samples":[]}'
 
 
 def _write_single_agent_run(runs_dir: Path) -> Path:

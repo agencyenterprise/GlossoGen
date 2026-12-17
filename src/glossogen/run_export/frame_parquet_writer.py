@@ -104,7 +104,7 @@ def run_column_kinds(records: Iterable[ExportRunRecord]) -> dict[str, ColumnKind
     """
     kinds: dict[str, ColumnKind | None] = {}
     for record in records:
-        for column, cell in run_context_cells(record=record).items():
+        for column, cell in run_context_cells(summary=record.summary).items():
             if column not in kinds:
                 kinds[column] = _starting_kind(column=column, run_kinds={})
             current = kinds[column]

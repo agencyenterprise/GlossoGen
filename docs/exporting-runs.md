@@ -354,6 +354,7 @@ reliably holds.
 | Endpoint | Returns |
 |---|---|
 | `POST /api/g/{slug}/runs/export/preview` | JSON: run count, scenarios, available columns and metrics with per-column coverage, row counts per metric |
+| `POST /api/g/{slug}/runs/export/raw-size` | JSON: the on-disk size of the selected run folders with their logs and without them, before compression |
 | `POST /api/g/{slug}/runs/export/tables` | 202 and a job that builds one CSV or Parquet file, or a zip of tables plus the legend |
 | `POST /api/g/{slug}/runs/export/raw` | 202 and a job that builds a zip of the run folders |
 | `GET /api/g/{slug}/runs/export/jobs/{job_id}` | the job's status: `queued`, `building`, `ready` or `failed`, with the progress while it builds, the error when it failed and the `download_path` when it is ready |
@@ -362,6 +363,10 @@ reliably holds.
 
 The preview and the downloads share one selection model, so the preview describes
 exactly what the download produces.
+
+The preview reads every selected run's evaluation report. The server keeps what
+each report adds to the preview in memory until the report file changes, so a
+repeat preview parses only the reports that changed. A restart empties that memory.
 
 A download answers with a job instead of the file. A browser stops waiting for a
 response after about five minutes, and an export of a few thousand runs can take

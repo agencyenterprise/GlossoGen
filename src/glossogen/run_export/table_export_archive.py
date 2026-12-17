@@ -58,6 +58,7 @@ from glossogen.run_export.metric_column_projection import (
     METRIC_SUMMARY_COLUMN_PREFIX,
     METRIC_UNIT_COLUMN_PREFIX,
 )
+from glossogen.run_export.report_digest import preview_runs_of
 from glossogen.run_export.round_context_frame import (
     agent_ids_in,
     build_round_context_frame,
@@ -203,7 +204,7 @@ def _metric_rows(
 
 def build_legend_frame(records: list[ExportRunRecord], request: TableExportRequest) -> CsvFrame:
     """Build the legend naming each column the export wrote, its family, and its coverage."""
-    preview = build_export_preview(records=records, missing_run_ids=[], raw_bytes_estimate=None)
+    preview = build_export_preview(runs=preview_runs_of(records=records), missing_run_ids=[])
     requested_columns = set(request.columns)
     reported_metrics = {metric.metric_name: metric for metric in preview.metrics}
 
