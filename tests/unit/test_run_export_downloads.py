@@ -23,7 +23,6 @@ import pytest
 from fastapi import FastAPI
 
 from glossogen.db.local_tenant import LOCAL_USER_ID
-from glossogen.run_export import export_limits
 from glossogen.run_storage.run_file_paths import debug_log_path, event_log_path
 from tests.fakes.local_app import (
     GROUP_API,
@@ -93,7 +92,7 @@ async def exported_file(
     """Run an export job at ``path`` to the end and return the response carrying its file."""
     status = await finished_export(client=client, app=app, path=path, body=body)
     assert status["state"] == "ready", status
-    return await client.get(f"{GROUP_API}/runs/export/jobs/{status['job_id']}/file")
+    return await client.get(status["download_path"])
 
 
 def explicit_selection() -> dict[str, Any]:
@@ -274,24 +273,10 @@ async def test_the_raw_export_nests_the_run_under_its_scenario(
     assert not any("/atif/" in name for name in names)
 
 
-async def test_a_raw_export_that_outgrows_its_estimate_fails_as_too_large(
-    client: httpx.AsyncClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+async def test_a_download_path_stops_working_once_its_job_is_discarded(
+    client: httpx.AsyncClient, app: FastAPI
 ) -> None:
-    # The estimate sizes the run folders; the trajectories are generated during the
-    # build and only counted there. A ceiling equal to the estimate lets the request
-    # past the up-front check and breaches it partway through the build.
     async with client:
-        preview = await client.post(
-            f"{GROUP_API}/runs/export/preview",
-            json={
-                "selection": explicit_selection(),
-                "include_raw_size_estimate": True,
-                "include_logs": False,
-            },
-        )
-        monkeypatch.setattr(
-            export_limits, "MAX_RAW_EXPORT_BYTES", preview.json()["raw_bytes_estimate"]
-        )
         status = await finished_export(
             client=client,
             app=app,
@@ -299,12 +284,25 @@ async def test_a_raw_export_that_outgrows_its_estimate_fails_as_too_large(
             body={
                 "selection": explicit_selection(),
                 "include_logs": False,
-                "trajectory_format": "atif",
+                "trajectory_format": None,
             },
         )
+        assert status["download_path"].startswith("/api/export-files/")
+        before = await client.get(status["download_path"])
+        discarded = await client.delete(f"{GROUP_API}/runs/export/jobs/{status['job_id']}")
+        after = await client.get(status["download_path"])
 
-    assert status["state"] == "failed"
-    assert "The limit is" in status["error"]
+    assert before.status_code == 200
+    assert 'filename="glossogen_runs_' in before.headers["content-disposition"]
+    assert discarded.status_code == 204
+    assert after.status_code == 404
+
+
+async def test_an_unknown_download_token_finds_nothing(client: httpx.AsyncClient) -> None:
+    async with client:
+        response = await client.get("/api/export-files/not-a-token")
+
+    assert response.status_code == 404
 
 
 async def test_the_message_table_carries_what_was_said(

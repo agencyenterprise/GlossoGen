@@ -22,6 +22,7 @@ import logging
 import shutil
 import time
 import zipfile
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import IO, NamedTuple
 
@@ -37,7 +38,6 @@ from glossogen.atif_export.inspect_log_builder import (
     serialize_inspect_log,
 )
 from glossogen.atif_export.trajectory_format import TrajectoryFormat
-from glossogen.run_export.export_limits import check_raw_bytes
 from glossogen.run_export.run_trajectory_loader import load_run_trajectories
 from glossogen.run_storage.archive_member_filter import included_run_files
 from glossogen.run_storage.run_summary_models import RunSummary
@@ -185,14 +185,15 @@ def write_runs_zip(
     include_logs: bool,
     trajectory_format: TrajectoryFormat | None,
     destination: IO[bytes],
+    check: Callable[[], None] | None,
 ) -> RunsZipTally:
     """Write many runs into one zip, each under ``{scenario_name}/{run_dir_name}/``.
 
     Adds a ``manifest.csv`` at the archive root naming what went in.
     ``trajectory_format`` adds the agents' trajectories: ATIF files under each run's
     ``atif/``, or one ``inspect_log.json`` at the archive root. None adds none.
-    Raises :class:`~glossogen.run_export.export_limits.ExportTooLargeError` if the
-    archive's files total more than the raw export ceiling.
+    ``check`` is called before each run and raises to stop the write, as when the
+    export job is cancelled.
     """
     manifest_rows: list[tuple[str, str, str, str, str, int]] = []
     inspect_samples: list[InspectSample] = []
@@ -201,6 +202,8 @@ def write_runs_zip(
 
     with zipfile.ZipFile(destination, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
         for summary in runs:
+            if check is not None:
+                check()
             run_dir = Path(summary.run_dir)
             run_dir_name = run_dir.name
             tally = add_run_to_zip(
@@ -213,7 +216,6 @@ def write_runs_zip(
             )
             total_files += tally.file_count
             total_bytes += tally.byte_count
-            check_raw_bytes(total_bytes=total_bytes)
             if trajectory_format == TrajectoryFormat.INSPECT:
                 inspect_samples.extend(
                     build_inspect_samples(
@@ -237,7 +239,6 @@ def write_runs_zip(
             inspect_bytes = _add_inspect_log(archive=archive, samples=inspect_samples)
             total_files += 1
             total_bytes += inspect_bytes
-            check_raw_bytes(total_bytes=total_bytes)
         archive.writestr(_MANIFEST_MEMBER_NAME, _manifest_bytes(rows=manifest_rows))
 
     logger.info(

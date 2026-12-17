@@ -22,8 +22,6 @@ from pathlib import Path
 import pytest
 
 from glossogen.models.event import RunStatus
-from glossogen.run_export import export_limits
-from glossogen.run_export.export_limits import ExportTooLargeError
 from glossogen.run_export.runs_zip_archive import write_runs_zip, write_single_run_zip
 from glossogen.run_storage.run_summary_models import RunSummary
 
@@ -228,7 +226,13 @@ def _summary_for(run_dir: Path, scenario_name: str) -> RunSummary:
 def _build_multi_zip(runs: list[RunSummary], include_logs: bool) -> zipfile.ZipFile:
     """Write a multi-run zip in memory and return it open for reading."""
     buffer = io.BytesIO()
-    write_runs_zip(runs=runs, include_logs=include_logs, trajectory_format=None, destination=buffer)
+    write_runs_zip(
+        runs=runs,
+        include_logs=include_logs,
+        trajectory_format=None,
+        destination=buffer,
+        check=None,
+    )
     buffer.seek(0)
     return zipfile.ZipFile(buffer)
 
@@ -298,16 +302,30 @@ def test_the_multi_run_zip_applies_the_same_exclusions(tmp_path: Path) -> None:
     assert f"veyru/{RUN_DIR_NAME}/stream.json" not in with_logs
 
 
-def test_a_selection_over_the_byte_ceiling_is_refused(tmp_path: Path) -> None:
-    """A ceiling the writer ignores is not a ceiling."""
-    run_dir = tmp_path / "veyru" / RUN_DIR_NAME
-    _populate_run_dir(run_dir=run_dir)
-    summary = _summary_for(run_dir, "veyru")
+class _StopAfterFirstRun(Exception):
+    """Raised by the check to stop the write after one run."""
 
-    with pytest.MonkeyPatch.context() as patch:
-        # ``check_raw_bytes`` reads the ceiling from its own module at call time.
-        patch.setattr(export_limits, "MAX_RAW_EXPORT_BYTES", 1)
-        with pytest.raises(ExportTooLargeError):
-            write_runs_zip(
-                runs=[summary], include_logs=False, trajectory_format=None, destination=io.BytesIO()
-            )
+
+def test_the_check_stops_the_write_between_runs(tmp_path: Path) -> None:
+    """A cancelled export stops at the next run rather than zipping the whole selection."""
+    summaries: list[RunSummary] = []
+    for run_dir_name in ["1770000001", "1770000002"]:
+        run_dir = tmp_path / "veyru" / run_dir_name
+        _populate_run_dir(run_dir=run_dir)
+        summaries.append(_summary_for(run_dir, "veyru"))
+    calls: list[int] = []
+
+    def stop_on_second_call() -> None:
+        calls.append(len(calls))
+        if len(calls) > 1:
+            raise _StopAfterFirstRun()
+
+    with pytest.raises(_StopAfterFirstRun):
+        write_runs_zip(
+            runs=summaries,
+            include_logs=False,
+            trajectory_format=None,
+            destination=io.BytesIO(),
+            check=stop_on_second_call,
+        )
+    assert calls == [0, 1]

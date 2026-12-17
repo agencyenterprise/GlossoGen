@@ -1,4 +1,5 @@
-"""Cell rendering, export ceilings, filter matching, and the tolerant report load.
+"""Cell rendering, the archive member filter, lineage, filter matching, the tolerant
+report load, and the per-agent roster.
 
 The cell tests are about what survives a round trip into a spreadsheet. Model
 output reaches these cells, and it carries control characters, newlines, and text
@@ -15,7 +16,6 @@ import pytest
 
 from glossogen.evaluation.reports.evaluation_report import load_report, load_report_tolerant
 from glossogen.models.event import RunStatus
-from glossogen.run_export import export_limits
 from glossogen.run_export.agent_identity_columns import (
     agent_identity_cells,
     agent_model_by_id,
@@ -33,7 +33,6 @@ from glossogen.run_export.csv_cell_text import (
 )
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.csv_frame_writer import write_frame
-from glossogen.run_export.export_limits import ExportTooLargeError, check_raw_bytes
 from glossogen.run_export.export_request_models import ExplicitRunSelection, FilterRunSelection
 from glossogen.run_export.knob_flattening import knob_cells_by_key
 from glossogen.run_export.lineage_columns import lineage_cells
@@ -194,23 +193,13 @@ def test_the_writer_makes_every_cell_spreadsheet_safe() -> None:
     assert buffer.getvalue() == b"a,b\nfirst second,'@note\n"
 
 
-def test_the_writer_reports_its_row_and_byte_counts() -> None:
-    """The byte count is what the export ceiling is enforced against."""
+def test_the_writer_reports_its_row_count() -> None:
     frame = CsvFrame(name="t", header=["a"], rows=iter([["1"], ["2"], ["3"]]), per_run=None)
     buffer = io.BytesIO()
-    row_count, written = write_frame(frame=frame, destination=buffer, check=None)
+    row_count = write_frame(frame=frame, destination=buffer, check=None)
     assert row_count == 3
-    assert written == len(buffer.getvalue())
+    assert buffer.getvalue() == b"a\n1\n2\n3\n"
     assert not buffer.closed
-
-
-# --- ceilings -------------------------------------------------------------------
-
-
-def test_a_selection_over_the_byte_ceiling_is_refused() -> None:
-    """Bounded by what a download can hand over, not by what a disk can hold."""
-    with pytest.raises(ExportTooLargeError):
-        check_raw_bytes(total_bytes=export_limits.MAX_RAW_EXPORT_BYTES + 1)
 
 
 # --- the archive member filter --------------------------------------------------

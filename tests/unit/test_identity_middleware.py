@@ -135,6 +135,7 @@ async def test_no_provider_stamps_the_local_identity(tmp_path: Path) -> None:
         "/.well-known/oauth-authorization-server",
         "/.well-known/openid-configuration",
         "/mcp/anything",
+        "/api/export-files/some-token",
     ],
 )
 async def test_the_unauthenticated_paths_need_no_credential(

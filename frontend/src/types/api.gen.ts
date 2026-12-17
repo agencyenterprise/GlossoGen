@@ -547,7 +547,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/g/{group_slug}/runs/export/jobs/{job_id}/file": {
+    "/api/export-files/{token}": {
         parameters: {
             query?: never;
             header?: never;
@@ -555,10 +555,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export Job File
-         * @description Send a finished export job's file.
+         * Download Export File
+         * @description Send the file of the ready export job whose download token is ``token``.
          */
-        get: operations["export_job_file_api_g__group_slug__runs_export_jobs__job_id__file_get"];
+        get: operations["download_export_file_api_export_files__token__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2281,6 +2281,9 @@ export interface components {
         /**
          * ExportJobStatus
          * @description What a client polling an export job is told.
+         *
+         *     ``download_path`` is set once the job is ready: the server-relative path that
+         *     sends the file, without a sign-in.
          */
         ExportJobStatus: {
             /** Job Id */
@@ -2294,6 +2297,8 @@ export interface components {
             size_bytes: number | null;
             /** Error */
             error: string | null;
+            /** Download Path */
+            download_path: string | null;
         };
         /**
          * ExportMetricColumn
@@ -3122,10 +3127,6 @@ export interface components {
             columns: components["schemas"]["ExportValueColumn"][];
             /** Metrics */
             metrics: components["schemas"]["ExportMetricColumn"][];
-            /** Max Raw Bytes */
-            max_raw_bytes: number;
-            /** Max Table Bytes */
-            max_table_bytes: number;
         };
         /**
          * NoteResponse
@@ -5722,12 +5723,12 @@ export interface operations {
             };
         };
     };
-    export_job_file_api_g__group_slug__runs_export_jobs__job_id__file_get: {
+    download_export_file_api_export_files__token__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                job_id: string;
+                token: string;
             };
             cookie?: never;
         };

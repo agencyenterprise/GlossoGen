@@ -13,7 +13,6 @@ import re
 from pathlib import Path
 
 from glossogen.models.event import RunStatus
-from glossogen.run_export import export_limits
 from glossogen.run_export.agent_identity_columns import (
     AGENT_MODEL_COLUMN_PREFIX,
     AGENT_PROVIDER_COLUMN_PREFIX,
@@ -182,6 +181,4 @@ def build_export_preview(
         round_context_row_estimate=sum(record.summary.current_round for record in records),
         columns=_value_columns(records=records),
         metrics=_metric_columns(records=records),
-        max_raw_bytes=export_limits.MAX_RAW_EXPORT_BYTES,
-        max_table_bytes=export_limits.MAX_TABLE_EXPORT_BYTES,
     )

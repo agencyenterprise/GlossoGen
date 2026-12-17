@@ -5,6 +5,11 @@ thousand runs takes longer than that to build. So the export endpoints answer at
 once with a job, the client polls the job's status, and it downloads the file when
 the build has finished. No request stays open while a build runs.
 
+A ready job's status carries a download path that holds a random token. The path
+needs no sign-in, so a browser can open it as a plain link and save the file
+straight to disk, without holding it in the tab's memory. The token grants that one
+file and nothing else, and it stops working when the file is deleted.
+
 Jobs live in the server process, and each job's file is a temporary file in the
 directory the store is given, which the server sets to ``TMPDIR``. A restart drops every job, and a client polling one gets a 404. This
 holds for one server process; several replicas would need a shared store.
@@ -18,6 +23,7 @@ requests with.
 
 import asyncio
 import logging
+import secrets
 import tempfile
 import threading
 import uuid
@@ -39,6 +45,7 @@ ABANDONED_AFTER_SECONDS = 180.0
 KEPT_FOR_SECONDS = 1800.0
 SWEEP_INTERVAL_SECONDS = 30.0
 MAX_CONCURRENT_BUILDS = 2
+EXPORT_FILE_PATH_PREFIX = "/api/export-files/"
 
 _SERVER_FAILURE_DETAIL = "The export failed on the server. The server log has the details."
 
@@ -56,7 +63,11 @@ class ExportJobState(StrEnum):
 
 
 class ExportJobStatus(BaseModel):
-    """What a client polling an export job is told."""
+    """What a client polling an export job is told.
+
+    ``download_path`` is set once the job is ready: the server-relative path that
+    sends the file, without a sign-in.
+    """
 
     job_id: str
     state: ExportJobState
@@ -64,6 +75,7 @@ class ExportJobStatus(BaseModel):
     elapsed_seconds: float
     size_bytes: int | None
     error: str | None
+    download_path: str | None
 
 
 class ExportJobCancelled(Exception):
@@ -80,6 +92,7 @@ class ExportJob:
     filename: str
     media_type: str
     path: Path
+    download_token: str
     created_at: float
     last_polled_at: float
     finished_at: float | None
@@ -126,6 +139,7 @@ class ExportJobStore:
             filename=filename,
             media_type=media_type,
             path=path,
+            download_token=secrets.token_urlsafe(32),
             created_at=now,
             last_polled_at=now,
             finished_at=None,
@@ -147,6 +161,15 @@ class ExportJobStore:
             return None
         return job
 
+    def ready_job_for_token(self, token: str) -> ExportJob | None:
+        """Return the ready job whose download token is ``token``, if there is one."""
+        for job in self._jobs.values():
+            if job.state == ExportJobState.READY and secrets.compare_digest(
+                job.download_token.encode(), token.encode()
+            ):
+                return job
+        return None
+
     def poll(self, job: ExportJob) -> ExportJobStatus:
         """Record that a client is still waiting for ``job`` and return its status."""
         job.last_polled_at = self._clock()
@@ -157,6 +180,9 @@ class ExportJobStore:
         end = job.finished_at
         if end is None:
             end = self._clock()
+        download_path = None
+        if job.state == ExportJobState.READY:
+            download_path = f"{EXPORT_FILE_PATH_PREFIX}{job.download_token}"
         return ExportJobStatus(
             job_id=job.job_id,
             state=job.state,
@@ -164,6 +190,7 @@ class ExportJobStore:
             elapsed_seconds=end - job.created_at,
             size_bytes=job.size_bytes,
             error=job.error,
+            download_path=download_path,
         )
 
     def cancel(self, job: ExportJob) -> None:

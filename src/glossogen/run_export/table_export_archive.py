@@ -20,9 +20,9 @@ that `repetition_factor` counts encodings per information unit.
 A single-frame export is the bare file, so a double-click opens a CSV. It has no
 legend, which is the tradeoff a caller accepts by asking for one table.
 
-The zip and the single file are downloads, so they check their size as they grow. A
-Parquet table also checks the scratch file that types its columns. Parquet files are
-already compressed, so the zip stores them as they are.
+The zip and the single file call a check as they grow, which raises to stop the
+write. A Parquet table also checks the size of the scratch file that types its
+columns. Parquet files are already compressed, so the zip stores them as they are.
 """
 
 import logging
@@ -245,8 +245,8 @@ def write_frames_to_zip(
     """Write every frame plus the legend into one zip, in ``file_format``.
 
     ``run_kinds`` types the run columns of a Parquet export, from
-    :func:`run_column_kinds`. ``check`` is called periodically during the write and is
-    expected to raise if the export has grown too large.
+    :func:`run_column_kinds`. ``check`` is called periodically during the write and
+    raises to stop it, as when the export job is cancelled.
     """
     compression = zipfile.ZIP_DEFLATED
     if file_format == TableFileFormat.PARQUET:
@@ -346,5 +346,5 @@ def _write_table(
             check=check,
             scratch_check=scratch_check,
         )
-    row_count, _ = write_frame(frame=frame, destination=destination, check=check)
+    row_count = write_frame(frame=frame, destination=destination, check=check)
     return row_count

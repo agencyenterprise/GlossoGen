@@ -9,28 +9,25 @@ produces" true by construction.
 
 The two downloads answer at once with a job rather than with the file. A selection
 of a few thousand runs takes longer to build than a browser waits for a response,
-so the client polls the job and fetches the file when it is ready; the job store
-says how jobs are kept and cancelled. Selection errors, such as a missing run or
-an empty selection, are still answered on the POST. Everything that needs the
-runs' records, including the byte ceilings, is checked inside the job and comes
+so the client polls the job and downloads the file from the job's download path
+when it is ready; the job store says how jobs are kept and cancelled. Selection
+errors, such as a missing run or an empty selection, are still answered on the
+POST. Everything that needs the runs' records is checked inside the job and comes
 back as the job's error.
 """
 
 import asyncio
 import logging
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import IO
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
 
 from glossogen.run_export.csv_frame import with_row_check
 from glossogen.run_export.export_column_catalog import (
     build_export_preview,
     estimate_raw_bytes,
 )
-from glossogen.run_export.export_limits import check_raw_bytes, check_table_bytes
 from glossogen.run_export.export_preview_models import MultiRunExportPreview
 from glossogen.run_export.export_request_models import (
     ExportPreviewRequest,
@@ -55,7 +52,6 @@ from glossogen.server.runs.export_jobs import (
     CancelCheck,
     ExportBuild,
     ExportJob,
-    ExportJobState,
     ExportJobStatus,
     ExportJobStore,
 )
@@ -72,23 +68,6 @@ _PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
 def _stamp() -> str:
     """Return a UTC stamp for an export filename."""
     return datetime.now(tz=UTC).strftime("%Y%m%dT%H%M%SZ")
-
-
-def _write_check(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> Callable[[], None]:
-    """Return the check a table writer calls as it goes: cancelled, or over the ceiling.
-
-    The destination's position is the delivered size: compressed for a zip, as written
-    for a bare file. Counting the rows' own bytes instead would hold the shapes of this
-    endpoint to ceilings differing by the compression ratio, and CSV deflates by two
-    orders of magnitude.
-    """
-
-    def check() -> None:
-        """Stop a cancelled job, then check the bytes written so far against the ceiling."""
-        raise_if_cancelled()
-        check_table_bytes(total_bytes=destination.tell())
-
-    return check
 
 
 async def resolve_selection_or_422(
@@ -224,20 +203,13 @@ async def export_runs_raw(
     summaries = await _resolved_summaries(request=request, selection=body.selection)
 
     async def build(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
-        records = await load_export_run_records(runs=summaries)
-        # Sizing the selection first refuses an oversized one before any compression.
-        estimated_bytes = estimate_raw_bytes(records=records, include_logs=body.include_logs)
-        check_raw_bytes(total_bytes=estimated_bytes)
-        logger.info("Raw export of %d runs, about %d bytes", len(summaries), estimated_bytes)
-        raise_if_cancelled()
-        # The estimate leaves out the trajectories, which are generated during the
-        # build, so the ceiling can still be crossed partway through.
         await asyncio.to_thread(
             write_runs_zip,
             runs=summaries,
             include_logs=body.include_logs,
             trajectory_format=body.trajectory_format,
             destination=destination,
+            check=raise_if_cancelled,
         )
 
     return _start_job(
@@ -309,12 +281,11 @@ def _write_tables(
         for frame in build_export_frames(records=records, request=body)
     ]
     run_kinds = run_column_kinds(records=records)
-    check = _write_check(destination=destination, raise_if_cancelled=raise_if_cancelled)
     if len(frames) == 1:
         write_single_frame(
             frame=frames[0],
             destination=destination,
-            check=check,
+            check=raise_if_cancelled,
             file_format=body.file_format,
             run_kinds=run_kinds,
         )
@@ -323,7 +294,7 @@ def _write_tables(
         frames=frames,
         legend=build_legend_frame(records=records, request=body),
         destination=destination,
-        check=check,
+        check=raise_if_cancelled,
         file_format=body.file_format,
         run_kinds=run_kinds,
     )
@@ -334,27 +305,6 @@ async def export_job_status(job_id: str, request: Request) -> ExportJobStatus:
     """Report an export job's progress; polling is what keeps its build running."""
     job = _owned_job_or_404(request=request, job_id=job_id)
     return _export_jobs(request=request).poll(job=job)
-
-
-@router.get(
-    "/runs/export/jobs/{job_id}/file",
-    response_model=None,
-    responses={
-        200: {
-            "description": (
-                "The finished export: a zip, or one CSV or Parquet file when a single "
-                "table was asked for."
-            ),
-            "content": {"text/csv": {}, _PARQUET_MEDIA_TYPE: {}, "application/zip": {}},
-        },
-    },
-)
-async def export_job_file(job_id: str, request: Request) -> FileResponse:
-    """Send a finished export job's file."""
-    job = _owned_job_or_404(request=request, job_id=job_id)
-    if job.state != ExportJobState.READY:
-        raise HTTPException(status_code=409, detail=f"This export is {job.state.value}.")
-    return FileResponse(path=job.path, media_type=job.media_type, filename=job.filename)
 
 
 @router.delete("/runs/export/jobs/{job_id}", status_code=204)

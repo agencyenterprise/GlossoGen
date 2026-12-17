@@ -8,9 +8,10 @@ fighting over one piece of session state.
 
 Three outcomes:
 
-* **Unauthenticated paths** (health, OAuth discovery, whatever prefixes the
-  installed provider declares, and each installed server extension's
-  ``/api/public/<name>``) pass through with no Identity attached.
+* **Unauthenticated paths** (health, OAuth discovery, a finished export's
+  token-granted file, whatever prefixes the installed provider declares, and each
+  installed server extension's ``/api/public/<name>``) pass through with no
+  Identity attached.
 * **No provider installed** is single-tenant mode: every request gets the synthetic
   local Identity regardless of URL.
 * **A provider installed** means verify the credential, resolve the URL's slug to a
@@ -34,6 +35,7 @@ from glossogen.db.queries import get_group_by_slug
 from glossogen.server.identity.bearer_credential import bearer_from_header_or_query
 from glossogen.server.identity.identity_model import Identity
 from glossogen.server.identity.identity_provider import IdentityProvider, IdentityRejected
+from glossogen.server.runs.export_jobs import EXPORT_FILE_PATH_PREFIX
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +47,8 @@ _UNAUTHENTICATED_PREFIXES = (
     # MCP routes run their own OAuth auth (FastMCP's auth layer plus the provider's
     # own consent endpoint), so the identity middleware skips them entirely.
     "/mcp",
+    # A finished export's file, granted by the random token in its path.
+    EXPORT_FILE_PATH_PREFIX,
 )
 
 _UNAUTHENTICATED_EXACT = frozenset(

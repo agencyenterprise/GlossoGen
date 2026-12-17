@@ -25,7 +25,6 @@ from glossogen.atif_export.trajectory_format import TrajectoryFormat
 from glossogen.cli.local_run_selection import add_run_selection_flags, resolved_local_runs
 from glossogen.cli.subcommand_parsers import SubcommandParsers
 from glossogen.run_export.export_column_catalog import build_export_preview
-from glossogen.run_export.export_limits import ExportTooLargeError
 from glossogen.run_export.export_request_models import (
     ExportFrame,
     TableExportRequest,
@@ -327,19 +326,16 @@ async def handle_export(args: argparse.Namespace) -> None:
 
     if args.raw:
         zip_path = out_dir / "runs.zip"
-        try:
-            with zip_path.open("wb") as handle:
-                # In a worker thread: the trajectory writer runs its own event loop per run.
-                tally = await asyncio.to_thread(
-                    write_runs_zip,
-                    runs=summaries,
-                    include_logs=args.include_logs,
-                    trajectory_format=trajectory_format,
-                    destination=handle,
-                )
-        except ExportTooLargeError as exc:
-            zip_path.unlink(missing_ok=True)
-            raise SystemExit(str(exc)) from exc
+        with zip_path.open("wb") as handle:
+            # In a worker thread: the trajectory writer runs its own event loop per run.
+            tally = await asyncio.to_thread(
+                write_runs_zip,
+                runs=summaries,
+                include_logs=args.include_logs,
+                trajectory_format=trajectory_format,
+                destination=handle,
+                check=None,
+            )
         logger.info("Raw zip: %d runs, %d files", tally.run_count, tally.file_count)
         print(zip_path)
 

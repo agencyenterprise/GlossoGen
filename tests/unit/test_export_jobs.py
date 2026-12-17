@@ -87,6 +87,45 @@ async def test_a_finished_build_is_ready_with_its_size(tmp_path: Path) -> None:
     assert job.path.read_bytes() == b"hello"
 
 
+async def test_only_a_ready_job_gives_out_its_download_path(tmp_path: Path) -> None:
+    store = ExportJobStore(clock=FakeClock().read, directory=tmp_path)
+    build = HeldBuild()
+    job = start(store=store, build=build)
+    await build.started.wait()
+
+    assert store.status(job=job).download_path is None
+    assert store.ready_job_for_token(token=job.download_token) is None
+
+    build.release.set()
+    assert job.task is not None
+    await job.task
+
+    assert store.status(job=job).download_path == f"/api/export-files/{job.download_token}"
+    assert store.ready_job_for_token(token=job.download_token) is job
+    assert store.ready_job_for_token(token="not-the-token") is None
+
+
+async def test_a_download_token_stops_working_with_its_file(tmp_path: Path) -> None:
+    clock = FakeClock()
+    store = ExportJobStore(clock=clock.read, directory=tmp_path)
+    job = start(store=store, build=write_hello)
+    assert job.task is not None
+    await job.task
+
+    clock.now = KEPT_FOR_SECONDS + 1
+    store.sweep()
+
+    assert store.ready_job_for_token(token=job.download_token) is None
+
+
+async def test_each_job_gets_its_own_download_token(tmp_path: Path) -> None:
+    store = ExportJobStore(clock=FakeClock().read, directory=tmp_path)
+    first = start(store=store, build=write_hello)
+    second = start(store=store, build=write_hello)
+
+    assert first.download_token != second.download_token
+
+
 async def test_another_user_or_group_cannot_see_the_job(tmp_path: Path) -> None:
     store = ExportJobStore(clock=FakeClock().read, directory=tmp_path)
     job = start(store=store, build=write_hello)
@@ -160,7 +199,7 @@ async def test_a_refused_build_fails_with_its_reason(tmp_path: Path) -> None:
     async def too_large(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
         _ = raise_if_cancelled
         destination.write(b"partial")
-        raise ExportTooLargeError("These tables exceed 1 MiB to download.")
+        raise ExportTooLargeError("One table's rows exceed 4.0 GiB before compression.")
 
     async def bad_column(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
         _ = destination, raise_if_cancelled
@@ -174,7 +213,7 @@ async def test_a_refused_build_fails_with_its_reason(tmp_path: Path) -> None:
 
     assert (large.state, large.error) == (
         ExportJobState.FAILED,
-        "These tables exceed 1 MiB to download.",
+        "One table's rows exceed 4.0 GiB before compression.",
     )
     assert not large.path.exists()
     assert (column.state, column.error) == (ExportJobState.FAILED, "Unknown column(s): knob.x")

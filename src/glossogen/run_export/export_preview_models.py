@@ -8,12 +8,6 @@ Per-column coverage counts are what make a mixed-scenario export readable. A kno
 only one of two scenarios defines is blank on the other's rows. A caller that knows
 the column is filled in 8 of 128 runs can say so, and the reader stops wondering
 whether the blanks are a bug.
-
-All three ceilings are reported here, so a caller renders the limit the endpoint
-actually enforces instead of its own copy. Only the raw one comes with an estimate to
-compare against: CSV bytes are counted during the write and never predicted,
-so a caller can state that ceiling but not tell in advance whether a request will
-reach it.
 """
 
 from pydantic import BaseModel
@@ -87,5 +81,3 @@ class MultiRunExportPreview(BaseModel):
     round_context_row_estimate: int
     columns: list[ExportValueColumn]
     metrics: list[ExportMetricColumn]
-    max_raw_bytes: int
-    max_table_bytes: int
