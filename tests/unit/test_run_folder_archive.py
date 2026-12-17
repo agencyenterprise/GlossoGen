@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from glossogen.models.event import RunStatus
+from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.runs_zip_archive import write_runs_zip, write_single_run_zip
 from glossogen.run_storage.run_summary_models import RunSummary
 
@@ -232,6 +233,7 @@ def _build_multi_zip(runs: list[RunSummary], include_logs: bool) -> zipfile.ZipF
         trajectory_format=None,
         destination=buffer,
         check=None,
+        run_counter=RunCounter(),
     )
     buffer.seek(0)
     return zipfile.ZipFile(buffer)
@@ -327,5 +329,6 @@ def test_the_check_stops_the_write_between_runs(tmp_path: Path) -> None:
             trajectory_format=None,
             destination=io.BytesIO(),
             check=stop_on_second_call,
+            run_counter=RunCounter(),
         )
     assert calls == [0, 1]

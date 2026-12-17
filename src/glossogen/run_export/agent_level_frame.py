@@ -34,6 +34,7 @@ from glossogen.run_export.metric_column_projection import (
 )
 from glossogen.run_export.observation_row_keys import agent_row_ids
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
+from glossogen.run_export.run_counter import RunCounter
 from glossogen.scenario_contract.measurement import AgentObservation
 
 AGENT_LEVEL_FRAME_NAME = "agent_level"
@@ -75,8 +76,10 @@ def build_agent_level_frame(
     """Build the one-row-per-agent table for the selected metrics."""
     wanted = list(metrics)
 
+    run_counter = RunCounter()
+
     def rows() -> Iterator[list[str]]:
-        for record in records:
+        for record in run_counter.counted(runs=records):
             roster = agent_model_by_id(agent_models=record.summary.agent_models)
             observed: dict[str, dict[str, AgentObservation]] = {}
             if record.report is not None:
@@ -129,4 +132,5 @@ def build_agent_level_frame(
         ),
         rows=rows(),
         per_run=None,
+        run_counter=run_counter,
     )

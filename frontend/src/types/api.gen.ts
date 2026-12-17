@@ -2282,8 +2282,9 @@ export interface components {
          * ExportJobStatus
          * @description What a client polling an export job is told.
          *
-         *     ``download_path`` is set once the job is ready: the server-relative path that
-         *     sends the file, without a sign-in.
+         *     ``progress`` is set while the job builds, once the build has started counting
+         *     runs. ``download_path`` is set once the job is ready: the server-relative path
+         *     that sends the file, without a sign-in.
          */
         ExportJobStatus: {
             /** Job Id */
@@ -2297,6 +2298,7 @@ export interface components {
             size_bytes: number | null;
             /** Error */
             error: string | null;
+            progress: components["schemas"]["ExportProgress"] | null;
             /** Download Path */
             download_path: string | null;
         };
@@ -2345,6 +2347,25 @@ export interface components {
             include_raw_size_estimate: boolean;
             /** Include Logs */
             include_logs: boolean;
+        };
+        /**
+         * ExportProgress
+         * @description How far a building export has got.
+         *
+         *     The build has read ``runs_done`` of the ``run_count`` selected runs. A table
+         *     export writes its tables one after another and reads every run for each, so it
+         *     also names the table being written, ``table_number`` of ``table_count``, counted
+         *     from 1. A raw export writes one zip and sets both to None.
+         */
+        ExportProgress: {
+            /** Table Number */
+            table_number: number | null;
+            /** Table Count */
+            table_count: number | null;
+            /** Runs Done */
+            runs_done: number;
+            /** Run Count */
+            run_count: number;
         };
         /**
          * ExportValueColumn

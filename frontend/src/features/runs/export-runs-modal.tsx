@@ -26,6 +26,19 @@ type TableFileFormat = components["schemas"]["TableFileFormat"];
 type RunSelection =
   components["schemas"]["FilterRunSelection"] | components["schemas"]["ExplicitRunSelection"];
 
+/** The submit button's text while the server builds the file: how far it has got, and for how long. */
+function buildingLabel(status: ExportJobStatus): string {
+  const elapsed = formatDuration(status.elapsed_seconds);
+  const progress = status.progress;
+  if (progress === null) return `Building ${elapsed}`;
+  const runs = `run ${progress.runs_done.toLocaleString()} of ${progress.run_count.toLocaleString()}`;
+  if (progress.table_number === null || progress.table_count === null) {
+    const percent = Math.floor((100 * progress.runs_done) / Math.max(progress.run_count, 1));
+    return `Building: ${runs} (${percent}%), ${elapsed}`;
+  }
+  return `Building: table ${progress.table_number} of ${progress.table_count}, ${runs}, ${elapsed}`;
+}
+
 const FRAME_DESCRIPTIONS: Array<{ frame: ExportFrame; detail: string }> = [
   { frame: "run_level", detail: "One row per run" },
   { frame: "round_level", detail: "One row per run and round" },
@@ -420,8 +433,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
   const submitLabel = () => {
     if (!exportMutation.isPending) return "Export";
     if (jobStatus?.state === "queued") return "Waiting for other exports...";
-    if (jobStatus?.state === "building")
-      return `Building ${formatDuration(jobStatus.elapsed_seconds)}`;
+    if (jobStatus?.state === "building") return buildingLabel(jobStatus);
     return "Preparing...";
   };
 

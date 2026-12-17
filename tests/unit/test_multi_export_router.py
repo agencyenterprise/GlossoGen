@@ -24,6 +24,7 @@ from glossogen.evaluation.reports.evaluation_report import EvaluationReport
 from glossogen.llm.judge_cost import EvaluationCost, EvaluationTokenUsage
 from glossogen.models.event import RunStatus
 from glossogen.run_export import export_limits
+from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_request_models import (
     ExplicitRunSelection,
     ExportFrame,
@@ -33,6 +34,7 @@ from glossogen.run_export.export_request_models import (
     TableExportRequest,
     TableFileFormat,
 )
+from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.run_selection_resolution import ResolvedSelection
 from glossogen.run_storage.knob_filter import KnobFilterValueError, parse_knob_filter
 from glossogen.run_storage.run_summary_models import AgentModelSummary, PlayedModel, RunSummary
@@ -49,6 +51,7 @@ from glossogen.server.runs.multi_export_router import (
     export_runs_raw,
     export_runs_tables,
     preview_multi_run_export,
+    table_progress,
 )
 
 SCENARIO = "veyru"
@@ -541,3 +544,59 @@ async def test_the_preview_sizes_the_raw_export_with_the_logs_setting(
         return preview.raw_bytes_estimate
 
     assert await estimate(include_logs=True) > await estimate(include_logs=False)
+
+
+def _counted_frame(name: str, runs_read: int) -> CsvFrame:
+    """A table whose counter has read ``runs_read`` runs."""
+    run_counter = RunCounter()
+    for _ in range(runs_read):
+        run_counter.count_run()
+    return CsvFrame(
+        name=name, header=["run_id"], rows=iter([]), per_run=None, run_counter=run_counter
+    )
+
+
+def test_table_progress_names_the_first_table_still_reading_runs() -> None:
+    frames = [
+        _counted_frame(name="run_level", runs_read=5),
+        _counted_frame(name="agent_level", runs_read=2),
+    ]
+
+    progress = table_progress(frames=frames, run_count=5)
+
+    assert (progress.table_number, progress.table_count) == (2, 2)
+    assert (progress.runs_done, progress.run_count) == (2, 5)
+
+
+def test_table_progress_reports_the_last_table_complete_once_every_table_is_done() -> None:
+    frames = [
+        _counted_frame(name="run_level", runs_read=5),
+        _counted_frame(name="agent_level", runs_read=5),
+    ]
+
+    progress = table_progress(frames=frames, run_count=5)
+
+    assert (progress.table_number, progress.runs_done) == (2, 5)
+
+
+async def test_a_raw_export_reports_its_run_folders_as_progress(
+    runs: list[RunSummary], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stub_resolution(monkeypatch=monkeypatch, summaries=runs, missing=[])
+    body = RawExportRequest(
+        selection=ExplicitRunSelection(kind="explicit", run_ids=[r.run_id for r in runs]),
+        include_logs=False,
+        trajectory_format=None,
+    )
+    request = job_request(job_dir=tmp_path)
+    status = await export_runs_raw(body=body, request=request)
+    job = await finished_job(request=request, status=status)
+
+    assert job.state == ExportJobState.READY
+    assert job.progress is not None
+    progress = job.progress()
+    assert (progress.table_number, progress.runs_done, progress.run_count) == (
+        None,
+        len(runs),
+        len(runs),
+    )

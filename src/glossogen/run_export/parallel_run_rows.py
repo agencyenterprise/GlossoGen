@@ -28,6 +28,7 @@ from typing import NamedTuple
 
 from glossogen.run_export.csv_row_encoding import encode_csv_rows
 from glossogen.run_export.export_run_record import ExportRunRecord
+from glossogen.run_export.run_counter import RunCounter
 from glossogen.scenario_contract.scenario_sources import (
     child_catalog_setup,
     load_catalog_in_worker,
@@ -45,12 +46,14 @@ class PerRunRows(NamedTuple):
 
     ``run_rows`` builds one run's rows and must be picklable: a module-level
     function, or a ``functools.partial`` of one. ``worker_count`` is how many
-    processes build them, 1 meaning the calling process.
+    processes build them, 1 meaning the calling process. ``run_counter`` counts each
+    run once the caller has taken its rows.
     """
 
     records: list[ExportRunRecord]
     run_rows: RunRows
     worker_count: int
+    run_counter: RunCounter
 
 
 class RunCsv(NamedTuple):
@@ -75,9 +78,10 @@ def rows_by_run(per_run: PerRunRows) -> Iterator[list[str]]:
 
     Closing the iterator early cancels the runs not yet started.
     """
-    for rows in _in_record_order(
+    built = _in_record_order(
         records=per_run.records, task=per_run.run_rows, worker_count=per_run.worker_count
-    ):
+    )
+    for rows in per_run.run_counter.counted(runs=built):
         yield from rows
 
 
@@ -87,11 +91,12 @@ def csv_by_run(per_run: PerRunRows) -> Iterator[RunCsv]:
     Encoding in the workers leaves the caller only the bytes to write: cleaning,
     quoting and encoding each cell is most of what writing a CSV costs.
     """
-    yield from _in_record_order(
+    encoded = _in_record_order(
         records=per_run.records,
         task=partial(run_csv, run_rows=per_run.run_rows),
         worker_count=per_run.worker_count,
     )
+    yield from per_run.run_counter.counted(runs=encoded)
 
 
 def run_csv(record: ExportRunRecord, run_rows: RunRows) -> RunCsv:

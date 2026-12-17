@@ -30,7 +30,9 @@ def written_types(tmp_path: Path, header: list[str], rows: list[list[str]]) -> d
     path = tmp_path / "table.parquet"
     with path.open("wb") as handle:
         write_frame_as_parquet(
-            frame=CsvFrame(name="table", header=header, rows=iter(rows), per_run=None),
+            frame=CsvFrame(
+                name="table", header=header, rows=iter(rows), per_run=None, run_counter=None
+            ),
             destination=handle,
             run_kinds={},
             check=None,
@@ -124,6 +126,7 @@ def test_a_timestamp_reads_back_as_the_same_moment(tmp_path: Path) -> None:
                 header=["message_timestamp"],
                 rows=iter([["2026-10-16T14:45:38.879629+00:00"]]),
                 per_run=None,
+                run_counter=None,
             ),
             destination=handle,
             run_kinds={},
@@ -145,6 +148,7 @@ def test_an_empty_message_keeps_its_empty_text(tmp_path: Path) -> None:
                 header=["text", "delivered_text", "team_id"],
                 rows=iter([["", "", ""], ["hi", "hi", "team_a"]]),
                 per_run=None,
+                run_counter=None,
             ),
             destination=handle,
             run_kinds={},
@@ -173,7 +177,13 @@ def test_the_scratch_check_sees_the_scratch_file_grow() -> None:
 
     with pytest.raises(ExportTooLargeError):
         write_frame_as_parquet(
-            frame=CsvFrame(name="table", header=["v"], rows=iter([["1"], ["2"]]), per_run=None),
+            frame=CsvFrame(
+                name="table",
+                header=["v"],
+                rows=iter([["1"], ["2"]]),
+                per_run=None,
+                run_counter=None,
+            ),
             destination=io.BytesIO(),
             run_kinds={},
             check=None,
@@ -201,6 +211,7 @@ def test_rows_split_over_several_batches_keep_their_order_and_types(
                 header=["n", "v"],
                 rows=iter([["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5.5"]]),
                 per_run=None,
+                run_counter=None,
             ),
             destination=handle,
             run_kinds={},
@@ -220,7 +231,11 @@ def test_a_run_column_keeps_its_run_kind_in_a_table_no_row_fills(tmp_path: Path)
     with path.open("wb") as handle:
         write_frame_as_parquet(
             frame=CsvFrame(
-                name="message_level", header=["run_id", "knob.k"], rows=iter([]), per_run=None
+                name="message_level",
+                header=["run_id", "knob.k"],
+                rows=iter([]),
+                per_run=None,
+                run_counter=None,
             ),
             destination=handle,
             run_kinds={"knob.k": ColumnKind.INT64},
@@ -264,10 +279,16 @@ def test_a_failed_table_is_deleted_from_the_directory(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="event log unreadable"):
         write_frames_to_directory(
             frames=[
-                CsvFrame(name="good", header=["v"], rows=iter([["1"]]), per_run=None),
-                CsvFrame(name="bad", header=["v"], rows=failing_rows(), per_run=None),
+                CsvFrame(
+                    name="good", header=["v"], rows=iter([["1"]]), per_run=None, run_counter=None
+                ),
+                CsvFrame(
+                    name="bad", header=["v"], rows=failing_rows(), per_run=None, run_counter=None
+                ),
             ],
-            legend=CsvFrame(name="columns", header=["column"], rows=iter([]), per_run=None),
+            legend=CsvFrame(
+                name="columns", header=["column"], rows=iter([]), per_run=None, run_counter=None
+            ),
             out_dir=tmp_path,
             file_format=TableFileFormat.PARQUET,
             run_kinds={},

@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator
 from typing import NamedTuple
 
 from glossogen.run_export.parallel_run_rows import PerRunRows
+from glossogen.run_export.run_counter import RunCounter
 
 
 class CsvFrame(NamedTuple):
@@ -17,12 +18,15 @@ class CsvFrame(NamedTuple):
 
     ``per_run`` is set for a table built one run at a time, so a CSV writer can have
     each run encoded where it was built. ``rows`` is the same table either way.
+    ``run_counter`` counts the runs read so far, for a table that reads them one by
+    one, and is None for a table that does not, such as the columns legend.
     """
 
     name: str
     header: list[str]
     rows: Iterator[list[str]]
     per_run: PerRunRows | None
+    run_counter: RunCounter | None
 
 
 def with_row_check(frame: CsvFrame, check: Callable[[], None]) -> CsvFrame:
@@ -39,4 +43,10 @@ def with_row_check(frame: CsvFrame, check: Callable[[], None]) -> CsvFrame:
             check()
             yield row
 
-    return CsvFrame(name=frame.name, header=frame.header, rows=rows(), per_run=frame.per_run)
+    return CsvFrame(
+        name=frame.name,
+        header=frame.header,
+        rows=rows(),
+        per_run=frame.per_run,
+        run_counter=frame.run_counter,
+    )

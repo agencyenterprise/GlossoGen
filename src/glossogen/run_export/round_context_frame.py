@@ -36,6 +36,7 @@ from glossogen.run_export.parallel_run_rows import (
 )
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
+from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.run_message_records import ExportInjection, load_run_injections
 
 logger = logging.getLogger(__name__)
@@ -167,6 +168,7 @@ def build_round_context_frame(
             injection_columns=injection_column_names(agent_ids=agent_ids),
         ),
         worker_count=export_worker_count(run_count=len(records)),
+        run_counter=RunCounter(),
     )
     return CsvFrame(
         name=ROUND_CONTEXT_FRAME_NAME,
@@ -177,4 +179,5 @@ def build_round_context_frame(
         ),
         rows=rows_by_run(per_run=per_run),
         per_run=per_run,
+        run_counter=per_run.run_counter,
     )

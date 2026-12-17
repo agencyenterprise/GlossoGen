@@ -50,6 +50,7 @@ from glossogen.run_export.round_context_frame import (
     injection_column_names,
     round_context_rows_for_run,
 )
+from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.run_message_records import load_run_injections, load_run_messages
 from glossogen.run_export.table_export_archive import build_legend_frame
 from glossogen.run_storage.event_log_reader import load_events
@@ -919,9 +920,18 @@ def test_rows_built_in_worker_processes_match_a_serial_build(run_dir: Path) -> N
     def built(worker_count: int) -> list[tuple[list[list[str]], list[RunCsv]]]:
         """Every builder's rows and CSV bytes, built by ``worker_count`` processes."""
         tables = [
-            PerRunRows(records=records, run_rows=b, worker_count=worker_count) for b in builders
+            PerRunRows(
+                records=records,
+                run_rows=b,
+                worker_count=worker_count,
+                run_counter=RunCounter(),
+            )
+            for b in builders
         ]
-        return [(list(rows_by_run(per_run=t)), list(csv_by_run(per_run=t))) for t in tables]
+        built_tables = [(list(rows_by_run(per_run=t)), list(csv_by_run(per_run=t))) for t in tables]
+        # Each table was read twice, as rows and as CSV, and counted each time.
+        assert [t.run_counter.runs_read for t in tables] == [2 * len(records)] * len(tables)
+        return built_tables
 
     serial = built(worker_count=1)
 
