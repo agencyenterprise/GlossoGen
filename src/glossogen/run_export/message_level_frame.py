@@ -18,7 +18,7 @@ level the team is known without parsing it back out of a metric name.
 """
 
 import logging
-from collections.abc import Iterator
+from functools import partial
 
 from glossogen.run_export.agent_identity_columns import (
     AgentIdentity,
@@ -30,6 +30,7 @@ from glossogen.run_export.csv_cell_text import render_number
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.lineage_columns import COPIED_FROM_SOURCE_COLUMN
+from glossogen.run_export.parallel_run_rows import export_worker_count, rows_by_run
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
 from glossogen.run_export.run_message_records import ExportMessage, load_run_messages
@@ -129,6 +130,38 @@ def _render_count(value: int | None) -> str:
     return str(value)
 
 
+def message_rows_for_run(
+    record: ExportRunRecord,
+    columns: list[str],
+    repeat_run_columns: bool,
+) -> list[list[str]]:
+    """Return one run's message rows, or none when its event log cannot be read."""
+    roster = agent_model_by_id(agent_models=record.summary.agent_models)
+    prefix = run_context_prefix(
+        record=record, columns=columns, repeat_run_columns=repeat_run_columns
+    )
+    try:
+        run_messages = load_run_messages(summary=record.summary)
+    except OSError:
+        logger.exception(
+            "Could not read the event log for %s; exporting the other runs' messages",
+            record.summary.run_id,
+        )
+        return []
+    return [
+        prefix
+        + _message_cells(
+            message=message,
+            primary_resolved=run_messages.primary_resolved,
+            sender=identity_in_round(
+                agent=roster.get(message.sender_agent_id),
+                round_number=message.round_number,
+            ),
+        )
+        for message in run_messages.messages
+    ]
+
+
 def build_message_level_frame(
     records: list[ExportRunRecord],
     columns: list[str],
@@ -136,36 +169,18 @@ def build_message_level_frame(
 ) -> CsvFrame:
     """Build the one-row-per-message table.
 
-    Each run's event log is read as its rows are emitted, so only one run's
-    events are held at a time.
+    Each run's event log is read as its rows are needed, in worker processes for a
+    large selection, so only a bounded number of runs' messages are held at once.
     """
-
-    def rows() -> Iterator[list[str]]:
-        for record in records:
-            roster = agent_model_by_id(agent_models=record.summary.agent_models)
-            prefix = run_context_prefix(
-                record=record, columns=columns, repeat_run_columns=repeat_run_columns
-            )
-            try:
-                run_messages = load_run_messages(summary=record.summary)
-            except OSError:
-                logger.exception(
-                    "Could not read the event log for %s; exporting the other runs' messages",
-                    record.summary.run_id,
-                )
-                continue
-            for message in run_messages.messages:
-                yield prefix + _message_cells(
-                    message=message,
-                    primary_resolved=run_messages.primary_resolved,
-                    sender=identity_in_round(
-                        agent=roster.get(message.sender_agent_id),
-                        round_number=message.round_number,
-                    ),
-                )
-
+    rows = rows_by_run(
+        records=records,
+        run_rows=partial(
+            message_rows_for_run, columns=columns, repeat_run_columns=repeat_run_columns
+        ),
+        worker_count=export_worker_count(run_count=len(records)),
+    )
     return CsvFrame(
         name=MESSAGE_LEVEL_FRAME_NAME,
         header=message_level_header(columns=columns, repeat_run_columns=repeat_run_columns),
-        rows=rows(),
+        rows=rows,
     )
