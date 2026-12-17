@@ -29,7 +29,11 @@ from glossogen.run_export.agent_identity_columns import agent_model_by_id
 from glossogen.run_export.csv_frame import CsvFrame
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.lineage_columns import COPIED_FROM_SOURCE_COLUMN, round_copied_cell
-from glossogen.run_export.parallel_run_rows import export_worker_count, rows_by_run
+from glossogen.run_export.parallel_run_rows import (
+    PerRunRows,
+    export_worker_count,
+    rows_by_run,
+)
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
 from glossogen.run_export.run_message_records import ExportInjection, load_run_injections
@@ -154,7 +158,7 @@ def build_round_context_frame(
     large selection, so only a bounded number of runs' briefings are held at once.
     """
     agent_ids = agent_ids_in(records=records)
-    rows = rows_by_run(
+    per_run = PerRunRows(
         records=records,
         run_rows=partial(
             round_context_rows_for_run,
@@ -171,5 +175,6 @@ def build_round_context_frame(
             agent_ids=agent_ids,
             repeat_run_columns=repeat_run_columns,
         ),
-        rows=rows,
+        rows=rows_by_run(per_run=per_run),
+        per_run=per_run,
     )

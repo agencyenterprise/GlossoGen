@@ -9,20 +9,28 @@ the archive being written; streamed into an open zip entry they never accumulate
 from collections.abc import Callable, Iterator
 from typing import NamedTuple
 
+from glossogen.run_export.parallel_run_rows import PerRunRows
+
 
 class CsvFrame(NamedTuple):
-    """A named CSV table: its column names and its rows, in order."""
+    """A named CSV table: its column names and its rows, in order.
+
+    ``per_run`` is set for a table built one run at a time, so a CSV writer can have
+    each run encoded where it was built. ``rows`` is the same table either way.
+    """
 
     name: str
     header: list[str]
     rows: Iterator[list[str]]
+    per_run: PerRunRows | None
 
 
 def with_row_check(frame: CsvFrame, check: Callable[[], None]) -> CsvFrame:
     """Return ``frame`` with ``check`` called before each row is produced.
 
     ``check`` raises to stop the write, so a caller can stop a long build between
-    rows. The rows themselves are unchanged.
+    rows. The rows themselves are unchanged. A CSV writer that encodes ``per_run``
+    instead of reading ``rows`` does not call ``check`` from here.
     """
 
     def rows() -> Iterator[list[str]]:
@@ -31,4 +39,4 @@ def with_row_check(frame: CsvFrame, check: Callable[[], None]) -> CsvFrame:
             check()
             yield row
 
-    return CsvFrame(name=frame.name, header=frame.header, rows=rows())
+    return CsvFrame(name=frame.name, header=frame.header, rows=rows(), per_run=frame.per_run)

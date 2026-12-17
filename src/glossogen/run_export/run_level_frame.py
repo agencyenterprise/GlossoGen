@@ -91,4 +91,5 @@ def build_run_level_frame(
             include_metric_summaries=include_metric_summaries,
         ),
         rows=rows(),
+        per_run=None,
     )
