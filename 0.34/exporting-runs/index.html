@@ -2336,7 +2336,7 @@ reliably holds.</p>
 <tbody>
 <tr>
 <td><code>POST /api/g/{slug}/runs/export/preview</code></td>
-<td>JSON: run count, scenarios, available columns and metrics with per-column coverage, row counts per metric, and the limits</td>
+<td>JSON: run count, scenarios, available columns and metrics with per-column coverage, row counts per metric</td>
 </tr>
 <tr>
 <td><code>POST /api/g/{slug}/runs/export/tables</code></td>
@@ -2348,11 +2348,11 @@ reliably holds.</p>
 </tr>
 <tr>
 <td><code>GET /api/g/{slug}/runs/export/jobs/{job_id}</code></td>
-<td>the job's status: <code>queued</code>, <code>building</code>, <code>ready</code> or <code>failed</code>, with the error when it failed</td>
+<td>the job's status: <code>queued</code>, <code>building</code>, <code>ready</code> or <code>failed</code>, with the error when it failed and the <code>download_path</code> when it is ready</td>
 </tr>
 <tr>
-<td><code>GET /api/g/{slug}/runs/export/jobs/{job_id}/file</code></td>
-<td>the finished file, once the job is <code>ready</code></td>
+<td><code>GET /api/export-files/{token}</code></td>
+<td>the finished file; this is the <code>download_path</code> of a ready job</td>
 </tr>
 <tr>
 <td><code>DELETE /api/g/{slug}/runs/export/jobs/{job_id}</code></td>
@@ -2364,11 +2364,15 @@ reliably holds.</p>
 exactly what the download produces.</p>
 <p>A download answers with a job instead of the file. A browser stops waiting for a
 response after about five minutes, and an export of a few thousand runs can take
-longer than that to build. The client polls the job every few seconds and fetches
-the file when the job is <code>ready</code>. The server cancels a build that nobody has polled
+longer than that to build. The client polls the job every few seconds. When the job
+is <code>ready</code>, its status carries a <code>download_path</code>, and the client downloads the file
+from there. The server cancels a build that nobody has polled
 for 3 minutes. It deletes a finished file 30 minutes after the build ends. At most
 2 builds run at once, and later jobs wait as <code>queued</code>. Jobs are held in the server
 process, so a restart drops them, and polling a dropped job answers 404.</p>
+<p>The download path needs no sign-in, so the Export dialog opens it as a plain link,
+and the browser saves the file straight to disk. A random token in the path grants
+that one file. The path answers 404 once the file is deleted.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">job</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$API</span><span class="s2">/api/g/local/runs/export/tables&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="s1">  &quot;selection&quot;: {&quot;kind&quot;:&quot;filters&quot;,&quot;scenario&quot;:[&quot;veyru&quot;],&quot;labels&quot;:[&quot;baseline_oss&quot;],</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="s1">                &quot;run_id_contains&quot;:null,&quot;status&quot;:null,&quot;contains_agent_id&quot;:null,</span>
@@ -2383,7 +2387,8 @@ process, so a restart drops them, and polling a dropped job answers 404.</p>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="k">until</span><span class="w"> </span>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$API</span><span class="s2">/api/g/local/runs/export/jobs/</span><span class="nv">$job</span><span class="s2">&quot;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-e<span class="w"> </span><span class="s1">&#39;.state == &quot;ready&quot; or .state == &quot;failed&quot;&#39;</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
 <a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">  </span>sleep<span class="w"> </span><span class="m">2</span>
 <a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="k">done</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$API</span><span class="s2">/api/g/local/runs/export/jobs/</span><span class="nv">$job</span><span class="s2">/file&quot;</span><span class="w"> </span>-o<span class="w"> </span>run_level.csv
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="nv">path</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$API</span><span class="s2">/api/g/local/runs/export/jobs/</span><span class="nv">$job</span><span class="s2">&quot;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span>.download_path<span class="k">)</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$API$path</span><span class="s2">&quot;</span><span class="w"> </span>-o<span class="w"> </span>run_level.csv
 </code></pre></div>
 <p>A download refuses a selection that matches no runs with a 422. A column or metric
 name that the preview does not offer for the selection fails the job, with the
@@ -2393,51 +2398,13 @@ than asked for looks exactly like a correct one. The Export dialog drops such id
 from the request and reports how many, leaving the 404 for a run deleted between
 preview and download.</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
-<table>
-<thead>
-<tr>
-<th>Ceiling</th>
-<th>Value</th>
-<th>Counts</th>
-<th>How</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>raw zip</td>
-<td>4 GiB</td>
-<td>the run folders, <strong>uncompressed</strong></td>
-<td>estimated before the build over REST, counted during the write on both</td>
-</tr>
-<tr>
-<td>tables</td>
-<td>512 MiB</td>
-<td>bytes the <strong>client receives</strong></td>
-<td>counted during the write</td>
-</tr>
-<tr>
-<td>table scratch</td>
-<td>4 GiB</td>
-<td>one Parquet table's rows as uncompressed JSON lines</td>
-<td>counted while the rows are typed</td>
-</tr>
-</tbody>
-</table>
-<p>The raw ceiling is conservative on purpose: it sizes folders on disk, and the delivered zip measured
-5.7x to 7.0x smaller across three scenarios here, so 4 GiB counted is roughly
-600 MiB received.</p>
-<p>A Parquet table is typed from a scratch file of its rows in the server's temporary
-directory, written before the Parquet file. The table scratch ceiling bounds that file,
-so a request too large to deliver is refused before it fills the disk.</p>
-<p>The table ceilings apply to the REST endpoint only. <code>glossogen export</code> writes to a
-directory and holds no table in memory. For a single CSV, counted equals
-delivered, and one cohort's <code>round_level.csv</code> alone reaches 273 MiB, which is a
-large object for a browser tab to hold. Anything near that belongs on the CLI.
-The raw ceiling does apply to the CLI.</p>
-<p>Past any ceiling the job fails, and its error names which limit and what to change. The
-preview still answers, and reports all three limits so an interface quotes the
-value the endpoint enforces. The job builds its file as a temporary file under
-<code>TMPDIR</code>. Point that at a larger volume if the default is small.</p>
+<p>A Parquet table is typed from a scratch file of its rows, which the server writes to
+its temporary directory before the Parquet file. One table's scratch file may hold at
+most 4 GiB, counted as uncompressed JSON lines. A request past that fails before it
+fills the disk, and the job's error says what to change. <code>glossogen export</code> writes no
+scratch file, so this limit does not apply to it.</p>
+<p>The finished file has no size limit. The job writes it as a temporary file under
+<code>TMPDIR</code>; point that at a larger volume if the default is small.</p>
 <h2 id="what-the-raw-zip-holds">What the raw zip holds<a class="headerlink" href="#what-the-raw-zip-holds" title="Permanent link">&para;</a></h2>
 <p>Each run nests under <code>{scenario_name}/{run_dir_name}/</code>, so extracting at <code>runs/</code>
 reproduces the layout. A <code>manifest.csv</code> at the root names what went in.</p>
