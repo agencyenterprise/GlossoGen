@@ -2339,6 +2339,10 @@ reliably holds.</p>
 <td>JSON: run count, scenarios, available columns and metrics with per-column coverage, row counts per metric</td>
 </tr>
 <tr>
+<td><code>POST /api/g/{slug}/runs/export/raw-size</code></td>
+<td>JSON: the on-disk size of the selected run folders with their logs and without them, before compression</td>
+</tr>
+<tr>
 <td><code>POST /api/g/{slug}/runs/export/tables</code></td>
 <td>202 and a job that builds one CSV or Parquet file, or a zip of tables plus the legend</td>
 </tr>
@@ -2362,6 +2366,9 @@ reliably holds.</p>
 </table>
 <p>The preview and the downloads share one selection model, so the preview describes
 exactly what the download produces.</p>
+<p>The preview reads every selected run's evaluation report. The server keeps what
+each report adds to the preview in memory until the report file changes, so a
+repeat preview parses only the reports that changed. A restart empties that memory.</p>
 <p>A download answers with a job instead of the file. A browser stops waiting for a
 response after about five minutes, and an export of a few thousand runs can take
 longer than that to build. The client polls the job every few seconds. When the job
