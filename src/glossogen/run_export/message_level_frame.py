@@ -37,6 +37,7 @@ from glossogen.run_export.parallel_run_rows import (
 )
 from glossogen.run_export.round_level_frame import ROUND_NUMBER_COLUMN
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
+from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.run_message_records import ExportMessage, load_run_messages
 
 logger = logging.getLogger(__name__)
@@ -182,10 +183,12 @@ def build_message_level_frame(
             message_rows_for_run, columns=columns, repeat_run_columns=repeat_run_columns
         ),
         worker_count=export_worker_count(run_count=len(records)),
+        run_counter=RunCounter(),
     )
     return CsvFrame(
         name=MESSAGE_LEVEL_FRAME_NAME,
         header=message_level_header(columns=columns, repeat_run_columns=repeat_run_columns),
         rows=rows_by_run(per_run=per_run),
         per_run=per_run,
+        run_counter=per_run.run_counter,
     )

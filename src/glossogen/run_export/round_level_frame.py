@@ -33,6 +33,7 @@ from glossogen.run_export.metric_column_projection import (
 )
 from glossogen.run_export.observation_row_keys import reported_round_numbers
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
+from glossogen.run_export.run_counter import RunCounter
 
 ROUND_LEVEL_FRAME_NAME = "round_level"
 
@@ -64,8 +65,10 @@ def build_round_level_frame(
     """Build the one-row-per-round table for the selected metrics."""
     wanted = list(metrics)
 
+    run_counter = RunCounter()
+
     def rows() -> Iterator[list[str]]:
-        for record in records:
+        for record in run_counter.counted(runs=records):
             if record.report is None:
                 continue
             measurements = measurements_by_name(measurements=record.report.measurements)
@@ -108,4 +111,5 @@ def build_round_level_frame(
         ),
         rows=rows(),
         per_run=None,
+        run_counter=run_counter,
     )

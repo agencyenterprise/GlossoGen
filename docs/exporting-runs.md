@@ -356,7 +356,7 @@ reliably holds.
 | `POST /api/g/{slug}/runs/export/preview` | JSON: run count, scenarios, available columns and metrics with per-column coverage, row counts per metric |
 | `POST /api/g/{slug}/runs/export/tables` | 202 and a job that builds one CSV or Parquet file, or a zip of tables plus the legend |
 | `POST /api/g/{slug}/runs/export/raw` | 202 and a job that builds a zip of the run folders |
-| `GET /api/g/{slug}/runs/export/jobs/{job_id}` | the job's status: `queued`, `building`, `ready` or `failed`, with the error when it failed and the `download_path` when it is ready |
+| `GET /api/g/{slug}/runs/export/jobs/{job_id}` | the job's status: `queued`, `building`, `ready` or `failed`, with the progress while it builds, the error when it failed and the `download_path` when it is ready |
 | `GET /api/export-files/{token}` | the finished file; this is the `download_path` of a ready job |
 | `DELETE /api/g/{slug}/runs/export/jobs/{job_id}` | stops the build and deletes the file |
 
@@ -367,7 +367,10 @@ A download answers with a job instead of the file. A browser stops waiting for a
 response after about five minutes, and an export of a few thousand runs can take
 longer than that to build. The client polls the job every few seconds. When the job
 is `ready`, its status carries a `download_path`, and the client downloads the file
-from there. The server cancels a build that nobody has polled
+from there. While the job is `building`, its status carries a `progress` once the
+build starts reading runs: how many of the selected runs it has read, and for a
+table export which table it is writing. The Export dialog shows it on the button.
+The server cancels a build that nobody has polled
 for 3 minutes. It deletes a finished file 30 minutes after the build ends. At most
 2 builds run at once, and later jobs wait as `queued`. Jobs are held in the server
 process, so a restart drops them, and polling a dropped job answers 404.

@@ -14,6 +14,10 @@ Jobs live in the server process, and each job's file is a temporary file in the
 directory the store is given, which the server sets to ``TMPDIR``. A restart drops every job, and a client polling one gets a 404. This
 holds for one server process; several replicas would need a shared store.
 
+While a job builds, its status reports how many of the selection's runs the build
+has read, and for a table export which table it is writing. The build registers a
+function that reads its counters, and each poll calls it.
+
 A build nobody has polled for ``ABANDONED_AFTER_SECONDS`` is cancelled, so a closed
 tab stops its build. A finished job's file is deleted ``KEPT_FOR_SECONDS`` after the
 build ends. At most ``MAX_CONCURRENT_BUILDS`` builds run at once; the rest wait as
@@ -50,7 +54,6 @@ EXPORT_FILE_PATH_PREFIX = "/api/export-files/"
 _SERVER_FAILURE_DETAIL = "The export failed on the server. The server log has the details."
 
 type CancelCheck = Callable[[], None]
-type ExportBuild = Callable[[IO[bytes], CancelCheck], Awaitable[None]]
 
 
 class ExportJobState(StrEnum):
@@ -62,11 +65,32 @@ class ExportJobState(StrEnum):
     FAILED = "failed"
 
 
+class ExportProgress(BaseModel):
+    """How far a building export has got.
+
+    The build has read ``runs_done`` of the ``run_count`` selected runs. A table
+    export writes its tables one after another and reads every run for each, so it
+    also names the table being written, ``table_number`` of ``table_count``, counted
+    from 1. A raw export writes one zip and sets both to None.
+    """
+
+    table_number: int | None
+    table_count: int | None
+    runs_done: int
+    run_count: int
+
+
+type ProgressSource = Callable[[], ExportProgress]
+type FollowProgress = Callable[[ProgressSource], None]
+type ExportBuild = Callable[[IO[bytes], CancelCheck, FollowProgress], Awaitable[None]]
+
+
 class ExportJobStatus(BaseModel):
     """What a client polling an export job is told.
 
-    ``download_path`` is set once the job is ready: the server-relative path that
-    sends the file, without a sign-in.
+    ``progress`` is set while the job builds, once the build has started counting
+    runs. ``download_path`` is set once the job is ready: the server-relative path
+    that sends the file, without a sign-in.
     """
 
     job_id: str
@@ -75,6 +99,7 @@ class ExportJobStatus(BaseModel):
     elapsed_seconds: float
     size_bytes: int | None
     error: str | None
+    progress: ExportProgress | None
     download_path: str | None
 
 
@@ -101,6 +126,11 @@ class ExportJob:
     error: str | None
     cancelled: threading.Event
     task: asyncio.Task[None] | None
+    progress: ProgressSource | None
+
+    def follow_progress(self, source: ProgressSource) -> None:
+        """Report ``source``'s answer as the job's progress from now on."""
+        self.progress = source
 
     def raise_if_cancelled(self) -> None:
         """Raise ``ExportJobCancelled`` once the job has been cancelled; safe from any thread."""
@@ -148,6 +178,7 @@ class ExportJobStore:
             error=None,
             cancelled=threading.Event(),
             task=None,
+            progress=None,
         )
         self._jobs[job.job_id] = job
         job.task = asyncio.create_task(self._run(job=job, build=build))
@@ -180,6 +211,9 @@ class ExportJobStore:
         end = job.finished_at
         if end is None:
             end = self._clock()
+        progress = None
+        if job.state == ExportJobState.BUILDING and job.progress is not None:
+            progress = job.progress()
         download_path = None
         if job.state == ExportJobState.READY:
             download_path = f"{EXPORT_FILE_PATH_PREFIX}{job.download_token}"
@@ -190,6 +224,7 @@ class ExportJobStore:
             elapsed_seconds=end - job.created_at,
             size_bytes=job.size_bytes,
             error=job.error,
+            progress=progress,
             download_path=download_path,
         )
 
@@ -230,7 +265,7 @@ class ExportJobStore:
                 job.raise_if_cancelled()
                 job.state = ExportJobState.BUILDING
                 with job.path.open("wb") as destination:
-                    await build(destination, job.raise_if_cancelled)
+                    await build(destination, job.raise_if_cancelled, job.follow_progress)
                     job.size_bytes = destination.tell()
             job.state = ExportJobState.READY
             logger.info("Export job %s ready (%d bytes)", job.job_id, job.size_bytes)

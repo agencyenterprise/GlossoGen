@@ -38,6 +38,7 @@ from glossogen.atif_export.inspect_log_builder import (
     serialize_inspect_log,
 )
 from glossogen.atif_export.trajectory_format import TrajectoryFormat
+from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.run_trajectory_loader import load_run_trajectories
 from glossogen.run_storage.archive_member_filter import included_run_files
 from glossogen.run_storage.run_summary_models import RunSummary
@@ -186,6 +187,7 @@ def write_runs_zip(
     trajectory_format: TrajectoryFormat | None,
     destination: IO[bytes],
     check: Callable[[], None] | None,
+    run_counter: RunCounter,
 ) -> RunsZipTally:
     """Write many runs into one zip, each under ``{scenario_name}/{run_dir_name}/``.
 
@@ -193,7 +195,7 @@ def write_runs_zip(
     ``trajectory_format`` adds the agents' trajectories: ATIF files under each run's
     ``atif/``, or one ``inspect_log.json`` at the archive root. None adds none.
     ``check`` is called before each run and raises to stop the write, as when the
-    export job is cancelled.
+    export job is cancelled. ``run_counter`` counts each run once its files are in.
     """
     manifest_rows: list[tuple[str, str, str, str, str, int]] = []
     inspect_samples: list[InspectSample] = []
@@ -201,7 +203,7 @@ def write_runs_zip(
     total_bytes = 0
 
     with zipfile.ZipFile(destination, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for summary in runs:
+        for summary in run_counter.counted(runs=runs):
             if check is not None:
                 check()
             run_dir = Path(summary.run_dir)

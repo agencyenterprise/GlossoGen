@@ -19,11 +19,12 @@ back as the job's error.
 import asyncio
 import logging
 from datetime import UTC, datetime
+from functools import partial
 from typing import IO
 
 from fastapi import APIRouter, HTTPException, Request
 
-from glossogen.run_export.csv_frame import with_row_check
+from glossogen.run_export.csv_frame import CsvFrame, with_row_check
 from glossogen.run_export.export_column_catalog import (
     build_export_preview,
     estimate_raw_bytes,
@@ -38,6 +39,7 @@ from glossogen.run_export.export_request_models import (
 )
 from glossogen.run_export.export_run_record import ExportRunRecord, load_export_run_records
 from glossogen.run_export.frame_parquet_writer import run_column_kinds
+from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.run_selection_resolution import ResolvedSelection
 from glossogen.run_export.runs_zip_archive import write_runs_zip
 from glossogen.run_export.table_export_archive import (
@@ -54,6 +56,8 @@ from glossogen.server.runs.export_jobs import (
     ExportJob,
     ExportJobStatus,
     ExportJobStore,
+    ExportProgress,
+    FollowProgress,
 )
 from glossogen.server.runs.export_selection import resolve_export_selection
 from glossogen.server.runs.lookup import get_identity
@@ -202,7 +206,21 @@ async def export_runs_raw(
     """Start a job exporting the selected runs' folders as one zip."""
     summaries = await _resolved_summaries(request=request, selection=body.selection)
 
-    async def build(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
+    async def build(
+        destination: IO[bytes], raise_if_cancelled: CancelCheck, follow_progress: FollowProgress
+    ) -> None:
+        run_counter = RunCounter()
+
+        def progress() -> ExportProgress:
+            """How many run folders are in the zip so far."""
+            return ExportProgress(
+                table_number=None,
+                table_count=None,
+                runs_done=run_counter.runs_read,
+                run_count=len(summaries),
+            )
+
+        follow_progress(progress)
         await asyncio.to_thread(
             write_runs_zip,
             runs=summaries,
@@ -210,6 +228,7 @@ async def export_runs_raw(
             trajectory_format=body.trajectory_format,
             destination=destination,
             check=raise_if_cancelled,
+            run_counter=run_counter,
         )
 
     return _start_job(
@@ -237,7 +256,9 @@ async def export_runs_tables(
 
     summaries = await _resolved_summaries(request=request, selection=body.selection)
 
-    async def build(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
+    async def build(
+        destination: IO[bytes], raise_if_cancelled: CancelCheck, follow_progress: FollowProgress
+    ) -> None:
         records = await load_export_run_records(runs=summaries)
         _check_requested_columns(body=body, records=records)
         await asyncio.to_thread(
@@ -246,6 +267,7 @@ async def export_runs_tables(
             body=body,
             destination=destination,
             raise_if_cancelled=raise_if_cancelled,
+            follow_progress=follow_progress,
         )
 
     frames = list(dict.fromkeys(body.frames))
@@ -270,6 +292,7 @@ def _write_tables(
     body: TableExportRequest,
     destination: IO[bytes],
     raise_if_cancelled: CancelCheck,
+    follow_progress: FollowProgress,
 ) -> None:
     """Write the requested tables to ``destination``, stopping once the job is cancelled.
 
@@ -280,6 +303,7 @@ def _write_tables(
         with_row_check(frame=frame, check=raise_if_cancelled)
         for frame in build_export_frames(records=records, request=body)
     ]
+    follow_progress(partial(table_progress, frames=frames, run_count=len(records)))
     run_kinds = run_column_kinds(records=records)
     if len(frames) == 1:
         write_single_frame(
@@ -312,3 +336,28 @@ async def cancel_export_job(job_id: str, request: Request) -> None:
     """Cancel an export job and delete its file."""
     job = _owned_job_or_404(request=request, job_id=job_id)
     _export_jobs(request=request).cancel(job=job)
+
+
+def table_progress(frames: list[CsvFrame], run_count: int) -> ExportProgress:
+    """Report the first table that has not read every run, and how many it has read.
+
+    The tables are written in order, so every table before that one is finished. Once
+    all of them have read every run, the last one is reported as complete.
+    """
+    for number, frame in enumerate(frames, start=1):
+        runs_done = run_count
+        if frame.run_counter is not None:
+            runs_done = frame.run_counter.runs_read
+        if runs_done < run_count:
+            return ExportProgress(
+                table_number=number,
+                table_count=len(frames),
+                runs_done=runs_done,
+                run_count=run_count,
+            )
+    return ExportProgress(
+        table_number=len(frames),
+        table_count=len(frames),
+        runs_done=run_count,
+        run_count=run_count,
+    )

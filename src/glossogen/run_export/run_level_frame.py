@@ -27,6 +27,7 @@ from glossogen.run_export.metric_column_projection import (
     metric_unit_cell,
 )
 from glossogen.run_export.run_context_columns import run_context_header, run_context_prefix
+from glossogen.run_export.run_counter import RunCounter
 
 RUN_LEVEL_FRAME_NAME = "run_level"
 
@@ -74,8 +75,10 @@ def build_run_level_frame(
 ) -> CsvFrame:
     """Build the one-row-per-run table."""
 
+    run_counter = RunCounter()
+
     def rows() -> Iterator[list[str]]:
-        for record in records:
+        for record in run_counter.counted(runs=records):
             yield _row(
                 record=record,
                 columns=columns,
@@ -92,4 +95,5 @@ def build_run_level_frame(
         ),
         rows=rows(),
         per_run=None,
+        run_counter=run_counter,
     )

@@ -32,6 +32,7 @@ from glossogen.run_export.export_request_models import (
 )
 from glossogen.run_export.export_run_record import load_export_run_records
 from glossogen.run_export.frame_parquet_writer import run_column_kinds
+from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.runs_zip_archive import write_runs_zip
 from glossogen.run_export.table_export_archive import (
     build_export_frames,
@@ -335,6 +336,7 @@ async def handle_export(args: argparse.Namespace) -> None:
                 trajectory_format=trajectory_format,
                 destination=handle,
                 check=None,
+                run_counter=RunCounter(),
             )
         logger.info("Raw zip: %d runs, %d files", tally.run_count, tally.file_count)
         print(zip_path)

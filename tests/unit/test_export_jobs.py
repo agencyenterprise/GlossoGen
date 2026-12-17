@@ -21,6 +21,8 @@ from glossogen.server.runs.export_jobs import (
     ExportJob,
     ExportJobState,
     ExportJobStore,
+    ExportProgress,
+    FollowProgress,
 )
 
 GROUP_ID = uuid.UUID(int=1)
@@ -54,21 +56,39 @@ def found(store: ExportJobStore, job: ExportJob) -> ExportJob | None:
     return store.job_for(job_id=job.job_id, group_id=GROUP_ID, user_id=USER_ID)
 
 
-async def write_hello(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
+async def write_hello(
+    destination: IO[bytes], raise_if_cancelled: CancelCheck, follow_progress: FollowProgress
+) -> None:
     """A build that writes five bytes."""
-    _ = raise_if_cancelled
+    _ = raise_if_cancelled, follow_progress
     destination.write(b"hello")
 
 
 class HeldBuild:
-    """A build that writes a little, then waits until the test releases it."""
+    """A build that writes a little, then waits until the test releases it.
+
+    It reports ``runs_done`` of 10 runs as its progress.
+    """
 
     def __init__(self) -> None:
         self.started = asyncio.Event()
         self.release = asyncio.Event()
         self.finished = False
+        self.runs_done = 0
 
-    async def __call__(self, destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
+    def progress(self) -> ExportProgress:
+        """The build's progress: ``runs_done`` of 10 runs."""
+        return ExportProgress(
+            table_number=None, table_count=None, runs_done=self.runs_done, run_count=10
+        )
+
+    async def __call__(
+        self,
+        destination: IO[bytes],
+        raise_if_cancelled: CancelCheck,
+        follow_progress: FollowProgress,
+    ) -> None:
+        follow_progress(self.progress)
         destination.write(b"partial")
         self.started.set()
         await self.release.wait()
@@ -85,6 +105,24 @@ async def test_a_finished_build_is_ready_with_its_size(tmp_path: Path) -> None:
     assert job.state == ExportJobState.READY
     assert job.size_bytes == 5
     assert job.path.read_bytes() == b"hello"
+
+
+async def test_a_building_job_reports_the_progress_its_build_follows(tmp_path: Path) -> None:
+    store = ExportJobStore(clock=FakeClock().read, directory=tmp_path)
+    build = HeldBuild()
+    job = start(store=store, build=build)
+    assert store.status(job=job).progress is None
+
+    await build.started.wait()
+    build.runs_done = 4
+    progress = store.status(job=job).progress
+    assert progress is not None
+    assert (progress.runs_done, progress.run_count) == (4, 10)
+
+    build.release.set()
+    assert job.task is not None
+    await job.task
+    assert store.status(job=job).progress is None
 
 
 async def test_only_a_ready_job_gives_out_its_download_path(tmp_path: Path) -> None:
@@ -196,13 +234,17 @@ async def test_a_finished_file_is_kept_for_a_while_then_deleted(tmp_path: Path) 
 async def test_a_refused_build_fails_with_its_reason(tmp_path: Path) -> None:
     store = ExportJobStore(clock=FakeClock().read, directory=tmp_path)
 
-    async def too_large(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
-        _ = raise_if_cancelled
+    async def too_large(
+        destination: IO[bytes], raise_if_cancelled: CancelCheck, follow_progress: FollowProgress
+    ) -> None:
+        _ = raise_if_cancelled, follow_progress
         destination.write(b"partial")
         raise ExportTooLargeError("One table's rows exceed 4.0 GiB before compression.")
 
-    async def bad_column(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
-        _ = destination, raise_if_cancelled
+    async def bad_column(
+        destination: IO[bytes], raise_if_cancelled: CancelCheck, follow_progress: FollowProgress
+    ) -> None:
+        _ = destination, raise_if_cancelled, follow_progress
         raise HTTPException(status_code=422, detail="Unknown column(s): knob.x")
 
     large = start(store=store, build=too_large)
@@ -223,8 +265,10 @@ async def test_an_unexpected_error_fails_without_its_message(tmp_path: Path) -> 
     """The exception's text can name server paths, so the client gets a fixed message."""
     store = ExportJobStore(clock=FakeClock().read, directory=tmp_path)
 
-    async def broken(destination: IO[bytes], raise_if_cancelled: CancelCheck) -> None:
-        _ = destination, raise_if_cancelled
+    async def broken(
+        destination: IO[bytes], raise_if_cancelled: CancelCheck, follow_progress: FollowProgress
+    ) -> None:
+        _ = destination, raise_if_cancelled, follow_progress
         raise OSError("/data/runs/veyru/1/veyru.jsonl: unreadable")
 
     job = start(store=store, build=broken)

@@ -1223,3 +1223,49 @@ def test_the_legend_names_a_requested_metric_no_selected_run_carries() -> None:
     assert written <= set(rows)
     assert rows["metric.neologism"]["runs_with_value"] == "0"
     assert rows["metric_rounds.neologism"]["run_count"] == "2"
+
+
+def test_each_table_counts_the_runs_it_reads_including_runs_it_skips() -> None:
+    """A run without a report has no round rows, and still counts as read."""
+    request = TableExportRequest(
+        selection=FilterRunSelection(
+            kind="filters",
+            scenario=[],
+            labels=[],
+            run_id_contains=None,
+            knob=[],
+            status=None,
+            contains_agent_id=None,
+        ),
+        frames=[ExportFrame.RUN_LEVEL, ExportFrame.ROUND_LEVEL, ExportFrame.AGENT_LEVEL],
+        columns=[],
+        metrics=["round_success"],
+        repeat_run_columns=False,
+        include_metric_summaries=False,
+        file_format=TableFileFormat.CSV,
+    )
+    records = [
+        make_record(
+            run_id="veyru/1",
+            scenario_name="veyru",
+            scenario_config={},
+            labels=[],
+            measurements=[make_measurement(metric_name="round_success", score=1.0)],
+        ),
+        make_record(
+            run_id="veyru/2",
+            scenario_name="veyru",
+            scenario_config={},
+            labels=[],
+            measurements=None,
+        ),
+    ]
+    frames = build_export_frames(records=records, request=request)
+
+    counts_before = [frame.run_counter.runs_read for frame in frames if frame.run_counter]
+    for frame in frames:
+        list(frame.rows)
+    counts_after = [frame.run_counter.runs_read for frame in frames if frame.run_counter]
+
+    assert counts_before == [0, 0, 0]
+    assert counts_after == [2, 2, 2]

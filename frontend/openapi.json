@@ -5269,6 +5269,16 @@
             ],
             "title": "Error"
           },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "download_path": {
             "anyOf": [
               {
@@ -5289,10 +5299,11 @@
           "elapsed_seconds",
           "size_bytes",
           "error",
+          "progress",
           "download_path"
         ],
         "title": "ExportJobStatus",
-        "description": "What a client polling an export job is told.\n\n``download_path`` is set once the job is ready: the server-relative path that\nsends the file, without a sign-in."
+        "description": "What a client polling an export job is told.\n\n``progress`` is set while the job builds, once the build has started counting\nruns. ``download_path`` is set once the job is ready: the server-relative path\nthat sends the file, without a sign-in."
       },
       "ExportMetricColumn": {
         "properties": {
@@ -5365,6 +5376,49 @@
         ],
         "title": "ExportPreviewRequest",
         "description": "Body for the export preview.\n\n``include_raw_size_estimate`` opts into walking the selected run directories\nfor their on-disk size. It is the only part of the preview that costs one\nfilesystem stat per file, so the CSV side leaves it off.\n\n``include_logs`` is what the estimate is taken with. The logs are roughly half\nthe size of a run folder again, so an estimate that ignored it would sit under\nthe checkbox that changes it and never move."
+      },
+      "ExportProgress": {
+        "properties": {
+          "table_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Number"
+          },
+          "table_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Count"
+          },
+          "runs_done": {
+            "type": "integer",
+            "title": "Runs Done"
+          },
+          "run_count": {
+            "type": "integer",
+            "title": "Run Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "table_number",
+          "table_count",
+          "runs_done",
+          "run_count"
+        ],
+        "title": "ExportProgress",
+        "description": "How far a building export has got.\n\nThe build has read ``runs_done`` of the ``run_count`` selected runs. A table\nexport writes its tables one after another and reads every run for each, so it\nalso names the table being written, ``table_number`` of ``table_count``, counted\nfrom 1. A raw export writes one zip and sets both to None."
       },
       "ExportValueColumn": {
         "properties": {
