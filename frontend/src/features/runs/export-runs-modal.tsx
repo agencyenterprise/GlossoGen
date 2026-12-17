@@ -777,7 +777,7 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
                       : `Delivered as a single ${fileFormat === "csv" ? "CSV" : "Parquet"} file`}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Turning off repeating the run columns makes the files much smaller.
+                    Turning off repeating the run columns makes the files smaller.
                   </p>
                 </section>
               </>
