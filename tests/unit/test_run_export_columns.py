@@ -29,6 +29,7 @@ from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.knob_flattening import knob_cells_by_key
 from glossogen.run_export.label_value_columns import label_cells_by_key
 from glossogen.run_export.metric_column_projection import measurements_by_name, metric_score_cell
+from glossogen.run_export.report_digest import preview_runs_of
 from glossogen.run_export.round_level_frame import build_round_level_frame
 from glossogen.run_export.run_level_frame import build_run_level_frame
 from glossogen.run_export.run_selection_resolution import partition_explicit_run_ids
@@ -413,7 +414,7 @@ def test_the_preview_unions_knobs_across_scenarios_and_reports_coverage() -> Non
             measurements=[],
         ),
     ]
-    preview = build_export_preview(records=records, missing_run_ids=[], raw_bytes_estimate=None)
+    preview = build_export_preview(runs=preview_runs_of(records=records), missing_run_ids=[])
     coverage = {c.key: c.runs_with_value for c in preview.columns}
 
     assert preview.scenario_names == ["a", "b"]
@@ -436,7 +437,7 @@ def test_the_preview_names_metrics_the_reports_carry_not_a_registry() -> None:
             ],
         )
     ]
-    preview = build_export_preview(records=records, missing_run_ids=[], raw_bytes_estimate=None)
+    preview = build_export_preview(runs=preview_runs_of(records=records), missing_run_ids=[])
 
     assert [m.metric_name for m in preview.metrics] == [
         "round_success_after_resume_round_16_field_observer"
@@ -461,7 +462,7 @@ def test_the_preview_counts_runs_with_no_report() -> None:
             measurements=None,
         ),
     ]
-    preview = build_export_preview(records=records, missing_run_ids=[], raw_bytes_estimate=None)
+    preview = build_export_preview(runs=preview_runs_of(records=records), missing_run_ids=[])
 
     assert preview.evaluated_run_count == 1
     assert preview.runs_without_report == ["veyru/2"]
@@ -478,7 +479,7 @@ def test_identity_columns_cannot_be_deselected() -> None:
             measurements=[],
         )
     ]
-    preview = build_export_preview(records=records, missing_run_ids=[], raw_bytes_estimate=None)
+    preview = build_export_preview(runs=preview_runs_of(records=records), missing_run_ids=[])
     always = {c.key for c in preview.columns if c.always_included}
 
     assert always == {"run_id", "scenario_name"}

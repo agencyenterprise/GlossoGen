@@ -106,20 +106,13 @@ RunSelection = Annotated[
 
 
 class ExportPreviewRequest(BaseModel):
-    """Body for the export preview.
+    """Body for the export preview and for the raw export's size estimate.
 
-    ``include_raw_size_estimate`` opts into walking the selected run directories
-    for their on-disk size. It is the only part of the preview that costs one
-    filesystem stat per file, so the CSV side leaves it off.
-
-    ``include_logs`` is what the estimate is taken with. The logs are roughly half
-    the size of a run folder again, so an estimate that ignored it would sit under
-    the checkbox that changes it and never move.
+    The size estimate is a request of its own because it costs one filesystem stat
+    per file of every selected run folder, and only the raw export shows it.
     """
 
     selection: RunSelection
-    include_raw_size_estimate: bool
-    include_logs: bool
 
 
 class RawExportRequest(BaseModel):

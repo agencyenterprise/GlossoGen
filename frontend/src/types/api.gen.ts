@@ -480,6 +480,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/g/{group_slug}/runs/export/raw-size": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Estimate Raw Export Size
+         * @description The on-disk size of the selected run folders, with and without their logs.
+         *
+         *     The walk stats every file of every run folder, so it runs in a worker thread.
+         */
+        post: operations["estimate_raw_export_size_api_g__group_slug__runs_export_raw_size_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/g/{group_slug}/runs/export/raw": {
         parameters: {
             query?: never;
@@ -2330,23 +2352,14 @@ export interface components {
         };
         /**
          * ExportPreviewRequest
-         * @description Body for the export preview.
+         * @description Body for the export preview and for the raw export's size estimate.
          *
-         *     ``include_raw_size_estimate`` opts into walking the selected run directories
-         *     for their on-disk size. It is the only part of the preview that costs one
-         *     filesystem stat per file, so the CSV side leaves it off.
-         *
-         *     ``include_logs`` is what the estimate is taken with. The logs are roughly half
-         *     the size of a run folder again, so an estimate that ignored it would sit under
-         *     the checkbox that changes it and never move.
+         *     The size estimate is a request of its own because it costs one filesystem stat
+         *     per file of every selected run folder, and only the raw export shows it.
          */
         ExportPreviewRequest: {
             /** Selection */
             selection: components["schemas"]["FilterRunSelection"] | components["schemas"]["ExplicitRunSelection"];
-            /** Include Raw Size Estimate */
-            include_raw_size_estimate: boolean;
-            /** Include Logs */
-            include_logs: boolean;
         };
         /**
          * ExportProgress
@@ -3106,9 +3119,8 @@ export interface components {
          * MultiRunExportPreview
          * @description Everything a client needs to describe an export before requesting it.
          *
-         *     ``raw_bytes_estimate`` is the on-disk size of the run folders a raw export
-         *     would carry, and is ``None`` when it was not asked for. ``missing_run_ids``
-         *     lists explicitly named ids that no longer resolve to a run this group owns.
+         *     ``missing_run_ids`` lists explicitly named ids that no longer resolve to a run
+         *     this group owns.
          *
          *     ``agent_row_count`` and ``message_row_count`` are what the agent and message
          *     tables would hold. Both are run-level totals rather than per-metric ones: an
@@ -3136,8 +3148,6 @@ export interface components {
             runs_without_report: string[];
             /** Missing Run Ids */
             missing_run_ids: string[];
-            /** Raw Bytes Estimate */
-            raw_bytes_estimate: number | null;
             /** Agent Row Count */
             agent_row_count: number;
             /** Message Row Count */
@@ -3364,6 +3374,21 @@ export interface components {
             /** Include Logs */
             include_logs: boolean;
             trajectory_format: components["schemas"]["TrajectoryFormat"] | null;
+        };
+        /**
+         * RawSizeEstimate
+         * @description The on-disk size of the run folders a raw export would carry, in bytes.
+         *
+         *     ``bytes_with_logs`` counts the debug and stdout logs, and ``bytes_without_logs``
+         *     leaves them out, as the two settings of the export's ``include_logs`` do.
+         *     Neither counts the agent trajectories an export can add, and both are taken
+         *     before compression.
+         */
+        RawSizeEstimate: {
+            /** Bytes With Logs */
+            bytes_with_logs: number;
+            /** Bytes Without Logs */
+            bytes_without_logs: number;
         };
         /**
          * ReasoningEntry
@@ -5605,6 +5630,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MultiRunExportPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_raw_export_size_api_g__group_slug__runs_export_raw_size_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RawSizeEstimate"];
                 };
             };
             /** @description Validation Error */

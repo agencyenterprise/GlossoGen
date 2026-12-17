@@ -1,6 +1,6 @@
 """FastAPI router for exporting many runs at once.
 
-Three POSTs, not GETs. The body carries a run-id list that can run to hundreds of
+POSTs, not GETs. The body carries a run-id list that can run to hundreds of
 ids and a column list that can run to a hundred keys; as a query string that exceeds
 what some browsers and reverse proxies accept, and the failure comes back as an
 opaque 414 that no interface can explain. Sharing one body model between the preview
@@ -25,11 +25,8 @@ from typing import IO
 from fastapi import APIRouter, HTTPException, Request
 
 from glossogen.run_export.csv_frame import CsvFrame, with_row_check
-from glossogen.run_export.export_column_catalog import (
-    build_export_preview,
-    estimate_raw_bytes,
-)
-from glossogen.run_export.export_preview_models import MultiRunExportPreview
+from glossogen.run_export.export_column_catalog import build_export_preview, estimate_raw_sizes
+from glossogen.run_export.export_preview_models import MultiRunExportPreview, RawSizeEstimate
 from glossogen.run_export.export_request_models import (
     ExportPreviewRequest,
     RawExportRequest,
@@ -39,6 +36,7 @@ from glossogen.run_export.export_request_models import (
 )
 from glossogen.run_export.export_run_record import ExportRunRecord, load_export_run_records
 from glossogen.run_export.frame_parquet_writer import run_column_kinds
+from glossogen.run_export.report_digest import load_preview_runs, preview_runs_of
 from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.run_selection_resolution import ResolvedSelection
 from glossogen.run_export.runs_zip_archive import write_runs_zip
@@ -99,7 +97,7 @@ def _check_requested_columns(body: TableExportRequest, records: list[ExportRunRe
     comes back as an empty column rather than an error. The preview is what offered
     the names, and it is computed from the same records, so it is the authority here.
     """
-    preview = build_export_preview(records=records, missing_run_ids=[], raw_bytes_estimate=None)
+    preview = build_export_preview(runs=preview_runs_of(records=records), missing_run_ids=[])
     known_columns = {column.key for column in preview.columns}
     known_metrics = {metric.metric_name for metric in preview.metrics}
     unknown_columns = [column for column in body.columns if column not in known_columns]
@@ -185,17 +183,21 @@ async def preview_multi_run_export(
 ) -> MultiRunExportPreview:
     """Describe what a selection would export, without building anything."""
     resolved = await resolve_selection_or_422(request=request, selection=body.selection)
-    records = await load_export_run_records(runs=resolved.summaries)
+    runs = await load_preview_runs(runs=resolved.summaries)
+    return build_export_preview(runs=runs, missing_run_ids=resolved.missing_run_ids)
 
-    raw_bytes_estimate = None
-    if body.include_raw_size_estimate:
-        raw_bytes_estimate = estimate_raw_bytes(records=records, include_logs=body.include_logs)
 
-    return build_export_preview(
-        records=records,
-        missing_run_ids=resolved.missing_run_ids,
-        raw_bytes_estimate=raw_bytes_estimate,
-    )
+@router.post("/runs/export/raw-size", response_model=RawSizeEstimate)
+async def estimate_raw_export_size(
+    body: ExportPreviewRequest,
+    request: Request,
+) -> RawSizeEstimate:
+    """The on-disk size of the selected run folders, with and without their logs.
+
+    The walk stats every file of every run folder, so it runs in a worker thread.
+    """
+    resolved = await resolve_selection_or_422(request=request, selection=body.selection)
+    return await asyncio.to_thread(estimate_raw_sizes, summaries=resolved.summaries)
 
 
 @router.post("/runs/export/raw", response_model=ExportJobStatus, status_code=202)

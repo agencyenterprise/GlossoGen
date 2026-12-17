@@ -17,7 +17,7 @@ import {
 } from "./run-export-job";
 import { describeKnobFilter } from "./knob-filter-encoding";
 import { useRunExportSelection, type RunExportFilters } from "./run-export-selection-context";
-import { useExportPreview } from "./use-export-preview";
+import { useExportPreview, useRawSizeEstimate } from "./use-export-preview";
 
 type ExportFrame = components["schemas"]["ExportFrame"];
 type ExportValueColumn = components["schemas"]["ExportValueColumn"];
@@ -274,15 +274,15 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
     return { kind: "filters", ...filters };
   }, [mode, selectedRunIds, filters, knownMissing]);
 
+  const selectionIsSet = mode === "filters" || selectedRunIds.size > 0;
   const {
     data: preview,
     isLoading: previewLoading,
     error: previewError,
-  } = useExportPreview({
+  } = useExportPreview({ selection, enabled: selectionIsSet });
+  const { data: rawSize } = useRawSizeEstimate({
     selection,
-    includeRawSizeEstimate: tab === "raw",
-    includeLogs,
-    enabled: mode === "filters" || selectedRunIds.size > 0,
+    enabled: selectionIsSet && tab === "raw",
   });
 
   // Guarded render-phase update, the same shape as the defaults below: it fires
@@ -346,7 +346,10 @@ export function ExportRunsModal({ onClose }: { onClose: () => void }) {
   };
 
   const runCount = preview?.run_count ?? 0;
-  const rawEstimate = preview?.raw_bytes_estimate ?? null;
+  let rawEstimate: number | null = null;
+  if (rawSize !== undefined) {
+    rawEstimate = includeLogs ? rawSize.bytes_with_logs : rawSize.bytes_without_logs;
+  }
 
   // Every metric is a column, so the round rows they fall on are shared. One
   // metric's rounds are almost always a subset of another's rather than

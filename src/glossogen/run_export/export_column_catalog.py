@@ -24,19 +24,22 @@ from glossogen.run_export.export_preview_models import (
     ExportMetricColumn,
     ExportValueColumn,
     MultiRunExportPreview,
+    RawSizeEstimate,
 )
-from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.knob_flattening import KNOB_COLUMN_PREFIX
 from glossogen.run_export.label_value_columns import (
     LABEL_COLUMN_PREFIX,
     LABEL_FLAG_COLUMN_PREFIX,
 )
 from glossogen.run_export.lineage_columns import DERIVATION_TYPE_COLUMN, LINEAGE_COLUMN_PREFIX
-from glossogen.run_export.metric_column_projection import measurements_by_name, rounds_by_number
+from glossogen.run_export.report_digest import PreviewRun
 from glossogen.run_export.run_context_columns import collect_context_keys
 from glossogen.run_export.run_metadata_columns import IDENTITY_COLUMNS
-from glossogen.run_storage.archive_member_filter import included_run_files
-from glossogen.scenario_contract.measurement import Measurement
+from glossogen.run_storage.archive_member_filter import (
+    included_run_files,
+    should_include_in_archive,
+)
+from glossogen.run_storage.run_summary_models import RunSummary
 
 # A trailing bracket holding a count, such as "(7/15)" or "(out of 15)".
 _TRAILING_COUNT_RE = re.compile(r"\s*\([^()]*[0-9][^()]*\)\s*$")
@@ -79,17 +82,6 @@ def humanize_column_key(key: str) -> str:
     return tail.replace("_", " ").strip().capitalize()
 
 
-def _measurement_index(record: ExportRunRecord) -> dict[str, Measurement]:
-    """Return the record's measurements by name, empty when it has no report.
-
-    Delegates to the same indexer the frames use, so a report carrying a metric
-    name twice is described here by the measurement that actually gets exported.
-    """
-    if record.report is None:
-        return {}
-    return measurements_by_name(measurements=record.report.measurements)
-
-
 def shared_unit(units: list[str]) -> str:
     """The unit every run's measurement shares, for a column that spans the runs.
 
@@ -106,19 +98,18 @@ def shared_unit(units: list[str]) -> str:
     return render_string_list(values=without_counts)
 
 
-def _metric_columns(records: list[ExportRunRecord]) -> list[ExportMetricColumn]:
+def _metric_columns(runs: list[PreviewRun]) -> list[ExportMetricColumn]:
     """Return one entry per metric name any selected run's report carries."""
     runs_with_value: dict[str, int] = {}
     round_rows: dict[str, int] = {}
     units: dict[str, list[str]] = {}
 
-    for record in records:
-        for name, measurement in _measurement_index(record=record).items():
+    for run in runs:
+        for metric in run.report.metrics:
+            name = metric.metric_name
             runs_with_value[name] = runs_with_value.get(name, 0) + 1
-            round_rows[name] = round_rows.get(name, 0) + len(
-                rounds_by_number(measurement=measurement)
-            )
-            units.setdefault(name, []).append(measurement.score_unit)
+            round_rows[name] = round_rows.get(name, 0) + metric.round_count
+            units.setdefault(name, []).append(metric.score_unit)
 
     return [
         ExportMetricColumn(
@@ -132,9 +123,9 @@ def _metric_columns(records: list[ExportRunRecord]) -> list[ExportMetricColumn]:
     ]
 
 
-def _value_columns(records: list[ExportRunRecord]) -> list[ExportValueColumn]:
+def _value_columns(runs: list[PreviewRun]) -> list[ExportValueColumn]:
     """Return one entry per run-context column any selected run fills."""
-    coverage = collect_context_keys(records=records)
+    coverage = collect_context_keys(summaries=[run.summary for run in runs])
     return [
         ExportValueColumn(
             key=key,
@@ -147,38 +138,45 @@ def _value_columns(records: list[ExportRunRecord]) -> list[ExportValueColumn]:
     ]
 
 
-def estimate_raw_bytes(records: list[ExportRunRecord], include_logs: bool) -> int:
-    """Return the on-disk size of the files a raw export of these runs would carry."""
-    total = 0
-    for record in records:
-        run_dir = Path(record.summary.run_dir)
-        for path in included_run_files(run_dir=run_dir, include_logs=include_logs):
-            total += path.stat().st_size
-    return total
+def estimate_raw_sizes(summaries: list[RunSummary]) -> RawSizeEstimate:
+    """Return the on-disk size of the files a raw export of these runs would carry.
+
+    One walk of each run folder gives both sizes: every file a raw export with logs
+    carries counts towards the first, and those it carries without logs towards the
+    second as well. Each file costs one ``stat``.
+    """
+    bytes_with_logs = 0
+    bytes_without_logs = 0
+    for summary in summaries:
+        run_dir = Path(summary.run_dir)
+        for path in included_run_files(run_dir=run_dir, include_logs=True):
+            size = path.stat().st_size
+            bytes_with_logs += size
+            if should_include_in_archive(path=path, run_dir=run_dir, include_logs=False):
+                bytes_without_logs += size
+    return RawSizeEstimate(bytes_with_logs=bytes_with_logs, bytes_without_logs=bytes_without_logs)
 
 
 def build_export_preview(
-    records: list[ExportRunRecord],
-    missing_run_ids: list[str],
-    raw_bytes_estimate: int | None,
+    runs: list[PreviewRun], missing_run_ids: list[str]
 ) -> MultiRunExportPreview:
-    """Describe what an export of ``records`` would produce."""
+    """Describe what an export of ``runs`` would produce."""
+    summaries = [run.summary for run in runs]
     return MultiRunExportPreview(
-        run_count=len(records),
-        run_ids=[record.summary.run_id for record in records],
-        scenario_names=sorted({record.summary.scenario_name for record in records}),
-        evaluated_run_count=sum(1 for record in records if record.report is not None),
+        run_count=len(runs),
+        run_ids=[summary.run_id for summary in summaries],
+        scenario_names=sorted({summary.scenario_name for summary in summaries}),
+        evaluated_run_count=sum(1 for run in runs if run.report.has_report),
         in_progress_run_count=sum(
-            1 for record in records if record.summary.status == RunStatus.IN_PROGRESS
+            1 for summary in summaries if summary.status == RunStatus.IN_PROGRESS
         ),
-        runs_without_report=[record.summary.run_id for record in records if record.report is None],
+        runs_without_report=[run.summary.run_id for run in runs if not run.report.has_report],
         missing_run_ids=missing_run_ids,
-        raw_bytes_estimate=raw_bytes_estimate,
         agent_row_count=sum(
-            len(agent_model_by_id(agent_models=record.summary.agent_models)) for record in records
+            len(agent_model_by_id(agent_models=summary.agent_models)) for summary in summaries
         ),
-        message_row_count=sum(record.summary.total_messages for record in records),
-        round_context_row_estimate=sum(record.summary.current_round for record in records),
-        columns=_value_columns(records=records),
-        metrics=_metric_columns(records=records),
+        message_row_count=sum(summary.total_messages for summary in summaries),
+        round_context_row_estimate=sum(summary.current_round for summary in summaries),
+        columns=_value_columns(runs=runs),
+        metrics=_metric_columns(runs=runs),
     )
