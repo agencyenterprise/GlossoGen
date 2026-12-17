@@ -1360,6 +1360,45 @@
         }
       }
     },
+    "/api/g/{group_slug}/runs/export/raw-size": {
+      "post": {
+        "summary": "Estimate Raw Export Size",
+        "description": "The on-disk size of the selected run folders, with and without their logs.\n\nThe walk stats every file of every run folder, so it runs in a worker thread.",
+        "operationId": "estimate_raw_export_size_api_g__group_slug__runs_export_raw_size_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawSizeEstimate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/g/{group_slug}/runs/export/raw": {
       "post": {
         "summary": "Export Runs Raw",
@@ -5358,24 +5397,14 @@
                 "filters": "#/components/schemas/FilterRunSelection"
               }
             }
-          },
-          "include_raw_size_estimate": {
-            "type": "boolean",
-            "title": "Include Raw Size Estimate"
-          },
-          "include_logs": {
-            "type": "boolean",
-            "title": "Include Logs"
           }
         },
         "type": "object",
         "required": [
-          "selection",
-          "include_raw_size_estimate",
-          "include_logs"
+          "selection"
         ],
         "title": "ExportPreviewRequest",
-        "description": "Body for the export preview.\n\n``include_raw_size_estimate`` opts into walking the selected run directories\nfor their on-disk size. It is the only part of the preview that costs one\nfilesystem stat per file, so the CSV side leaves it off.\n\n``include_logs`` is what the estimate is taken with. The logs are roughly half\nthe size of a run folder again, so an estimate that ignored it would sit under\nthe checkbox that changes it and never move."
+        "description": "Body for the export preview and for the raw export's size estimate.\n\nThe size estimate is a request of its own because it costs one filesystem stat\nper file of every selected run folder, and only the raw export shows it."
       },
       "ExportProgress": {
         "properties": {
@@ -7043,17 +7072,6 @@
             "type": "array",
             "title": "Missing Run Ids"
           },
-          "raw_bytes_estimate": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Raw Bytes Estimate"
-          },
           "agent_row_count": {
             "type": "integer",
             "title": "Agent Row Count"
@@ -7090,7 +7108,6 @@
           "in_progress_run_count",
           "runs_without_report",
           "missing_run_ids",
-          "raw_bytes_estimate",
           "agent_row_count",
           "message_row_count",
           "round_context_row_estimate",
@@ -7098,7 +7115,7 @@
           "metrics"
         ],
         "title": "MultiRunExportPreview",
-        "description": "Everything a client needs to describe an export before requesting it.\n\n``raw_bytes_estimate`` is the on-disk size of the run folders a raw export\nwould carry, and is ``None`` when it was not asked for. ``missing_run_ids``\nlists explicitly named ids that no longer resolve to a run this group owns.\n\n``agent_row_count`` and ``message_row_count`` are what the agent and message\ntables would hold. Both are run-level totals rather than per-metric ones: an\nagent row is an agent and a message row is a message, so no choice of metrics\nchanges either. The agent count is the registered roster, which is what that\ntable is keyed on.\n\n``round_context_row_estimate`` is the rounds the selection played, which is\nwhat a table of one row per run and round holds. It is an estimate and named\none, because a round nothing was injected in has no row and the preview does\nnot open the event logs to find out."
+        "description": "Everything a client needs to describe an export before requesting it.\n\n``missing_run_ids`` lists explicitly named ids that no longer resolve to a run\nthis group owns.\n\n``agent_row_count`` and ``message_row_count`` are what the agent and message\ntables would hold. Both are run-level totals rather than per-metric ones: an\nagent row is an agent and a message row is a message, so no choice of metrics\nchanges either. The agent count is the registered roster, which is what that\ntable is keyed on.\n\n``round_context_row_estimate`` is the rounds the selection played, which is\nwhat a table of one row per run and round holds. It is an estimate and named\none, because a round nothing was injected in has no row and the preview does\nnot open the event logs to find out."
       },
       "NoteResponse": {
         "properties": {
@@ -7554,6 +7571,25 @@
         ],
         "title": "RawExportRequest",
         "description": "Body for the raw run-folder zip.\n\n``trajectory_format`` adds the agents' trajectories, generated from each run's\nevent log. ``atif`` writes each agent's ATIF trajectory under ``atif/`` in\nevery run's folder. ``inspect`` writes one ``inspect_log.json`` at the archive\nroot, with one sample per agent of every run. None adds no trajectories."
+      },
+      "RawSizeEstimate": {
+        "properties": {
+          "bytes_with_logs": {
+            "type": "integer",
+            "title": "Bytes With Logs"
+          },
+          "bytes_without_logs": {
+            "type": "integer",
+            "title": "Bytes Without Logs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bytes_with_logs",
+          "bytes_without_logs"
+        ],
+        "title": "RawSizeEstimate",
+        "description": "The on-disk size of the run folders a raw export would carry, in bytes.\n\n``bytes_with_logs`` counts the debug and stdout logs, and ``bytes_without_logs``\nleaves them out, as the two settings of the export's ``include_logs`` do.\nNeither counts the agent trajectories an export can add, and both are taken\nbefore compression."
       },
       "ReasoningEntry": {
         "properties": {

@@ -49,6 +49,7 @@ from glossogen.run_export.export_request_models import (
 from glossogen.run_export.export_run_record import ExportRunRecord
 from glossogen.run_export.frame_parquet_writer import run_column_kinds, write_frame_as_parquet
 from glossogen.run_export.parquet_file_writer import ROW_GROUP_ROWS, open_parquet_writer
+from glossogen.run_export.report_digest import preview_runs_of
 from glossogen.run_export.run_trajectory_loader import load_run_trajectories
 from glossogen.run_export.table_export_archive import build_export_frames, build_legend_frame
 
@@ -194,7 +195,7 @@ def _without_runs_folder(
 
 def _export_request(records: list[ExportRunRecord]) -> TableExportRequest:
     """Every table, column and metric the selection offers, minus the excluded columns."""
-    preview = build_export_preview(records=records, missing_run_ids=[], raw_bytes_estimate=None)
+    preview = build_export_preview(runs=preview_runs_of(records=records), missing_run_ids=[])
     return TableExportRequest(
         selection=ExplicitRunSelection(
             kind="explicit", run_ids=[record.summary.run_id for record in records]

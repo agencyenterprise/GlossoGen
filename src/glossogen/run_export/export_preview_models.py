@@ -52,9 +52,8 @@ class ExportMetricColumn(BaseModel):
 class MultiRunExportPreview(BaseModel):
     """Everything a client needs to describe an export before requesting it.
 
-    ``raw_bytes_estimate`` is the on-disk size of the run folders a raw export
-    would carry, and is ``None`` when it was not asked for. ``missing_run_ids``
-    lists explicitly named ids that no longer resolve to a run this group owns.
+    ``missing_run_ids`` lists explicitly named ids that no longer resolve to a run
+    this group owns.
 
     ``agent_row_count`` and ``message_row_count`` are what the agent and message
     tables would hold. Both are run-level totals rather than per-metric ones: an
@@ -75,9 +74,21 @@ class MultiRunExportPreview(BaseModel):
     in_progress_run_count: int
     runs_without_report: list[str]
     missing_run_ids: list[str]
-    raw_bytes_estimate: int | None
     agent_row_count: int
     message_row_count: int
     round_context_row_estimate: int
     columns: list[ExportValueColumn]
     metrics: list[ExportMetricColumn]
+
+
+class RawSizeEstimate(BaseModel):
+    """The on-disk size of the run folders a raw export would carry, in bytes.
+
+    ``bytes_with_logs`` counts the debug and stdout logs, and ``bytes_without_logs``
+    leaves them out, as the two settings of the export's ``include_logs`` do.
+    Neither counts the agent trajectories an export can add, and both are taken
+    before compression.
+    """
+
+    bytes_with_logs: int
+    bytes_without_logs: int

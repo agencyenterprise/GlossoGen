@@ -32,6 +32,7 @@ from glossogen.run_export.export_request_models import (
 )
 from glossogen.run_export.export_run_record import load_export_run_records
 from glossogen.run_export.frame_parquet_writer import run_column_kinds
+from glossogen.run_export.report_digest import preview_runs_of
 from glossogen.run_export.run_counter import RunCounter
 from glossogen.run_export.runs_zip_archive import write_runs_zip
 from glossogen.run_export.table_export_archive import (
@@ -283,11 +284,7 @@ async def handle_export(args: argparse.Namespace) -> None:
 
     selection, summaries = await resolved_local_runs(args=args)
     records = await load_export_run_records(runs=summaries)
-    preview = build_export_preview(
-        records=records,
-        missing_run_ids=[],
-        raw_bytes_estimate=None,
-    )
+    preview = build_export_preview(runs=preview_runs_of(records=records), missing_run_ids=[])
     logger.info(
         "Exporting %d runs across %s: %d columns, %d metrics",
         preview.run_count,
