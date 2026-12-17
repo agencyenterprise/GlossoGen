@@ -445,6 +445,67 @@ async def _summary_for_match(runs_dir: Path, match: _EnrichedFilterMatch) -> Run
     )
 
 
+async def list_descriptors_matching_filters(
+    pool: DbPool | None,
+    runs_dir: Path,
+    group_id: UUID,
+    scenarios: list[str],
+    labels: list[str],
+    run_id_contains: str | None,
+    knob_filters: list[KnobFilter],
+) -> list[RunDescriptor]:
+    """Return the group's run descriptors that pass the filters needing no summary.
+
+    These are every runs-list filter except ``status`` and ``contains_agent_id``,
+    and they mean what they mean in :func:`list_runs_page`. No summary is built,
+    so the count of the result is known before any run is enriched.
+    """
+    descriptors = await enumerate_run_descriptors(
+        pool=pool,
+        runs_dir=runs_dir,
+        group_id=group_id,
+        scenario_filter=_indexable_scenario(scenarios=scenarios),
+    )
+    return await _apply_descriptor_filters(
+        descriptors=descriptors,
+        runs_dir=runs_dir,
+        scenarios=scenarios,
+        labels=labels,
+        run_id_contains=run_id_contains,
+        knob_filters=knob_filters,
+    )
+
+
+async def list_runs_with_ids(
+    pool: DbPool | None,
+    runs_dir: Path,
+    group_id: UUID,
+    run_ids: list[str],
+) -> list[RunSummary]:
+    """Return the summaries of the runs in ``run_ids`` that the group owns, newest-first.
+
+    Ownership is decided from the group's descriptors, so only the requested runs
+    are enriched. An id the group does not own, or whose run has no valid summary,
+    is left out.
+    """
+    wanted = frozenset(run_ids)
+    descriptors = await enumerate_run_descriptors(
+        pool=pool,
+        runs_dir=runs_dir,
+        group_id=group_id,
+        scenario_filter=None,
+    )
+    owned = [
+        descriptor
+        for descriptor in descriptors
+        if compose_run_id(
+            scenario_name=descriptor.scenario_name, run_dir_name=descriptor.run_dir_name
+        )
+        in wanted
+    ]
+    return await _build_summaries(runs_dir=runs_dir, descriptors=owned)
+
+
 async def list_runs_page(
     pool: DbPool | None,
     runs_dir: Path,
@@ -476,15 +537,10 @@ async def list_runs_page(
     rest are enriched, then the matches are ordered by their summaries' keys and
     only the page is enriched.
     """
-    descriptors = await enumerate_run_descriptors(
+    descriptors = await list_descriptors_matching_filters(
         pool=pool,
         runs_dir=runs_dir,
         group_id=group_id,
-        scenario_filter=_indexable_scenario(scenarios=scenarios),
-    )
-    descriptors = await _apply_descriptor_filters(
-        descriptors=descriptors,
-        runs_dir=runs_dir,
         scenarios=scenarios,
         labels=labels,
         run_id_contains=run_id_contains,
@@ -553,15 +609,10 @@ async def list_runs_matching_filters(
     every match is enriched rather than only a page of them, since an export
     needs the full summary of each run it covers.
     """
-    descriptors = await enumerate_run_descriptors(
+    descriptors = await list_descriptors_matching_filters(
         pool=pool,
         runs_dir=runs_dir,
         group_id=group_id,
-        scenario_filter=_indexable_scenario(scenarios=scenarios),
-    )
-    descriptors = await _apply_descriptor_filters(
-        descriptors=descriptors,
-        runs_dir=runs_dir,
         scenarios=scenarios,
         labels=labels,
         run_id_contains=run_id_contains,
@@ -644,6 +695,37 @@ async def list_runs_matching_filters_for_group(
         status=status,
         contains_agent_id=contains_agent_id,
         knob_filters=knob_filters,
+    )
+
+
+async def list_descriptors_matching_filters_for_group(
+    request: Request,
+    scenarios: list[str],
+    labels: list[str],
+    run_id_contains: str | None,
+    knob_filters: list[KnobFilter],
+) -> list[RunDescriptor]:
+    """REST-layer wrapper around :func:`list_descriptors_matching_filters`."""
+    identity = get_identity(request=request)
+    return await list_descriptors_matching_filters(
+        pool=request.app.state.db_pool,
+        runs_dir=request.app.state.runs_dir,
+        group_id=identity.active_group_id,
+        scenarios=scenarios,
+        labels=labels,
+        run_id_contains=run_id_contains,
+        knob_filters=knob_filters,
+    )
+
+
+async def list_runs_with_ids_for_group(request: Request, run_ids: list[str]) -> list[RunSummary]:
+    """REST-layer wrapper around :func:`list_runs_with_ids`."""
+    identity = get_identity(request=request)
+    return await list_runs_with_ids(
+        pool=request.app.state.db_pool,
+        runs_dir=request.app.state.runs_dir,
+        group_id=identity.active_group_id,
+        run_ids=run_ids,
     )
 
 

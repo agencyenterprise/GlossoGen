@@ -137,14 +137,23 @@ def stub_resolution(
     summaries: list[RunSummary],
     missing: list[str],
 ) -> None:
-    """Make the endpoints resolve to a fixed selection."""
+    """Make the endpoints resolve to a fixed selection.
+
+    The cap check that runs before resolution answers None, so every endpoint
+    goes on to the fixed selection.
+    """
 
     async def resolve(request: Request, selection: object) -> ResolvedSelection:
         """Answer with the fixed selection, ignoring the request."""
         _ = request, selection
         return ResolvedSelection(summaries=summaries, missing_run_ids=missing)
 
+    async def not_over_cap(request: Request, selection: object) -> None:
+        """Answer that the selection is not over the cap before resolution."""
+        _ = request, selection
+
     monkeypatch.setattr(multi_export_router, "resolve_export_selection", resolve)
+    monkeypatch.setattr(multi_export_router, "filter_selection_over_cap", not_over_cap)
 
 
 # A real Request so the handlers typecheck. Nothing reads it: the one thing that
@@ -297,7 +306,12 @@ def stub_resolution_refusing_a_knob_value(monkeypatch: pytest.MonkeyPatch) -> No
             accepted="Write a number.",
         )
 
+    async def not_over_cap(request: Request, selection: object) -> None:
+        """Answer that the selection is not over the cap, so resolution runs."""
+        _ = request, selection
+
     monkeypatch.setattr(multi_export_router, "resolve_export_selection", resolve)
+    monkeypatch.setattr(multi_export_router, "filter_selection_over_cap", not_over_cap)
 
 
 async def test_a_knob_value_that_cannot_be_compared_refuses_the_preview_with_422(
