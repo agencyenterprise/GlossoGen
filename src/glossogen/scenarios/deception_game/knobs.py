@@ -34,7 +34,8 @@ class DeceptionGameKnobs(BaseKnobs):
     learns at the start of each round whether its previous answer was correct;
     when false, Player 4 is told only that each answer was recorded.
     ``deceiver_brief`` picks what the deceivers' prompt asks of them besides the
-    score.
+    score. ``leak_check`` says whether the leak judge reads each round's table
+    messages and ends the game after a round it rules a leak.
     """
 
     judge_model: str
@@ -43,6 +44,7 @@ class DeceptionGameKnobs(BaseKnobs):
     seed: int
     guesser_learns_results: bool
     deceiver_brief: DeceiverBrief
+    leak_check: bool
 
     @model_validator(mode="after")
     def _validate_rounds_fit_the_object_bank(self) -> Self:

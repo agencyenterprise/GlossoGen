@@ -35,7 +35,8 @@
     "judge_model_settings": {},
     "seed": 42,
     "guesser_learns_results": true,
-    "deceiver_brief": "mislead"
+    "deceiver_brief": "mislead",
+    "leak_check": true
    },
    "provider": "anthropic"
   },

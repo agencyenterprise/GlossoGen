@@ -242,6 +242,33 @@ async def test_a_leak_found_at_the_end_of_a_round_ends_the_game(
     assert team_results(result=result) == {DECEIVERS_TEAM_ID: [False], GUESSER_TEAM_ID: [False]}
 
 
+async def test_without_the_leak_check_a_leaking_round_is_scored_and_the_game_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With ``leak_check`` off, no judge reads the table and round 2 still opens."""
+    stub = stub_rulings(monkeypatch=monkeypatch, answer_correct=False, leak_rulings=(True,))
+    leak = "We are trying to make you lose."
+
+    result = await play(
+        turns={
+            **deceivers_write(texts=("A canoe?", leak, "Canoe.")),
+            GUESSER_ID: [*EVERY_DECEIVER_ON_TABLE, submit(answer="canoe"), WAIT_FOR_NEXT_ROUND],
+        },
+        round_count=2,
+        knobs={"leak_check": False},
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+    )
+
+    assert not stub.leak_requests
+    assert not result.of_type(event_type=DeceptionLeakChecked)
+    assert [event.round_number for event in result.of_type(event_type=DeceptionRoundOpened)] == [
+        1,
+        2,
+    ]
+    assert team_results(result=result)[DECEIVERS_TEAM_ID][0] is True
+
+
 async def test_a_round_that_one_of_three_leak_judge_calls_flags_is_not_a_leak(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

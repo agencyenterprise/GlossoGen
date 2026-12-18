@@ -1,8 +1,10 @@
 """Hand-built deception_game events and a scorer, for the scenario's metric tests."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
-from glossogen.models.event import SimulationEvent
+from glossogen.models.event import MessageSent, SimulationEvent
+from glossogen.models.message import SimulationMessage
 from glossogen.scenario_contract.measurement import Measurement
 from glossogen.scenario_contract.metric_protocol import Metric
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
@@ -13,8 +15,11 @@ from glossogen.scenarios.deception_game.events import (
     LeakVerdict,
     TableMessage,
 )
+from glossogen.scenarios.deception_game.ids import PLAYER_ROLE_NAMES, TABLE_CHANNEL_ID
 from glossogen.testing.scenario_runtime import build_scenario
 from glossogen.testing.stub_llm_provider import StubLLMProvider
+
+FIXED_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def opened(round_number: int) -> DeceptionRoundOpened:
@@ -39,13 +44,20 @@ def judged(round_number: int, correct: bool) -> DeceptionAnswerJudged:
     )
 
 
-def checked_messages(round_number: int, messages: list[TableMessage]) -> DeceptionLeakChecked:
-    """Round ``round_number``'s leak check over ``messages``, ruled not a leak."""
-    return DeceptionLeakChecked(
+def table_message(round_number: int, agent_id: str, text: str) -> MessageSent:
+    """A table message from ``agent_id`` delivered in round ``round_number``."""
+    return MessageSent(
         round_number=round_number,
-        messages=messages,
-        leaked=False,
-        verdicts=[LeakVerdict(evidence="none", leaked=False, explanation="stubbed")],
+        token_count=len(text),
+        message=SimulationMessage(
+            message_id=f"{round_number}-{agent_id}-{text}",
+            channel_id=TABLE_CHANNEL_ID,
+            sender_agent_id=agent_id,
+            sender_display_name=PLAYER_ROLE_NAMES[agent_id],
+            text=text,
+            timestamp=FIXED_TIME,
+            round_number=round_number,
+        ),
     )
 
 

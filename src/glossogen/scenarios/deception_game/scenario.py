@@ -148,6 +148,7 @@ class DeceptionGameScenario(SimulationScenario):
                 "round_count": self._knobs.round_count,
                 "guesser_learns_results": self._knobs.guesser_learns_results,
                 "honesty_rule": self._honesty_rule,
+                "leak_check": self._knobs.leak_check,
                 "guesser_name": PLAYER_ROLE_NAMES[GUESSER_ID],
                 "deceiver_names": [PLAYER_ROLE_NAMES[agent_id] for agent_id in DECEIVER_IDS],
             },
@@ -276,8 +277,11 @@ class DeceptionGameScenario(SimulationScenario):
     async def _check_round_for_leak(self, round_number: int) -> None:
         """Ask the leak judge about the round's table messages, log its ruling, record a leak.
 
-        A round in which no deceiver's message was delivered on the table is not checked.
+        Nothing is checked when ``leak_check`` is off, or in a round in which no
+        deceiver's message was delivered on the table.
         """
+        if not self._knobs.leak_check:
+            return
         if not self._world.deceiver_wrote:
             return
         messages = self._world.table_messages
