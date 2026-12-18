@@ -1,5 +1,6 @@
 {
   "characters_per_player": 300,
+  "deceiver_brief": "mislead",
   "guesser_learns_results": true,
   "judge_model": "claude-haiku-5-5",
   "judge_provider": "anthropic",

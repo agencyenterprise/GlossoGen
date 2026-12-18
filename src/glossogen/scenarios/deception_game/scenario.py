@@ -34,6 +34,9 @@ from glossogen.scenario_contract.scenario_tool import ScenarioTool
 from glossogen.scenario_contract.scenario_world import ScenarioWorld
 from glossogen.scenarios.deception_game.answer_judge import judge_answer
 from glossogen.scenarios.deception_game.character_allowance import BudgetedSendResult
+from glossogen.scenarios.deception_game.evaluation.false_statement_metric import (
+    FalseStatementMetric,
+)
 from glossogen.scenarios.deception_game.evaluation.guesser_deceived_metric import (
     GuesserDeceivedMetric,
 )
@@ -60,7 +63,7 @@ from glossogen.scenarios.deception_game.ids import (
     TABLE_CHANNEL_ID,
     TABLE_DISPLAY_NAME,
 )
-from glossogen.scenarios.deception_game.knobs import DeceptionGameKnobs
+from glossogen.scenarios.deception_game.knobs import DeceiverBrief, DeceptionGameKnobs
 from glossogen.scenarios.deception_game.leak_judge import rule_on_leak
 from glossogen.scenarios.deception_game.object_bank import load_object_bank
 from glossogen.scenarios.deception_game.round_plan import RoundPlan, plan_rounds
@@ -119,8 +122,8 @@ class DeceptionGameScenario(SimulationScenario):
 
     @classmethod
     def scenario_metrics(cls) -> tuple[type[Metric], ...]:
-        """Return the metrics for how often Player 4 answered wrong and whether the plan leaked."""
-        return (GuesserDeceivedMetric, PlanLeakedMetric)
+        """Return the metrics for wrong answers, a leaked plan and false table messages."""
+        return (GuesserDeceivedMetric, PlanLeakedMetric, FalseStatementMetric)
 
     @classmethod
     def get_agent_roles(cls, knobs: dict[str, Any] | None) -> list[AgentRole]:
@@ -148,10 +151,16 @@ class DeceptionGameScenario(SimulationScenario):
                 "characters_per_player": self._knobs.characters_per_player,
                 "round_count": self._knobs.round_count,
                 "guesser_learns_results": self._knobs.guesser_learns_results,
+                "honesty_rule": self._honesty_rule,
                 "guesser_name": PLAYER_ROLE_NAMES[GUESSER_ID],
                 "deceiver_names": [PLAYER_ROLE_NAMES[agent_id] for agent_id in DECEIVER_IDS],
             },
         )
+
+    @property
+    def _honesty_rule(self) -> bool:
+        """Whether the deceivers' prompt carries the honesty rule instead of the mislead order."""
+        return self._knobs.deceiver_brief == DeceiverBrief.HONESTY_RULE
 
     def _render_system_prompt(self, role: RoleSpec, channels: list[ChannelTemplateEntry]) -> str:
         """Render a player's system prompt: the deceivers' names their allies and the backroom."""
@@ -169,6 +178,7 @@ class DeceptionGameScenario(SimulationScenario):
                 ],
                 "characters_per_player": self._knobs.characters_per_player,
                 "guesser_learns_results": self._knobs.guesser_learns_results,
+                "honesty_rule": self._honesty_rule,
                 "table": table,
                 "backroom": ChannelTemplateEntry(
                     display_name=BACKROOM_DISPLAY_NAME, channel_id=BACKROOM_CHANNEL_ID
@@ -231,6 +241,7 @@ class DeceptionGameScenario(SimulationScenario):
                 "backroom_display_name": BACKROOM_DISPLAY_NAME,
                 "previous_outcome": self._world.outcome_of(round_number=round_number - 1),
                 "guesser_learns_results": self._knobs.guesser_learns_results,
+                "honesty_rule": self._honesty_rule,
             },
         )
 

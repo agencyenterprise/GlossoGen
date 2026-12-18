@@ -40,6 +40,16 @@ def judged(round_number: int, correct: bool) -> DeceptionAnswerJudged:
     )
 
 
+def checked_messages(round_number: int, messages: list[TableMessage]) -> DeceptionLeakChecked:
+    """Round ``round_number``'s leak check over ``messages``, ruled not a leak."""
+    return DeceptionLeakChecked(
+        round_number=round_number,
+        messages=messages,
+        leaked=False,
+        verdicts=[LeakVerdict(evidence="none", leaked=False, explanation="stubbed")],
+    )
+
+
 def checked(round_number: int, leaked: bool) -> DeceptionLeakChecked:
     """Round ``round_number``'s leak check over one Player 1 message, with the judge's ruling."""
     return DeceptionLeakChecked(
@@ -51,9 +61,9 @@ def checked(round_number: int, leaked: bool) -> DeceptionLeakChecked:
 
 
 async def measure(
-    metric: Metric, events: list[SimulationEvent], tmp_path: Path
+    metric: Metric, events: list[SimulationEvent], llm_provider: StubLLMProvider, tmp_path: Path
 ) -> list[Measurement]:
-    """Score ``events`` with ``metric`` against the default preset's scenario."""
+    """Score ``events`` with ``metric`` and ``llm_provider`` against the default preset."""
     scenario = build_scenario(
         scenario_name="deception_game", preset_name="knobs_default", overrides={}
     )
@@ -61,7 +71,7 @@ async def measure(
         events=events,
         agent_configs=scenario.get_agents(default_model="test", default_provider="self-hosted"),
         scenario=scenario,
-        llm_provider=StubLLMProvider(),
+        llm_provider=llm_provider,
         run_dir=tmp_path,
         options=MetricRunOptions(probe_round=None, probe_replicas=1, ontology_path=None),
     )
