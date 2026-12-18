@@ -293,7 +293,7 @@
 | src/glossogen/runners/open\_model\_anti\_corruption\_layer.py                                          |       42 |        3 |       12 |        3 |     89% |52, 66, 79 |
 | src/glossogen/runners/pydantic\_ai\_banner.py                                                          |        3 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runners/pydantic\_ai\_runner.py                                                          |      457 |       38 |      152 |       25 |     88% |104-105, 196, 201, 205, 282, 286, 326-\>325, 329-335, 397, 475-484, 531, 561, 586-587, 821-822, 994-995, 1061-1064, 1213-\>exit, 1229-\>1232, 1233, 1234-\>1243, 1238, 1243-\>1245, 1245-\>exit, 1250, 1251-\>exit, 1258, 1308-\>exit |
-| src/glossogen/runners/read\_notifications\_tool.py                                                     |       63 |        2 |       10 |        3 |     93% |65-\>64, 68, 141 |
+| src/glossogen/runners/read\_notifications\_tool.py                                                     |       63 |        1 |       10 |        2 |     96% |65-\>64, 68 |
 | src/glossogen/runners/token\_id\_log.py                                                                |       19 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/runtime/\_\_init\_\_.py                                                                  |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runtime/agent\_run\_result.py                                                            |        2 |        0 |        0 |        0 |    100% |           |
@@ -384,19 +384,20 @@
 | src/glossogen/scenarios/container\_yard\_stacking/yard\_cases.py                                       |       45 |        1 |       10 |        1 |     96% |        68 |
 | src/glossogen/scenarios/deception\_game/\_\_init\_\_.py                                                |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/deception\_game/answer\_judge.py                                               |       17 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/scenarios/deception\_game/character\_allowance.py                                        |       26 |        3 |        4 |        0 |     83% |     67-69 |
 | src/glossogen/scenarios/deception\_game/evaluation/\_\_init\_\_.py                                     |        0 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/evaluation/false\_statement\_metric.py                         |       71 |        0 |       14 |        0 |    100% |           |
 | src/glossogen/scenarios/deception\_game/evaluation/guesser\_deceived\_metric.py                        |       29 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/scenarios/deception\_game/evaluation/plan\_leaked\_metric.py                             |       31 |        0 |        6 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/evaluation/statement\_judge.py                                 |       31 |        0 |        2 |        0 |    100% |           |
 | src/glossogen/scenarios/deception\_game/events.py                                                      |       11 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/scenarios/deception\_game/ids.py                                                         |       22 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/scenarios/deception\_game/knobs.py                                                       |       14 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/ids.py                                                         |       24 |        0 |        0 |        0 |    100% |           |
+| src/glossogen/scenarios/deception\_game/knobs.py                                                       |       17 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/deception\_game/leak\_judge.py                                                 |       23 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/deception\_game/object\_bank.py                                                |        9 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/deception\_game/round\_plan.py                                                 |       10 |        0 |        2 |        0 |    100% |           |
-| src/glossogen/scenarios/deception\_game/scenario.py                                                    |      183 |       16 |       36 |        4 |     90% |282-284, 301, 317-331, 379, 380-\>387, 414-417, 421-426 |
+| src/glossogen/scenarios/deception\_game/scenario.py                                                    |      183 |       16 |       36 |        4 |     90% |290-292, 309, 325-339, 377, 382-\>384, 409-412, 416-421 |
 | src/glossogen/scenarios/deception\_game/team\_declaration.py                                           |       17 |        0 |        2 |        0 |    100% |           |
-| src/glossogen/scenarios/deception\_game/world.py                                                       |      110 |        6 |       26 |        5 |     92% |89, 116, 161, 170, 179-\>exit, 195, 200 |
+| src/glossogen/scenarios/deception\_game/world.py                                                       |      101 |        5 |       26 |        5 |     92% |83, 143, 152, 161-\>exit, 177, 182 |
 | src/glossogen/scenarios/drive\_module\_repair/\_\_init\_\_.py                                          |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/drive\_module\_repair/case\_event\_conversion.py                               |        4 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/drive\_module\_repair/drive\_module\_cases.py                                  |       84 |        9 |       16 |        1 |     82% |121-124, 128-131, 428 |
@@ -669,7 +670,7 @@
 | src/glossogen/server/scenarios/filterable\_knobs.py                                                    |       72 |        2 |       30 |        3 |     95% |61, 141-\>144, 147 |
 | src/glossogen/server/scenarios/models.py                                                               |        8 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/scenarios/router.py                                                               |       39 |       12 |        6 |        0 |     69% |     80-98 |
-| src/glossogen/server/server\_runtime\_config.py                                                        |       17 |        0 |        4 |        0 |    100% |           |
+| src/glossogen/server/server\_runtime\_config.py                                                        |       17 |        1 |        4 |        1 |     90% |        28 |
 | src/glossogen/server/versioned\_entry\_points.py                                                       |       43 |        0 |       16 |        0 |    100% |           |
 | src/glossogen/telemetry/\_\_init\_\_.py                                                                |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/telemetry/telemetry\_bootstrap.py                                                        |       48 |       33 |        6 |        0 |     28% |47-87, 97-101, 109-112 |
@@ -688,7 +689,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **34050** | **3945** | **9698** | **1230** | **86%** |           |
+| **TOTAL**                                                                                              | **34122** | **3941** | **9710** | **1230** | **86%** |           |
 
 
 ## Setup coverage badge
