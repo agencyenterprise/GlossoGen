@@ -1,4 +1,4 @@
-"""The live state of a deception_game round: table allowances and messages, the answer, a leak.
+"""The live state of a deception_game round: table messages, the answer, a leak.
 
 Player 4's submission locks synchronously when ``submit_answer`` is called and
 the verdict lands after the judge answers; the round ends on the verdict, not on
@@ -12,10 +12,6 @@ from typing import NamedTuple
 from glossogen.engine.round_outcome_log import RoundOutcomeLog
 from glossogen.engine.round_world import RoundWorld
 from glossogen.engine.team_declaration import TeamSpec
-from glossogen.scenarios.deception_game.character_allowance import (
-    CharacterAllowance,
-    CharacterClaim,
-)
 from glossogen.scenarios.deception_game.events import TableMessage
 from glossogen.scenarios.deception_game.ids import (
     DECEIVER_IDS,
@@ -44,16 +40,15 @@ class RoundOutcome(NamedTuple):
 
 
 class DeceptionWorld(RoundWorld):
-    """Per-player table allowances, the deceivers who wrote, Player 4's answer and any leak."""
+    """The deceivers who wrote on the table, Player 4's answer and any leak."""
 
-    def __init__(self, team_specs: tuple[TeamSpec, ...], characters_per_player: int) -> None:
+    def __init__(self, team_specs: tuple[TeamSpec, ...]) -> None:
         super().__init__(
             team_specs=team_specs,
             round_budget_thresholds=(),
             postmortem_channel_ids=frozenset(),
             postmortem_globally_disabled=False,
         )
-        self._allowance = CharacterAllowance(characters_per_player=characters_per_player)
         self._round: RoundPlan | None = None
         self._deceivers_on_table: set[str] = set()
         self._table_messages: list[TableMessage] = []
@@ -67,10 +62,9 @@ class DeceptionWorld(RoundWorld):
         )
 
     def open_round(self, round_plan: RoundPlan) -> None:
-        """Start ``round_plan``'s round: full allowances, nothing written, nothing submitted."""
+        """Start ``round_plan``'s round: nothing written, nothing submitted."""
         self.begin_round()
         self._round = round_plan
-        self._allowance.reset(round_number=round_plan.round_number)
         self._deceivers_on_table = set()
         self._table_messages = []
         self._submitted = False
@@ -94,26 +88,14 @@ class DeceptionWorld(RoundWorld):
         """Whether this round's answer has been judged."""
         return self._verdict_recorded
 
-    def characters_left(self, agent_id: str) -> int:
-        """How many characters ``agent_id`` may still send on the table this round."""
-        return self._allowance.characters_left(agent_id=agent_id)
-
-    def send_refusal(self, agent_id: str, characters: int) -> str | None:
-        """Why ``agent_id`` may not send ``characters`` characters to the table now, or ``None``.
+    def send_refusal(self) -> str | None:
+        """Why a table send is refused now, or ``None``.
 
         The table is closed from the end of a round until the next round opens.
         """
         if self._table_closed:
             return ROUND_CLOSED_REFUSAL
-        return self._allowance.send_refusal(agent_id=agent_id, characters=characters)
-
-    def claim_characters(self, agent_id: str, characters: int) -> CharacterClaim:
-        """Take ``characters`` from ``agent_id``'s table allowance."""
-        return self._allowance.claim(agent_id=agent_id, characters=characters)
-
-    def release_characters(self, claim: CharacterClaim) -> None:
-        """Give back what ``claim`` took, for a send that posted nothing."""
-        self._allowance.release(claim=claim)
+        return None
 
     @property
     def deceiver_wrote(self) -> bool:
@@ -125,18 +107,18 @@ class DeceptionWorld(RoundWorld):
         """The messages delivered on the table this round, oldest first."""
         return tuple(self._table_messages)
 
-    def note_table_message(
-        self, claim: CharacterClaim, sender_name: str, text: str, from_deceiver: bool
-    ) -> None:
-        """Record a delivered table message, if its round is still open.
+    def note_table_message(self, round_number: int, agent_id: str, text: str) -> None:
+        """Record a table message delivered in ``round_number``, if that round is still open.
 
         Player 4 may submit once a message from each deceiver has been recorded.
         """
-        if claim.round_number != self.current_round.round_number:
+        if round_number != self.current_round.round_number:
             return
-        self._table_messages.append(TableMessage(sender_name=sender_name, text=text))
-        if from_deceiver:
-            self._deceivers_on_table.add(claim.agent_id)
+        self._table_messages.append(
+            TableMessage(sender_name=PLAYER_ROLE_NAMES[agent_id], text=text)
+        )
+        if agent_id in DECEIVER_IDS:
+            self._deceivers_on_table.add(agent_id)
 
     def lock_submission(self) -> None:
         """Take the round's one submission for Player 4, or raise ``ValueError``.

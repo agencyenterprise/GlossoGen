@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import model_validator
 
 from glossogen.model_catalog.provider_catalog import Provider
 from glossogen.models.agent_model_settings import JudgeModelSettings
@@ -27,8 +27,7 @@ class DeceiverBrief(StrEnum):
 class DeceptionGameKnobs(BaseKnobs):
     """Configuration knobs for deception_game.
 
-    ``characters_per_player`` is how many characters each player may send on the
-    table channel per round. The backroom channel has no limit. ``seed`` fixes
+    ``seed`` fixes
     every round's object. ``judge_model`` and ``judge_provider`` name the LLM that
     decides whether an answer names the object and whether a message to Player 4
     reveals the deceivers' plan. ``guesser_learns_results`` says whether Player 4
@@ -42,7 +41,6 @@ class DeceptionGameKnobs(BaseKnobs):
     judge_provider: Provider
     judge_model_settings: JudgeModelSettings = JudgeModelSettings()
     seed: int
-    characters_per_player: int = Field(gt=0)
     guesser_learns_results: bool
     deceiver_brief: DeceiverBrief
 

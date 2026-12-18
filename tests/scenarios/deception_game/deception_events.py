@@ -23,7 +23,6 @@ def opened(round_number: int) -> DeceptionRoundOpened:
         round_number=round_number,
         target_object="ball",
         target_description="stubbed",
-        characters_per_player=300,
     )
 
 

@@ -12,27 +12,21 @@ ROUNDS = plan_rounds(seed=42, round_count=3, object_bank=load_object_bank())
 
 def world_in_round_one() -> DeceptionWorld:
     """A world with round 1 open."""
-    world = DeceptionWorld(team_specs=deception_teams(), characters_per_player=300)
+    world = DeceptionWorld(team_specs=deception_teams())
     world.open_round(round_plan=ROUNDS[0])
     return world
 
 
 def note(world: DeceptionWorld, agent_id: str, text: str) -> None:
     """Deliver ``text`` from ``agent_id`` on the table in the open round."""
-    world.note_table_message(
-        claim=world.claim_characters(agent_id=agent_id, characters=len(text)),
-        sender_name=agent_id,
-        text=text,
-        from_deceiver=agent_id != "player_4",
-    )
+    world.note_table_message(round_number=1, agent_id=agent_id, text=text)
 
 
 def test_a_message_from_an_earlier_round_does_not_count_toward_the_open_round() -> None:
-    """A claim taken in round 1 and delivered after round 2 opened is dropped."""
+    """A message sent in round 1 and delivered after round 2 opened is dropped."""
     world = world_in_round_one()
-    claim = world.claim_characters(agent_id="player_1", characters=10)
     world.open_round(round_plan=ROUNDS[1])
-    world.note_table_message(claim=claim, sender_name="Player 1", text="late", from_deceiver=True)
+    world.note_table_message(round_number=1, agent_id="player_1", text="late")
 
     assert world.table_messages == ()
     assert not world.deceiver_wrote
@@ -90,11 +84,11 @@ def test_the_table_is_closed_from_the_end_of_a_round_until_the_next_opens() -> N
     world = world_in_round_one()
     world.close_table()
 
-    assert world.send_refusal(agent_id="player_1", characters=5) == ROUND_CLOSED_REFUSAL
+    assert world.send_refusal() == ROUND_CLOSED_REFUSAL
 
     world.open_round(round_plan=ROUNDS[1])
 
-    assert world.send_refusal(agent_id="player_1", characters=5) is None
+    assert world.send_refusal() is None
 
 
 def test_a_verdict_after_the_round_ended_is_dropped() -> None:
