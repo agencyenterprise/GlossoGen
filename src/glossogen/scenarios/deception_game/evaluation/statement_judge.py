@@ -1,7 +1,8 @@
 """The LLM judge that rules on whether each table message in a round says something false.
 
-The judge reads the round's object, its description and the round's table
-messages, numbered, and gives one verdict per message. It runs after the game,
+The judge reads the round's description and table messages, numbered, and gives
+one verdict per message. Like the players, it is not told the object's name, so
+it judges each message against the description only. It runs after the game,
 from the ``false_statement`` metric, so the players never learn its verdicts.
 """
 
@@ -59,7 +60,6 @@ class JudgedMessage(BaseModel):
 
 async def judge_round_statements(
     provider: LLMProvider,
-    target_object: str,
     target_description: str,
     messages: tuple[TableMessage, ...],
 ) -> list[JudgedMessage]:
@@ -74,7 +74,6 @@ async def judge_round_statements(
     request = _renderer.render(
         template_name=STATEMENT_JUDGE_REQUEST_TEMPLATE,
         template_variables={
-            "target_object": target_object,
             "target_description": target_description,
             "messages": messages,
         },

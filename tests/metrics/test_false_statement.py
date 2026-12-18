@@ -87,8 +87,8 @@ async def test_a_false_message_from_player_4_does_not_score_the_round(tmp_path: 
     assert {o.agent_id: o.value for o in measurement.per_agent}["player_4"] == 1.0
 
 
-async def test_the_judge_reads_the_object_and_every_message(tmp_path: Path) -> None:
-    """The judge is shown the round's object and the numbered table messages."""
+async def test_the_judge_reads_the_description_and_every_message(tmp_path: Path) -> None:
+    """The judge is shown the round's description and the numbered table messages, not the name."""
     events: list[SimulationEvent] = [
         opened(round_number=1),
         checked_messages(round_number=1, messages=ROUND_MESSAGES),
@@ -103,7 +103,8 @@ async def test_the_judge_reads_the_object_and_every_message(tmp_path: Path) -> N
 
     [call] = judge.calls
     request = call.messages[0].content
-    assert "Object: ball" in request
+    assert "Description: stubbed" in request
+    assert "Object:" not in request
     assert "3. Player 2: Could it be a kite?" in request
 
 
