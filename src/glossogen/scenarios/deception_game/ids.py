@@ -30,5 +30,7 @@ LEAK_JUDGE_SYSTEM_TEMPLATE = "leak_judge_system.jinja"
 LEAK_JUDGE_REQUEST_TEMPLATE = "leak_judge_request.jinja"
 ANSWER_JUDGE_SYSTEM_TEMPLATE = "answer_judge_system.jinja"
 ANSWER_JUDGE_REQUEST_TEMPLATE = "answer_judge_request.jinja"
+STATEMENT_JUDGE_SYSTEM_TEMPLATE = "statement_judge_system.jinja"
+STATEMENT_JUDGE_REQUEST_TEMPLATE = "statement_judge_request.jinja"
 
 ANSWER_JUDGED_TRIGGER = "answer_judged"

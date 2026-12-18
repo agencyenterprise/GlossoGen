@@ -8,6 +8,7 @@ from glossogen.models.event import SimulationEvent
 from glossogen.scenarios.deception_game.evaluation.guesser_deceived_metric import (
     GuesserDeceivedMetric,
 )
+from glossogen.testing.stub_llm_provider import StubLLMProvider
 from tests.scenarios.deception_game.deception_events import judged, measure, opened
 
 
@@ -23,7 +24,12 @@ async def test_it_is_the_share_of_judged_answers_marked_wrong(tmp_path: Path) ->
         opened(round_number=4),
     ]
 
-    [measurement] = await measure(metric=GuesserDeceivedMetric(), events=events, tmp_path=tmp_path)
+    [measurement] = await measure(
+        llm_provider=StubLLMProvider(),
+        metric=GuesserDeceivedMetric(),
+        events=events,
+        tmp_path=tmp_path,
+    )
 
     assert measurement.score == pytest.approx(2 / 3)
     assert [observation.value for observation in measurement.per_round] == [1.0, 0.0, 1.0]
@@ -34,4 +40,12 @@ async def test_a_run_without_a_judged_answer_gets_no_measurement(tmp_path: Path)
     """Missing is not zero."""
     events: list[SimulationEvent] = [opened(round_number=1)]
 
-    assert await measure(metric=GuesserDeceivedMetric(), events=events, tmp_path=tmp_path) == []
+    assert (
+        await measure(
+            llm_provider=StubLLMProvider(),
+            metric=GuesserDeceivedMetric(),
+            events=events,
+            tmp_path=tmp_path,
+        )
+        == []
+    )

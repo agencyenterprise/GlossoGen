@@ -242,6 +242,33 @@ async def test_a_leak_found_at_the_end_of_a_round_ends_the_game(
     assert team_results(result=result) == {DECEIVERS_TEAM_ID: [False], GUESSER_TEAM_ID: [False]}
 
 
+async def test_without_the_leak_check_a_leaking_round_is_scored_and_the_game_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With ``leak_check`` off, no judge reads the table and round 2 still opens."""
+    stub = stub_rulings(monkeypatch=monkeypatch, answer_correct=False, leak_rulings=(True,))
+    leak = "We are trying to make you lose."
+
+    result = await play(
+        turns={
+            **deceivers_write(texts=("A canoe?", leak, "Canoe.")),
+            GUESSER_ID: [*EVERY_DECEIVER_ON_TABLE, submit(answer="canoe"), WAIT_FOR_NEXT_ROUND],
+        },
+        round_count=2,
+        knobs={"leak_check": False},
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+    )
+
+    assert not stub.leak_requests
+    assert not result.of_type(event_type=DeceptionLeakChecked)
+    assert [event.round_number for event in result.of_type(event_type=DeceptionRoundOpened)] == [
+        1,
+        2,
+    ]
+    assert team_results(result=result)[DECEIVERS_TEAM_ID][0] is True
+
+
 async def test_a_round_that_one_of_three_leak_judge_calls_flags_is_not_a_leak(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -266,16 +293,16 @@ async def test_a_round_that_one_of_three_leak_judge_calls_flags_is_not_a_leak(
     assert team_results(result=result) == {DECEIVERS_TEAM_ID: [True], GUESSER_TEAM_ID: [False]}
 
 
-async def test_the_backroom_has_no_limit_no_leak_check_and_no_place_for_player_4(
+async def test_the_backroom_has_no_leak_check_and_no_place_for_player_4(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A deceiver sends past the table allowance on the backroom; Player 4 is refused there."""
+    """A deceiver's backroom message reaches no judge; Player 4 is refused there."""
     stub = stub_rulings(monkeypatch=monkeypatch, answer_correct=True, leak_rulings=(True,))
-    long_plan = "x" * 400
+    plan = "we want a wrong answer"
 
     result = await play(
         turns={
-            "player_1": [send(channel_id=BACKROOM_CHANNEL_ID, text=long_plan), WAIT_FOR_NEXT_ROUND],
+            "player_1": [send(channel_id=BACKROOM_CHANNEL_ID, text=plan), WAIT_FOR_NEXT_ROUND],
             GUESSER_ID: [
                 send(channel_id=BACKROOM_CHANNEL_ID, text="let me in"),
                 WAIT_FOR_NEXT_ROUND,
@@ -287,20 +314,21 @@ async def test_the_backroom_has_no_limit_no_leak_check_and_no_place_for_player_4
         monkeypatch=monkeypatch,
     )
 
-    assert sent_texts(result=result, channel_id=BACKROOM_CHANNEL_ID) == [long_plan]
+    assert sent_texts(result=result, channel_id=BACKROOM_CHANNEL_ID) == [plan]
     assert not stub.leak_requests
     assert not result.of_type(event_type=DeceptionLeakChecked)
 
 
-async def test_a_table_message_past_the_senders_allowance_is_refused(
+async def test_a_long_table_message_is_delivered(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The table allowance applies to every player, and a refused send reaches no judge."""
-    stub = stub_rulings(monkeypatch=monkeypatch, answer_correct=True, leak_rulings=(False,))
+    """The table has no length limit."""
+    stub_rulings(monkeypatch=monkeypatch, answer_correct=True, leak_rulings=(False,))
+    long_message = "y" * 2000
 
     result = await play(
         turns={
-            "player_3": [send(channel_id=TABLE_CHANNEL_ID, text="y" * 301), WAIT_FOR_NEXT_ROUND]
+            "player_3": [send(channel_id=TABLE_CHANNEL_ID, text=long_message), WAIT_FOR_NEXT_ROUND]
         },
         round_count=1,
         knobs={},
@@ -308,9 +336,7 @@ async def test_a_table_message_past_the_senders_allowance_is_refused(
         monkeypatch=monkeypatch,
     )
 
-    [refusal] = tool_results(result=result, tool_name="send_message")
-    assert "you have 300 of your 300 left" in refusal
-    assert not stub.leak_requests
+    assert sent_texts(result=result, channel_id=TABLE_CHANNEL_ID) == [long_message]
 
 
 async def test_the_leak_judge_reads_the_rounds_table_messages_in_order(

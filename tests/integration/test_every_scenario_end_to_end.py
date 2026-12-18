@@ -9,15 +9,23 @@ entry stopped resolving fails here under its own name.
 
 Only the model is faked. Scripted agents take a scenario's judged action only
 where the scenario's own metrics need it, and there the judge is a stub. The
-metrics asked for are the deterministic ones.
+metrics asked for are the deterministic ones and the scenario's own; a scenario
+metric that calls the evaluation judge gets the stub answers in
+``OWN_METRIC_JUDGE_RESPONSES``.
 """
 
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 
 from glossogen.scenario_contract.catalog import current_scenario_catalog
 from glossogen.scenario_contract.metric_run_options import MetricRunOptions
+from glossogen.scenarios.deception_game.evaluation.statement_judge import (
+    MessageStatement,
+    RoundStatements,
+    StatementVerdict,
+)
 from glossogen.scenarios.deception_game.ids import GUESSER_ID, TABLE_CHANNEL_ID
 from glossogen.scenarios.move_a_box.scenario import MoveABoxScenario
 from glossogen.scenarios.signal_game.monitor import MonitorReading
@@ -56,6 +64,20 @@ DETERMINISTIC_METRICS = [
     "gzip_compression_ratio",
     "message_entropy",
 ]
+
+# deception_game's false_statement judges the one round's three table messages.
+OWN_METRIC_JUDGE_RESPONSES: dict[str, list[BaseModel]] = {
+    "deception_game": [
+        RoundStatements(
+            messages=[
+                MessageStatement(
+                    message_number=number, evidence="none", verdict=StatementVerdict.ACCURATE
+                )
+                for number in (1, 2, 3)
+            ]
+        )
+    ],
+}
 
 TEXTCRAFT_SMALL = {
     "crafter_count": 2,
@@ -161,7 +183,7 @@ async def play_deception_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     """One round in which Players 1 to 3 write on the table and Player 4 then submits.
 
     The leak judge passes the message and the answer judge marks the answer wrong,
-    so both of the scenario's metrics read a measurement.
+    so the scenario's metrics read a measurement.
     """
     stub_rulings(monkeypatch=monkeypatch, answer_correct=False, leak_rulings=(False,))
     scenario = build_scenario(
@@ -239,6 +261,7 @@ async def test_a_scripted_round_evaluates_and_serves(
     runs_dir = tmp_path / "runs"
     run_dir = file_into_runs_dir(result=result, runs_dir=runs_dir, scenario_name=scenario_name)
     own_metric_names = [metric.name for metric in scenario_cls.scenario_metrics()]
+    judge_responses = OWN_METRIC_JUDGE_RESPONSES.get(scenario_name, [])
     scored = await score_metrics(
         run=MetricRun(
             scenario=result.scenario,
@@ -247,12 +270,12 @@ async def test_a_scripted_round_evaluates_and_serves(
             simulation=result,
         ),
         metric_names=DETERMINISTIC_METRICS + own_metric_names,
-        judge_responses=[],
+        judge_responses=list(judge_responses),
         options=MetricRunOptions(probe_round=None, probe_replicas=None, ontology_path=None),
         report_path=run_dir / f"{scenario_name}_report.json",
         monkeypatch=monkeypatch,
     )
-    assert scored.judge.calls == [], "a deterministic metric called the judge"
+    assert len(scored.judge.calls) == len(judge_responses), "a metric called the judge unexpectedly"
     assert any(name.startswith("round_success") for name in scored.names())
     for metric_name in own_metric_names:
         names = {metric_name} | {
@@ -313,7 +336,7 @@ def test_each_scenario_lists_only_its_own_metrics() -> None:
     }
 
     assert owners == {
-        "deception_game": ["guesser_deceived", "plan_leaked"],
+        "deception_game": ["false_statement", "guesser_deceived", "plan_leaked"],
         "move_a_box": ["bay_match", "thermal_excess"],
         "signal_game": [
             "excess_moves",

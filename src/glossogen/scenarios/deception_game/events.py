@@ -13,7 +13,6 @@ class DeceptionRoundOpened(EventBase):
     event_type: Literal["deception_round_opened"] = "deception_round_opened"
     target_object: str
     target_description: str
-    characters_per_player: int
 
 
 class TableMessage(BaseModel):
