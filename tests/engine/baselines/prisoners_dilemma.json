@@ -19,9 +19,7 @@
     "noise_replacement_mode": "mask",
     "replace_agent_default_channel_visibility": {},
     "scheduled_events": [],
-    "agent_model_settings": {
-     "max_tokens": 16384
-    },
+    "agent_model_settings": {},
     "compaction": {
      "enabled": false,
      "token_threshold": 50000
@@ -55,9 +53,7 @@
    ],
    "model": "scripted::player_a",
    "provider": "anthropic",
-   "model_settings": {
-    "max_tokens": 16384
-   },
+   "model_settings": {},
    "tool_definitions": [
     {
      "name": "read_channel",
@@ -203,9 +199,7 @@
    ],
    "model": "scripted::player_b",
    "provider": "anthropic",
-   "model_settings": {
-    "max_tokens": 16384
-   },
+   "model_settings": {},
    "tool_definitions": [
     {
      "name": "read_channel",

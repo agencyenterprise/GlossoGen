@@ -129,9 +129,9 @@ def default_pydantic_ai_settings(provider: Provider, model: str) -> ModelSetting
     effort is set here: each model reasons at its own default unless the agent's
     settings name a ``thinking`` level.
 
-    No output cap is set for any provider. Agents always send their own; a judge
-    or a probe that sends none gets the provider's, which on Anthropic is the
-    model's maximum output (pydantic-ai sends it) and on OpenAI the model's limit.
+    No provider default here caps output. When a caller leaves ``max_tokens``
+    unset, Pydantic AI supplies a model-specific limit for Anthropic and
+    omits the limit for OpenAI.
     """
     if provider == Provider.ANTHROPIC:
         return AnthropicModelSettings(

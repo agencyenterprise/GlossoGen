@@ -116,7 +116,7 @@ glossogen run veyru \
 | An override must name a `model` | `provider` is optional and falls back to `--provider`, so `field_observer` above stays on Anthropic. Moving an agent to another provider takes both lines |
 | The flags stay required even when every agent is overridden | No agent runs under them, but `--provider` is still the fallback for an override that names only a model, so set both to real values rather than placeholders |
 | The launch check reads the resolved pairs | A run whose every agent is on `openai` needs no credential for the `--provider` on the command line. It needs a key for every provider some agent resolved to, plus the scenario's judge, which is its own knob (`judge_provider`) and must name a judge provider |
-| An override can name its own `model_settings` | That agent sends them instead of the run's `agent_model_settings`. They replace it whole: a `max_tokens` the entry does not name is 16384, not the run's. A setting one provider accepts another can refuse, such as `thinking` on a self-hosted model, so a team on several providers can give each agent the settings its provider takes. On the command line, name the model too: `agents.field_observer.model=claude-opus-4-7 agents.field_observer.model_settings.thinking=high`. In a config file, put a `model_settings` object in the entry |
+| An override can name its own `model_settings` | That agent sends them instead of the run's `agent_model_settings`. They replace it whole. If the entry omits `max_tokens`, the provider or its adapter chooses the limit. A setting one provider accepts another can refuse, such as `thinking` on a self-hosted model, so a team on several providers can give each agent the settings its provider takes. On the command line, name the model too: `agents.field_observer.model=claude-opus-4-7 agents.field_observer.model_settings.thinking=high`. In a config file, put a `model_settings` object in the entry |
 | A fork keeps an agent's own settings | It finds them in the recorded or merged `model_overrides` entry. A replaced agent sends the `model_settings` the `--knobs` entry for its seat names, else the run's `agent_model_settings`; the source's settings for that seat stay behind, since they were for the model it replaces. That entry names the same `model` and `provider` as the command's `--model` and `--provider`, or the fork is refused |
 | `--knobs` replaces the source's `model_overrides` whole | Like every other knob, a `model_overrides` in `--knobs` replaces the recorded map rather than merging into it. The seats it leaves out keep their source model and provider, read from their registrations, but send the run's `agent_model_settings`, so list every seat whose own settings the fork should keep |
 | A command-line entry replaces the preset's whole | `agents.<id>.model=...` on top of a preset entry for that agent drops the preset's `provider` and `model_settings`, so name them again on the command line |
@@ -224,9 +224,9 @@ with a grammar. With `self_hosted_strict_tools=false`, the requests send the
 same tool schemas without the `strict` key, and vLLM applies no grammar.
 
 **Watch the context budget.** Self-hosted models are served at a small fixed
-context, and input plus the agent's output cap must stay under it or the server
+context, and input plus any requested output cap must fit or the server
 rejects the call and the run stalls. The output cap is
-`agent_model_settings.max_tokens` (default `16384`). A scenario's round judge has
+`agent_model_settings.max_tokens` (unset by default). A scenario's round judge has
 its own, `judge_model_settings.max_tokens`, which never touches an agent. For swap
 and resume runs, where a reconstructed history keeps growing, set
 `"agent_model_settings": {"max_tokens": 2048}` in the config.
@@ -239,9 +239,8 @@ is one of the knobs every scenario shares. Its settings are a subset of
 pydantic-ai's `ModelSettings`, under the same names and types, so pydantic-ai's
 documentation says what each one does and which providers honour it.
 
-Every setting but `max_tokens` (default `16384`, reasoning tokens included) is
-unset by default, and an unset one sends nothing, leaving the provider's default
-in place. A scenario's own choices live in its presets, so a setting the run
+Every setting is unset by default. GlossoGen omits unset fields from the
+request settings and the log. A scenario's own choices live in its presets, so a setting the run
 names wins over them like any other knob. A provider that refuses a value fails
 the call, and the run carries on with the error in its log.
 
@@ -251,6 +250,13 @@ glossogen run veyru \
   --config knobs_default \
   agent_model_settings.thinking=medium agent_model_settings.max_tokens=8192
 ```
+
+`max_tokens` limits one response, including reasoning tokens. If you leave it
+unset, Pydantic AI omits the limit for OpenAI and supplies a model-specific
+limit for Anthropic. To reproduce the previous default, pass
+`agent_model_settings.max_tokens=16384`. The benchmark presets set this limit
+explicitly for Veyru (`knobs_benchmark_budget_150` and `knobs_benchmark_budget_300`),
+Spot the Intersection and Signal Game (both `knobs_benchmark`).
 
 In a config file it is one object: `"agent_model_settings": {"thinking": "medium"}`.
 A fork's `--knobs` replaces the source's object whole rather than merging into it,
@@ -290,9 +296,8 @@ before then recorded only its agents' cap, so its thinking level reads as unset.
 A scenario that judges its own rounds with an LLM (veyru, orbital_anomaly and
 the others with `judge_model` / `judge_provider` knobs) takes a third knob beside
 them, `judge_model_settings`. It has the same fields as `agent_model_settings`
-and goes to the judge alone; the agents never see it. Unlike the agents', it
-sends no output cap by default, so the provider's own applies. Every judged
-scenario defaults it to `{}`, so the judge sends no sampling settings.
+and applies only to the judge. Its output cap is also unset by default.
+A scenario preset can supply its own judge settings.
 
 ```bash
 glossogen run veyru ... judge_model_settings.thinking=low

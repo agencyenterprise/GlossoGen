@@ -25,7 +25,6 @@ from glossogen.scenario_contract.base_knobs import AgentModelOverride, BaseKnobs
 QWEN = "Qwen/Qwen3.8-27B"
 RUN_SETTINGS = AgentModelSettings(max_tokens=16384, thinking="medium")
 QWEN_SETTINGS = AgentModelSettings(
-    max_tokens=16384,
     temperature=0.7,
     extra_body={"chat_template_kwargs": {"enable_thinking": False}},
 )
@@ -52,6 +51,7 @@ def test_an_agent_with_its_own_settings_sends_them() -> None:
     )
 
     assert knobs.model_settings_for(agent_id="viewer_2") == QWEN_SETTINGS
+    assert knobs.model_settings_for(agent_id="viewer_2").max_tokens is None
     assert knobs.model_settings_for(agent_id="viewer_1") == RUN_SETTINGS
 
 

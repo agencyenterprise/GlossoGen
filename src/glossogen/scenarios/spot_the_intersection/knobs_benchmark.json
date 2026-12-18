@@ -1,4 +1,7 @@
 {
+  "agent_model_settings": {
+    "max_tokens": 16384
+  },
   "max_round_duration_seconds": 300,
   "round_time_budget_seconds": -1,
   "postmortem_enabled": true,

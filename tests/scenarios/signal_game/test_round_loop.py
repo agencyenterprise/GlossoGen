@@ -50,6 +50,7 @@ EVERY_PRESET = (
     "knobs_coloured_shapes_fill",
     "knobs_coloured_shapes_fill_control",
     "knobs_words",
+    "knobs_benchmark",
     "knobs_words_control",
 )
 
