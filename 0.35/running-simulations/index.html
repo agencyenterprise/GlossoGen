@@ -1911,7 +1911,7 @@ field, which is how a sweep varies one seat without writing a config per cell:</
 </tr>
 <tr>
 <td>An override can name its own <code>model_settings</code></td>
-<td>That agent sends them instead of the run's <code>agent_model_settings</code>. They replace it whole: a <code>max_tokens</code> the entry does not name is 16384, not the run's. A setting one provider accepts another can refuse, such as <code>thinking</code> on a self-hosted model, so a team on several providers can give each agent the settings its provider takes. On the command line, name the model too: <code>agents.field_observer.model=claude-opus-4-7 agents.field_observer.model_settings.thinking=high</code>. In a config file, put a <code>model_settings</code> object in the entry</td>
+<td>That agent sends them instead of the run's <code>agent_model_settings</code>. They replace it whole. If the entry omits <code>max_tokens</code>, the provider or its adapter chooses the limit. A setting one provider accepts another can refuse, such as <code>thinking</code> on a self-hosted model, so a team on several providers can give each agent the settings its provider takes. On the command line, name the model too: <code>agents.field_observer.model=claude-opus-4-7 agents.field_observer.model_settings.thinking=high</code>. In a config file, put a <code>model_settings</code> object in the entry</td>
 </tr>
 <tr>
 <td>A fork keeps an agent's own settings</td>
@@ -2071,9 +2071,9 @@ strict-compatible, and vLLM then forces the tool's calls to match the schema
 with a grammar. With <code>self_hosted_strict_tools=false</code>, the requests send the
 same tool schemas without the <code>strict</code> key, and vLLM applies no grammar.</p>
 <p><strong>Watch the context budget.</strong> Self-hosted models are served at a small fixed
-context, and input plus the agent's output cap must stay under it or the server
+context, and input plus any requested output cap must fit or the server
 rejects the call and the run stalls. The output cap is
-<code>agent_model_settings.max_tokens</code> (default <code>16384</code>). A scenario's round judge has
+<code>agent_model_settings.max_tokens</code> (unset by default). A scenario's round judge has
 its own, <code>judge_model_settings.max_tokens</code>, which never touches an agent. For swap
 and resume runs, where a reconstructed history keeps growing, set
 <code>"agent_model_settings": {"max_tokens": 2048}</code> in the config.</p>
@@ -2083,9 +2083,8 @@ its <a href="#per-agent-models"><code>model_overrides</code> entry</a> names its
 is one of the knobs every scenario shares. Its settings are a subset of
 pydantic-ai's <code>ModelSettings</code>, under the same names and types, so pydantic-ai's
 documentation says what each one does and which providers honour it.</p>
-<p>Every setting but <code>max_tokens</code> (default <code>16384</code>, reasoning tokens included) is
-unset by default, and an unset one sends nothing, leaving the provider's default
-in place. A scenario's own choices live in its presets, so a setting the run
+<p>Every setting is unset by default. GlossoGen omits unset fields from the
+request settings and the log. A scenario's own choices live in its presets, so a setting the run
 names wins over them like any other knob. A provider that refuses a value fails
 the call, and the run carries on with the error in its log.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>glossogen<span class="w"> </span>run<span class="w"> </span>veyru<span class="w"> </span><span class="se">\</span>
@@ -2093,6 +2092,12 @@ the call, and the run carries on with the error in its log.</p>
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>--config<span class="w"> </span>knobs_default<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span>agent_model_settings.thinking<span class="o">=</span>medium<span class="w"> </span>agent_model_settings.max_tokens<span class="o">=</span><span class="m">8192</span>
 </code></pre></div>
+<p><code>max_tokens</code> limits one response, including reasoning tokens. If you leave it
+unset, Pydantic AI omits the limit for OpenAI and supplies a model-specific
+limit for Anthropic. To reproduce the previous default, pass
+<code>agent_model_settings.max_tokens=16384</code>. The benchmark presets set this limit
+explicitly for Veyru (<code>knobs_benchmark_budget_150</code> and <code>knobs_benchmark_budget_300</code>),
+Spot the Intersection and Signal Game (both <code>knobs_benchmark</code>).</p>
 <p>In a config file it is one object: <code>"agent_model_settings": {"thinking": "medium"}</code>.
 A fork's <code>--knobs</code> replaces the source's object whole rather than merging into it,
 so name every setting the fork should keep. That includes the ones a scenario's
@@ -2125,9 +2130,8 @@ before then recorded only its agents' cap, so its thinking level reads as unset.
 <p>A scenario that judges its own rounds with an LLM (veyru, orbital_anomaly and
 the others with <code>judge_model</code> / <code>judge_provider</code> knobs) takes a third knob beside
 them, <code>judge_model_settings</code>. It has the same fields as <code>agent_model_settings</code>
-and goes to the judge alone; the agents never see it. Unlike the agents', it
-sends no output cap by default, so the provider's own applies. Every judged
-scenario defaults it to <code>{}</code>, so the judge sends no sampling settings.</p>
+and applies only to the judge. Its output cap is also unset by default.
+A scenario preset can supply its own judge settings.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>glossogen<span class="w"> </span>run<span class="w"> </span>veyru<span class="w"> </span>...<span class="w"> </span>judge_model_settings.thinking<span class="o">=</span>low
 </code></pre></div>
 <p>The installed <code>anthropic</code> SDK sends API version <code>2026-10-21</code>. Under it, Haiku
