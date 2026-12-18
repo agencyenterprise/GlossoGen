@@ -7,9 +7,7 @@ or an agent's own ``model_overrides`` entry, to each agent's config, its
 ``AgentRegistered`` event, the runner and the probe metrics. A judge's come from a
 scenario's ``judge_model_settings`` knob for its round judge, and from
 ``evaluate --judge-settings`` for the evaluation judge. Both extend
-``ModelRequestSettings``, so adding a setting is adding a field there; they differ
-only in the output cap, which an agent always sends and a judge sends only when it
-is set.
+``ModelRequestSettings`` and omit any setting left unset.
 
 It is a model of its own rather than ``ModelSettings`` itself because a run's
 settings are recorded in its log and shown on its page: they have to be plain
@@ -24,8 +22,6 @@ from typing import cast
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from pydantic_ai.settings import ModelSettings, ServiceTier, ThinkingLevel
 
-DEFAULT_AGENT_MAX_TOKENS = 16384
-
 
 def _is_unset(value: object) -> bool:
     """Whether a setting is left out of the JSON: an unset one was not sent."""
@@ -33,13 +29,16 @@ def _is_unset(value: object) -> bool:
 
 
 class ModelRequestSettings(BaseModel):
-    """The settings agents and judges share: every one but the output cap.
+    """The model settings agents and judges share.
 
     Every field defaults to ``None``, which sends nothing and leaves the
     provider's own default in place. An unset field is also left out of the
     JSON, so a log records only what was sent. pydantic-ai documents each setting
     and which providers honour it; a provider that does not accept a value fails
     the call.
+
+    ``max_tokens`` caps one response, including reasoning tokens. When unset,
+    the provider or its Pydantic AI adapter chooses the limit.
 
     ``thinking`` is how hard the model reasons: ``true``, ``false``, or one of
     ``minimal``, ``low``, ``medium``, ``high``, ``xhigh``, ``max``, translated by
@@ -67,6 +66,7 @@ class ModelRequestSettings(BaseModel):
     timeout: float | None = Field(default=None, gt=0, exclude_if=_is_unset)
     parallel_tool_calls: bool | None = Field(default=None, exclude_if=_is_unset)
     extra_body: dict[str, JsonValue] | None = Field(default=None, exclude_if=_is_unset)
+    max_tokens: int | None = Field(default=None, ge=1, exclude_if=_is_unset)
 
     def to_pydantic_ai(self) -> ModelSettings:
         """Return the settings as pydantic-ai's ``ModelSettings``, leaving unset ones out.
@@ -78,23 +78,8 @@ class ModelRequestSettings(BaseModel):
 
 
 class AgentModelSettings(ModelRequestSettings):
-    """Settings sent with every request an agent makes.
-
-    ``max_tokens`` caps one response, reasoning tokens included, and is always
-    sent. The default is sized for thinking-capable models; self-hosted
-    deployments served at a small fixed context often need it lower, since input
-    plus ``max_tokens`` has to fit.
-    """
-
-    max_tokens: int = Field(default=DEFAULT_AGENT_MAX_TOKENS, ge=1)
+    """Settings sent with every request an agent makes."""
 
 
 class JudgeModelSettings(ModelRequestSettings):
-    """Settings sent with every call an LLM judge makes.
-
-    ``max_tokens`` is unset by default like every other field, so a judge's
-    output is capped by the provider: on Anthropic, pydantic-ai sends the model's
-    own maximum output; on OpenAI, the model's limit applies.
-    """
-
-    max_tokens: int | None = Field(default=None, ge=1, exclude_if=_is_unset)
+    """Settings sent with every call an LLM judge makes."""

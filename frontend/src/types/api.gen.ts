@@ -889,11 +889,6 @@ export interface components {
         /**
          * AgentModelSettings
          * @description Settings sent with every request an agent makes.
-         *
-         *     ``max_tokens`` caps one response, reasoning tokens included, and is always
-         *     sent. The default is sized for thinking-capable models; self-hosted
-         *     deployments served at a small fixed context often need it lower, since input
-         *     plus ``max_tokens`` has to fit.
          */
         AgentModelSettings: {
             /** Thinking */
@@ -926,11 +921,8 @@ export interface components {
             extra_body?: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
-            /**
-             * Max Tokens
-             * @default 16384
-             */
-            max_tokens: number;
+            /** Max Tokens */
+            max_tokens?: number | null;
         };
         /**
          * AgentModelSummary
@@ -2681,10 +2673,6 @@ export interface components {
         /**
          * JudgeModelSettings
          * @description Settings sent with every call an LLM judge makes.
-         *
-         *     ``max_tokens`` is unset by default like every other field, so a judge's
-         *     output is capped by the provider: on Anthropic, pydantic-ai sends the model's
-         *     own maximum output; on OpenAI, the model's limit applies.
          */
         JudgeModelSettings: {
             /** Thinking */

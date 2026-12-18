@@ -2372,16 +2372,22 @@
             "title": "Extra Body"
           },
           "max_tokens": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Max Tokens",
-            "default": 16384
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tokens"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "AgentModelSettings",
-        "description": "Settings sent with every request an agent makes.\n\n``max_tokens`` caps one response, reasoning tokens included, and is always\nsent. The default is sized for thinking-capable models; self-hosted\ndeployments served at a small fixed context often need it lower, since input\nplus ``max_tokens`` has to fit."
+        "description": "Settings sent with every request an agent makes."
       },
       "AgentModelSummary": {
         "properties": {
@@ -6204,7 +6210,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "JudgeModelSettings",
-        "description": "Settings sent with every call an LLM judge makes.\n\n``max_tokens`` is unset by default like every other field, so a judge's\noutput is capped by the provider: on Anthropic, pydantic-ai sends the model's\nown maximum output; on OpenAI, the model's limit applies."
+        "description": "Settings sent with every call an LLM judge makes."
       },
       "JudgedRound": {
         "properties": {

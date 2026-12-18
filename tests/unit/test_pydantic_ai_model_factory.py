@@ -122,7 +122,9 @@ def test_every_setting_set_reaches_pydantic_ai() -> None:
 
 
 def test_a_setting_left_unset_is_not_sent() -> None:
-    assert AgentModelSettings().to_pydantic_ai() == {"max_tokens": 16384}
+    assert AgentModelSettings().to_pydantic_ai() == {}
+    assert AgentModelSettings(max_tokens=None).to_pydantic_ai() == {}
+    assert knobs().model_dump(mode="json")["agent_model_settings"] == {}
 
 
 @pytest.mark.parametrize(
@@ -159,7 +161,6 @@ def test_openai_reasoning_summary_goes_only_to_a_reasoning_model(model: str, rea
 
 @pytest.mark.parametrize("provider", list(Provider))
 def test_no_provider_default_caps_the_output(provider: Provider) -> None:
-    """Agents send their own cap; a judge or a probe without one gets the provider's."""
     settings = default_pydantic_ai_settings(provider=provider, model="gpt-5.4")
 
     assert "max_tokens" not in settings
@@ -181,7 +182,7 @@ def test_a_probe_drops_the_agents_cap_and_keeps_its_other_settings(provider: Pro
 
 
 @pytest.mark.parametrize("provider", list(Provider))
-def test_no_provider_is_sent_a_reasoning_effort_by_default(provider: Provider) -> None:
+def test_no_provider_is_sent_a_cap_or_reasoning_effort_by_default(provider: Provider) -> None:
     """An OpenAI reasoning model used to get ``high`` whatever the run asked for."""
     settings = agent_model_settings(
         provider=provider,
@@ -192,6 +193,7 @@ def test_no_provider_is_sent_a_reasoning_effort_by_default(provider: Provider) -
         record_token_ids=False,
     )
 
+    assert "max_tokens" not in settings
     assert "thinking" not in settings
     assert "openai_reasoning_effort" not in settings
     assert "anthropic_thinking" not in settings
@@ -332,6 +334,5 @@ def test_one_tool_call_per_response_can_be_asked_for(provider: Provider) -> None
 
     assert settings == {
         **default_pydantic_ai_settings(provider=provider, model="m"),
-        "max_tokens": 16384,
         "parallel_tool_calls": False,
     }
