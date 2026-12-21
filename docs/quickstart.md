@@ -104,7 +104,7 @@ replayed from any round.
 ```bash
 glossogen evaluate warehouse_robot_recovery \
   --run-dir "$RUN" \
-  --metrics round_success,mean_chars_per_round,mean_chars_per_message,round_ended_idle,round_ended_timeout \
+  --metrics round_success,mean_chars_per_round,mean_chars_per_message,round_ended_idle,round_ended_waiting,round_ended_timeout \
   --model claude-haiku-4-5-20251001 --provider anthropic
 ```
 
@@ -115,9 +115,9 @@ score as it finishes, and the report lands at
 
 Check `round_ended_timeout` before interpreting `mean_chars_per_round`.
 The clock may have cut a conversation short. The `round_ended_idle` metric
-counts only the `all_agents_idle` trigger. For rounds that stalled after
-[deadlock recovery](running-simulations.md#deadlock-recovery), look for
-`all_agents_waiting` in the per-round notes.
+counts only the `all_agents_idle` trigger. Use `round_ended_waiting` to count
+rounds that remained stalled after
+[deadlock recovery](running-simulations.md#deadlock-recovery).
 
 The platform's own metrics are generic: a scenario opts into one by implementing
 the hook the metric reads, so the same measurement works across scenarios. A

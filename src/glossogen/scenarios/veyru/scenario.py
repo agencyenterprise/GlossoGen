@@ -453,7 +453,11 @@ class VeyruScenario(SimulationScenario):
         ``VEYRU HAS COLLAPSED`` marker the budget-exceeded path emits.
         """
         _ = round_number
-        if trigger in (RoundEndTrigger.ALL_AGENTS_IDLE, RoundEndTrigger.ALL_AGENTS_WAITING):
+        if trigger in (
+            RoundEndTrigger.ALL_AGENTS_IDLE,
+            RoundEndTrigger.ALL_AGENTS_WAITING,
+            RoundEndTrigger.ALL_AGENTS_FINISHED,
+        ):
             reason = "Agents stopped acting before the Veyru was fully stabilized."
         elif trigger == RoundEndTrigger.ROUND_TIMEOUT:
             reason = "Round duration limit reached before the Veyru was fully stabilized."

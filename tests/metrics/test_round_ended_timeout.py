@@ -90,7 +90,7 @@ async def test_idle_and_timeout_partition_the_run(
     assert timed_out + idle == pytest.approx(float(ROUND_COUNT))
 
 
-@pytest.mark.parametrize("metric_name", [METRIC, "round_ended_idle"])
+@pytest.mark.parametrize("metric_name", [METRIC, "round_ended_idle", "round_ended_waiting"])
 async def test_a_run_predating_round_ended_events_writes_no_measurement(
     metric_name: str,
     timed_out_postmortem_run: MetricRun,

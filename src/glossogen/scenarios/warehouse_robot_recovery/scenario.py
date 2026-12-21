@@ -259,7 +259,11 @@ class WarehouseRobotRecoveryScenario(SimulationScenario):
             await self._world.mark_round_failed_if_pending(
                 reason="Communication budget exhausted before a successful recovery.",
             )
-        elif trigger in (RoundEndTrigger.ALL_AGENTS_IDLE, RoundEndTrigger.ALL_AGENTS_WAITING):
+        elif trigger in (
+            RoundEndTrigger.ALL_AGENTS_IDLE,
+            RoundEndTrigger.ALL_AGENTS_WAITING,
+            RoundEndTrigger.ALL_AGENTS_FINISHED,
+        ):
             await self._world.mark_round_failed_if_pending(
                 reason="Agents stopped acting before the robot was recovered.",
             )

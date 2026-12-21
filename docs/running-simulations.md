@@ -315,10 +315,16 @@ run's Langfuse session and its spend is in the run's `total_cost_usd`. The judge
 
 ### Deadlock recovery
 
-Every scenario enables `deadlock_recovery` by default. Set
-`deadlock_recovery=false` to disable the notices, for example when comparing
-with runs made before recovery was available. Recovery can add model calls
-and consume time within the existing round limit.
+Every scenario enables `deadlock_recovery` by default. Recovery can add model
+calls and consume time within the existing round limit. Set
+`deadlock_recovery=false` to disable the platform's recovery notices.
+
+**Benchmark comparisons.** Turning off notices does not reproduce earlier
+runs. Both settings use the revised tool descriptions and timer rules.
+Signal Game and Move a Box no longer have their own per-agent releases.
+To isolate the effect of the notices, run both settings on the same revision
+with matching models, presets and seeds. Treat earlier scores as a separate
+benchmark version.
 
 If all active agents are waiting and none has requested a timer, the clock
 can wake unfinished agents together. They receive a neutral notice that
@@ -327,14 +333,16 @@ stay asleep. The clock allows two attempts per round, including across a
 resume. A third stall ends the round with `all_agents_waiting`. There are
 no recovery notices during postmortem discussions.
 
-An explicit `timeout_s` prevents the idle check from ending a phase early
-even with recovery disabled. An incoming event, a scenario outcome or the
-phase time limit can still end the wait. The fallback timer on a plain
-`read_notifications()` poll lets the idle check proceed as usual.
+An explicit `timeout_s` on an `any` or `message` wait prevents the idle
+check from ending a phase early, even with recovery disabled. An incoming
+event, a scenario outcome or the phase time limit can still end the wait.
+A timer on `next_round` never keeps the phase open. The fallback timer on a
+plain `read_notifications()` poll lets the idle check proceed as usual.
 
 Each `deadlock_recovery` event records the round, attempt number and agent IDs.
 Count distinct rounds with this event to measure rounds that needed help.
-Join by round with `round_ended` to find persistent stalls and with
+The `round_ended_waiting` metric counts rounds that ended stalled.
+Join recovery events by round with `round_ended` to see how each ended and with
 `round_result_recorded` to find successful outcomes after a wake. An attempt
 alone does not imply that the team made progress.
 

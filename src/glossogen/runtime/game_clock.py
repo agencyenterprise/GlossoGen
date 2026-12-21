@@ -117,24 +117,25 @@ class GameClock:
     async def _handle_idle(self, round_age: float) -> RoundEndTrigger | None:
         """Check every live runner before treating silence as a round boundary.
 
-        An explicit timer can still wake its agent, even if the last channel
-        message was long ago. A default polling timeout allows the normal
-        quiet-period check. A scenario may skip that period only when no
-        timer of either kind remains.
+        An explicit timer protects an active wait. A next-round wait
+        declares the agent finished, even if it supplied a timer. Default
+        polling timeouts allow the normal quiet-period check.
         """
         waits: list[RegisteredWait] = []
         for session in self._agent_sessions.values():
             if session.runner_finished:
                 continue
             wait = self._runtime.wait_registry.pending_wait(agent_id=session.agent_id)
-            if wait is None or wait.explicit_timeout:
+            if wait is None or (wait.explicit_timeout and wait.wait_for is not WaitFor.NEXT_ROUND):
                 return None
             waits.append(wait)
 
         exact = (
             not self._in_postmortem
             and self._scenario.ends_round_when_all_agents_waiting()
-            and all(wait.deadline_s is None for wait in waits)
+            and all(
+                wait.wait_for is WaitFor.NEXT_ROUND or wait.deadline_s is None for wait in waits
+            )
         )
         if not exact and not self._idle_round_may_end(round_age):
             return None

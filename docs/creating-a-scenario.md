@@ -365,7 +365,8 @@ and no model request is made while it is parked. `wait_for` chooses the conditio
 | `message` | a teammate's message, or the next injection | no deadline |
 | `next_round` | the next injection: the next round's briefing, or a postmortem briefing | no deadline |
 
-The end of the run resumes every kind. A call issued alongside other tool calls
+A timer on `next_round` can wake the agent while others are working, but it
+does not keep a phase open. The end of the run resumes every kind. A call issued alongside other tool calls
 does not park: the other calls run, and this one answers `no_activity`. Each wait
 logs `wait_registered` and `agent_resumed`.
 

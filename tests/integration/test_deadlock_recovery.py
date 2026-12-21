@@ -12,6 +12,7 @@ from glossogen.models.event import (
     RoundEnded,
     RoundResultRecorded,
     SimulationEnded,
+    WorldEventDelivered,
 )
 from glossogen.run_replay.message_rewind import build_rewind_state_at_event
 from glossogen.scenarios.veyru.stabilization_judge import StabilizationJudgment
@@ -105,9 +106,12 @@ async def test_veyru_keeps_the_finished_engineer_asleep_and_resets_the_limit(
     assert [e.trigger for e in result.of_type(event_type=RoundEnded)] == ["all_agents_waiting"] * 2
 
 
-@pytest.mark.parametrize("hit_limit", [False, True])
-async def test_signal_game_timed_wait_survives_idle_until_timer_or_round_limit(
-    hit_limit: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("wait_for", "expected"),
+    [("any", "both_finished"), ("message", "round_timeout"), ("next_round", "all_agents_finished")],
+)
+async def test_only_active_timers_keep_signal_game_open(
+    wait_for: str, expected: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Drive timers only after a clock tick has seen both players parked."""
     scenario = build_scenario(
@@ -124,20 +128,31 @@ async def test_signal_game_timed_wait_survives_idle_until_timer_or_round_limit(
 
         return cancel
 
+    parked_ticks = 0
+
     def phase_over(age: float, limit: float) -> bool:
+        nonlocal parked_ticks
         _ = age, limit
-        if len(timers) == 2:
-            if hit_limit:
-                return True
-            for fire in timers.values():
-                asyncio.get_running_loop().call_soon(fire)
+        if len(timers) != 2:
+            return False
+        parked_ticks += 1
+        if wait_for == "next_round":
+            # Both players declared completion. The first idle check must
+            # finish the round before the next tick reaches its phase limit.
+            return parked_ticks > 1
+        if expected == "round_timeout":
+            return True
+        for fire in timers.values():
+            asyncio.get_running_loop().call_soon(fire)
         return False
 
     monkeypatch.setattr(scenario, "schedule_wait_timeout", schedule)
     scripts: dict[str, list[ScriptedTurn]] = {
         player: [
             READ,
-            ToolTurn(tool_name="read_notifications", args={"timeout_s": seconds}),
+            ToolTurn(
+                tool_name="read_notifications", args={"wait_for": wait_for, "timeout_s": seconds}
+            ),
             end_round(),
             FINISHED,
         ]
@@ -157,9 +172,35 @@ async def test_signal_game_timed_wait_survives_idle_until_timer_or_round_limit(
     timeouts = [
         e.agent_id for e in result.of_type(event_type=AgentResumed) if "timeout" in e.wake_reasons
     ]
-    if hit_limit:
-        assert ending.trigger == "round_timeout"
-        assert not timeouts
-    else:
-        assert ending.trigger == "both_finished"
+    assert ending.trigger == expected
+    if expected == "both_finished":
         assert sorted(timeouts) == ["player_a", "player_b"]
+    else:
+        assert not timeouts
+
+
+@pytest.mark.parametrize(
+    "scenario_name", ["veyru", "satellite_contact_window", "warehouse_robot_recovery"]
+)
+async def test_finishing_without_solving_explains_why_the_round_failed(
+    scenario_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = build_scenario(
+        scenario_name=scenario_name, preset_name="knobs_default", overrides={"round_count": 1}
+    )
+    agents = scenario.get_agents(default_model="m", default_provider="anthropic")
+    result = await run_simulation(
+        scenario=scenario,
+        scripts={agent.agent_id: [READ, FINISHED] for agent in agents},
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        phase_timed_out=never_times_out,
+    )
+    assert_no_agent_crashed(result=result)
+    [ending] = result.of_type(event_type=RoundEnded)
+    assert ending.trigger == "all_agents_finished"
+    assert not result.of_type(event_type=DeadlockRecovery)
+    assert any(
+        "Agents stopped acting before" in event.text
+        for event in result.of_type(event_type=WorldEventDelivered)
+    )
