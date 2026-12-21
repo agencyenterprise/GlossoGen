@@ -34,6 +34,7 @@ from glossogen.models.event import (
     AgentSwappedMidRun,
     CaseInjectedMidRun,
     ChannelCreated,
+    DeadlockRecovery,
     InjectionDelivered,
     MessageSent,
     PostmortemDisabledMidRun,
@@ -185,6 +186,7 @@ class RewindState(NamedTuple):
     replaced_agent_channel_visibility: dict[str, dict[str, ChannelVisibility]]
     channel_message_count_at_round_start: dict[int, dict[str, int]]
     completed_scheduler_event_count_by_round: dict[int, int]
+    deadlock_attempts: int
     enter_round_by_advancing: bool
     simulation_start_time: datetime
     created_channels: list[Channel]
@@ -267,6 +269,7 @@ def _build_rewind_state_at_timestamp(
     its per-tool-call round filter.
     """
     round_number = 0
+    deadlock_attempts = 0
     messages_by_channel: dict[str, list[SimulationMessage]] = {}
     injected_rounds: dict[str, int] = {}
     delivered_injections: list[InjectionDelivered] = []
@@ -292,7 +295,11 @@ def _build_rewind_state_at_timestamp(
 
         elif isinstance(event, RoundAdvanced):
             round_number = event.round_number
+            deadlock_attempts = 0
             channel_count_at_round_start[event.round_number] = dict(running_channel_counts)
+
+        elif isinstance(event, DeadlockRecovery):
+            deadlock_attempts = event.attempt
 
         elif isinstance(event, (AgentSwappedMidRun, PostmortemDisabledMidRun, CaseInjectedMidRun)):
             completed_scheduler_event_count_by_round[event.round_number] = (
@@ -398,6 +405,7 @@ def _build_rewind_state_at_timestamp(
         replaced_agent_channel_visibility={},
         channel_message_count_at_round_start=channel_count_at_round_start,
         completed_scheduler_event_count_by_round=completed_scheduler_event_count_by_round,
+        deadlock_attempts=deadlock_attempts,
         enter_round_by_advancing=False,
         simulation_start_time=find_simulation_start_time(events=events),
         created_channels=created_channels,

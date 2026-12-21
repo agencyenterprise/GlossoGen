@@ -22,6 +22,7 @@ from pydantic_ai.models.function import (
 from glossogen.models.event import (
     AgentRegistered,
     AgentResumed,
+    DeadlockRecovery,
     RoundEnded,
     ToolResultReceived,
     WaitRegistered,
@@ -151,9 +152,12 @@ async def test_a_message_wait_is_not_resumed_by_the_agents_own_message(
     resume = resume_of(
         result=result, wait=first_wait(result=result, agent_id=FIRST_AGENT_ID, wait_for="message")
     )
-    assert resume.wake_reasons == ["done"]
-    assert resume.terminated is True
-    assert '"type": "done"' in read_results_of(result=result, agent_id=FIRST_AGENT_ID)[1]
+    assert resume.wake_reasons == ["released"]
+    assert not resume.terminated
+    assert (
+        "All active agents are waiting"
+        in read_results_of(result=result, agent_id=FIRST_AGENT_ID)[1]
+    )
 
 
 async def test_a_next_round_wait_sleeps_through_messages_until_the_next_briefing(
@@ -273,7 +277,7 @@ async def test_a_round_ends_waiting_when_some_agent_waits_for_a_message(
     assert round_end_triggers(result=result) == ["all_agents_waiting"]
 
 
-async def test_a_wait_with_a_deadline_keeps_the_exact_rule_from_ending_the_round(
+async def test_a_default_polling_deadline_allows_recovery_after_the_quiet_period(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     result = await run(
@@ -283,14 +287,18 @@ async def test_a_wait_with_a_deadline_keeps_the_exact_rule_from_ending_the_round
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
     )
-    assert round_end_triggers(result=result) == ["all_agents_idle"]
+    assert round_end_triggers(result=result) == ["all_agents_waiting"]
+    [first, second] = result.of_type(event_type=DeadlockRecovery)
+    assert first.agent_ids == second.agent_ids == [SECOND_AGENT_ID]
 
 
-async def test_a_scenario_that_does_not_opt_in_ends_its_rounds_on_idle(
+async def test_disabling_recovery_keeps_the_idle_trigger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    scenario = smoke(round_count=1)
+    scenario.get_knobs().deadlock_recovery = False
     result = await run(
-        scenario=smoke(round_count=1),
+        scenario=scenario,
         first=[BRIEFING, wait_turn(wait_for="next_round"), SayTurn(text="done")],
         second=[BRIEFING, wait_turn(wait_for="next_round"), SayTurn(text="done")],
         tmp_path=tmp_path,

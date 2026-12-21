@@ -296,7 +296,7 @@ async def test_a_resumed_import_plays_the_entry_round_once(
     advances = [
         (int(e.round_number), str(e.trigger)) for e in result.of_type(event_type=RoundAdvanced)
     ]
-    assert advances == [(1, "simulation_start"), (2, "all_agents_idle")]
+    assert advances == [(1, "simulation_start"), (2, "all_agents_waiting")]
     round_two_injections = [
         e for e in result.of_type(event_type=InjectionDelivered) if e.round_number == 2
     ]

@@ -29,6 +29,7 @@ from glossogen.scenario_contract.activity_notification import (
 )
 from glossogen.scenario_contract.channel_noise import apply_character_noise
 from glossogen.scenario_contract.notification_delivery import Wake
+from glossogen.scenario_contract.parked_wait import WakeReason
 from glossogen.scenario_contract.protocol import SimulationScenario
 from glossogen.scenario_contract.registration import scenario
 from glossogen.scenario_contract.scenario_base import (
@@ -637,6 +638,12 @@ class TextcraftSharedWorkspaceScenario(SimulationScenario):
                 round_number=self.runtime.current_round,
             )
         entries = [entry for entry in lifecycle if entry is not None]
+        if WakeReason.RELEASED in wake.reasons:
+            entries.append(
+                LifecycleEntry(
+                    type=NotificationType.NEW_INFO, text=wake.release_detail, reason=None
+                )
+            )
         wake_type: Literal["wake", "done"] = "wake"
         if wake.terminated:
             wake_type = "done"
@@ -668,7 +675,8 @@ class TextcraftSharedWorkspaceScenario(SimulationScenario):
         return (
             "Free. read_notifications() returns your task card at startup; otherwise it "
             f"waits until something arrives. {message_wait}wait_for='next_round' declares "
-            "you finished with this round and parks you until the next briefing. The "
+            "you finished with this round and parks you until the next briefing. Others "
+            "cannot see your wait. If everyone waits, nobody can act. The "
             f"result is a wake package: the reasons, the current workspace{messages}, and "
             "any briefing or end-of-run notice (type done ends the run). Must be the only "
             "tool call in its response."

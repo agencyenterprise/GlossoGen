@@ -95,6 +95,7 @@ def _state(round_number: int) -> RewindState:
         replaced_agent_channel_visibility={},
         channel_message_count_at_round_start={2: {"link": 1}},
         completed_scheduler_event_count_by_round={},
+        deadlock_attempts=0,
         enter_round_by_advancing=False,
         simulation_start_time=datetime(2026, 8, 1, tzinfo=UTC),
         created_channels=[],

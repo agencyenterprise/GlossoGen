@@ -404,6 +404,14 @@ class VeyruScenario(SimulationScenario):
             results.append(RoundResult(success=success, team_id=result_team_id, reason=reason))
         return results
 
+    def can_resume_after_deadlock(self, agent_id: str) -> bool:
+        return any(
+            team.veyru_alive
+            and not team.veyru_stabilized
+            and agent_id in (team.current_observer_id, team.stabilization_engineer_id)
+            for team in self._world.teams.values()
+        )
+
     def get_early_round_end_trigger(self) -> str | None:
         """End the round once every team has a decisive Veyru outcome.
 
@@ -445,7 +453,7 @@ class VeyruScenario(SimulationScenario):
         ``VEYRU HAS COLLAPSED`` marker the budget-exceeded path emits.
         """
         _ = round_number
-        if trigger == RoundEndTrigger.ALL_AGENTS_IDLE:
+        if trigger in (RoundEndTrigger.ALL_AGENTS_IDLE, RoundEndTrigger.ALL_AGENTS_WAITING):
             reason = "Agents stopped acting before the Veyru was fully stabilized."
         elif trigger == RoundEndTrigger.ROUND_TIMEOUT:
             reason = "Round duration limit reached before the Veyru was fully stabilized."

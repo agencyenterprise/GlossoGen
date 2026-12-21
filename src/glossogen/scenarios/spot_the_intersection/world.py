@@ -169,6 +169,11 @@ class SpotTheIntersectionWorld(RoundWorld):
             team_characters=characters,
         )
 
+    def can_submit(self, agent_id: str) -> bool:
+        """Whether the viewer can still contribute a submission."""
+        team = self._teams[self._seats[agent_id].team_id]
+        return not team.round_budget_exceeded and not self.has_submitted(agent_id=agent_id)
+
     def all_teams_done(self) -> bool:
         """Every team has locked its answer or spent its budget."""
         return all(team.locked or team.round_budget_exceeded for team in self._teams.values())

@@ -317,6 +317,13 @@ class ContainerYardStackingScenario(SimulationScenario):
             )
         return results
 
+    def can_resume_after_deadlock(self, agent_id: str) -> bool:
+        team_id = team_id_for_agent(agent_id=agent_id)
+        return not (
+            self._world.round_failed_terminally(team_id=team_id)
+            or self._world.all_placed(team_id=team_id)
+        )
+
     def get_early_round_end_trigger(self) -> str | None:
         """End the round once every team has either finished or terminally failed."""
         case = self._world.current_case

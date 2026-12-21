@@ -175,7 +175,7 @@ async def test_all_agents_going_idle_advances_the_round(
     assert triggers[0] == "simulation_start"
     assert triggers[1:], "the clock never advanced past the opening round"
     assert all(
-        t == "all_agents_idle" for t in triggers[1:]
+        t == "all_agents_waiting" for t in triggers[1:]
     ), f"expected idle-driven advances, got {triggers}"
 
     assert result.of_type(event_type=SimulationEnded)

@@ -8,7 +8,12 @@ from typing import Any
 
 import pytest
 
-from glossogen.models.event import AgentResumed, ToolResultReceived, WaitRegistered
+from glossogen.models.event import (
+    AgentResumed,
+    DeadlockRecovery,
+    ToolResultReceived,
+    WaitRegistered,
+)
 from glossogen.scenario_contract.scenario_tool import SCENARIO_TOOL_TIMEOUT_SECONDS
 from glossogen.scenarios.textcraft_shared_workspace.events import (
     WorkspaceActionExecuted,
@@ -219,7 +224,14 @@ async def test_a_team_parked_without_deadlines_ends_the_round(
         resume_of(result=result, wait=w) for w in waits_for(result=result, wait_for="message")
     ]
     assert len(resumed) == 2
-    assert all(e.wake_reasons == ["done"] and e.terminated for e in resumed)
+    assert all(e.wake_reasons == ["released"] and not e.terminated for e in resumed)
+    assert len(result.of_type(event_type=DeadlockRecovery)) == 2
+    notices = [
+        event
+        for event in result.of_type(event_type=ToolResultReceived)
+        if "All active agents are waiting" in event.result
+    ]
+    assert len(notices) == 4
 
 
 async def test_a_wait_with_a_timeout_wakes_on_its_deadline(

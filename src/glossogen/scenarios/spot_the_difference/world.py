@@ -149,6 +149,11 @@ class SpotTheDifferenceWorld(RoundWorld):
         """Whether ``agent_id`` has already submitted for ``team_id`` this round."""
         return self._teams[team_id].has_agent_submitted(agent_id=agent_id)
 
+    def can_submit(self, team_id: str, agent_id: str) -> bool:
+        """Whether this viewer can still submit an answer for its team."""
+        team = self._teams[team_id]
+        return not _team_done(team=team) and not team.has_agent_submitted(agent_id=agent_id)
+
     def record_agent_submission(self, team_id: str, agent_id: str, items: list[str]) -> bool:
         """Record one member's answer; lock the team once the requirement is met.
 

@@ -264,11 +264,18 @@ class AgentRunCycleFailed(EventBase):
     message: str
 
 
+class DeadlockRecovery(EventBase):
+    """One attempt to break a round's deadlock, shared by all agents woken."""
+
+    event_type: Literal["deadlock_recovery"] = "deadlock_recovery"
+    attempt: int
+    agent_ids: list[str]
+
+
 class RoundEnded(EventBase):
     """Emitted when a round's main phase ends, before any postmortem phase begins.
 
-    Captures why the round's main phase terminated (``all_agents_idle`` or
-    ``round_timeout``). Distinct from ``RoundAdvanced.trigger``, which describes
+    Distinct from ``RoundAdvanced.trigger``, which describes
     why the most recent phase (round OR postmortem) ended immediately before
     the clock advances to the next round.
     """
@@ -558,6 +565,7 @@ _CORE_EVENT_TYPES: tuple[type[EventBase], ...] = (
     ContextCompacted,
     RoundAdvanced,
     AgentRunCycleFailed,
+    DeadlockRecovery,
     RoundEnded,
     RoundResultRecorded,
     InjectionDelivered,

@@ -27,7 +27,6 @@ from glossogen.models.read_notifications_schema import (
 )
 from glossogen.runtime.session_notification_inbox import SessionNotificationInbox
 from glossogen.runtime.simulation_state import SimulationRuntime
-from glossogen.runtime.wait_registry import wait_deadline
 from glossogen.scenario_contract.notification_delivery import Wake, render_parallel_rejection
 from glossogen.scenario_contract.parked_wait import WakeReason
 
@@ -116,12 +115,9 @@ async def _park_and_render(
 ) -> str:
     """Park the agent, wait for its wake, and return the scenario's rendering of it."""
     registry = runtime.wait_registry
-    deadline_s = wait_deadline(
-        wait_for=arguments.wait_kind,
-        timeout_s=arguments.timeout_s,
-        default_any_timeout_s=runtime.scenario.default_any_wait_timeout_s(),
+    wait = registry.register(
+        agent_id=agent_id, wait_for=arguments.wait_kind, deadline_s=arguments.timeout_s
     )
-    wait = registry.register(agent_id=agent_id, wait_for=arguments.wait_kind, deadline_s=deadline_s)
     try:
         await runtime.event_logger.log(
             event=WaitRegistered(
@@ -129,7 +125,7 @@ async def _park_and_render(
                 round_number=runtime.current_round,
                 wait_id=wait.wait_id,
                 wait_for=arguments.wait_kind,
-                deadline_s=deadline_s,
+                deadline_s=wait.deadline_s,
                 reasoning=arguments.stated_reasoning,
             )
         )

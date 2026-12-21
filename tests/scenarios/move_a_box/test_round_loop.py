@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from glossogen.models.event import ToolResultReceived
+from glossogen.models.event import DeadlockRecovery, ToolResultReceived
 from glossogen.scenarios.move_a_box.events import (
     MoveABoxActionTaken,
     MoveABoxNoteWritten,
@@ -71,6 +71,23 @@ def temperatures_of(result: SimulationResult, agent_id: str) -> list[int]:
         for event in result.of_type(event_type=MoveABoxActionTaken)
         if event.agent_id == agent_id
     ]
+
+
+async def test_waiting_operators_share_the_platform_recovery_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = build(preset_name="knobs_unshifted", overrides=ONE_ROUND)
+    scripts: dict[str, list[ScriptedTurn]] = {
+        player: [read(), read(), read(), read()] for player in (OPERATOR_A, OPERATOR_B)
+    }
+    result = await play(
+        scenario=scenario, scripts=scripts, tmp_path=tmp_path, monkeypatch=monkeypatch
+    )
+    assert resolved(result=result).trigger == "all_agents_waiting"
+    assert len(result.of_type(event_type=DeadlockRecovery)) == 2
+    for player in (OPERATOR_A, OPERATOR_B):
+        replies = results_for(result=result, agent_id=player, tool_name="read_notifications")
+        assert sum("All active agents are waiting" in reply for reply in replies) == 2
 
 
 async def test_both_crates_on_one_bay_score_the_bonus(

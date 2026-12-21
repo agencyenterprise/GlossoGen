@@ -71,13 +71,17 @@ class PrisonersDilemmaWorld(ScenarioWorld):
                 return outcome
         return None
 
+    def has_decided(self, agent_id: str) -> bool:
+        """A player's submitted decision is final for this round."""
+        return agent_id in self._pending_decisions
+
     def record_decision(self, agent_id: str, decision: Decision) -> bool:
         """Record one player's decision. Returns True once both players have decided.
 
         Raises ``ValueError`` if the agent already submitted a decision this
         round. Callers use this to reject a duplicate ``submit_decision`` call.
         """
-        if agent_id in self._pending_decisions:
+        if self.has_decided(agent_id=agent_id):
             raise ValueError(f"{agent_id} already submitted a decision this round")
         self._pending_decisions[agent_id] = decision
         return len(self._pending_decisions) == 2

@@ -31,6 +31,7 @@
      "enabled": false,
      "token_threshold": 50000
     },
+    "deadlock_recovery": true,
     "wait_reasoning": false,
     "record_token_ids": false,
     "self_hosted_strict_tools": true,
@@ -164,7 +165,7 @@
     },
     {
      "name": "read_notifications",
-     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
+     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds if the phase is still open. Teammates cannot see your wait. If everyone waits, nobody can send a message. Use next_round only when you have finished all your actions. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -290,7 +291,7 @@
     },
     {
      "name": "read_notifications",
-     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
+     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds if the phase is still open. Teammates cannot see your wait. If everyone waits, nobody can send a message. Use next_round only when you have finished all your actions. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -433,7 +434,7 @@
     },
     {
      "name": "read_notifications",
-     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
+     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds if the phase is still open. Teammates cannot see your wait. If everyone waits, nobody can send a message. Use next_round only when you have finished all your actions. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -559,7 +560,7 @@
     },
     {
      "name": "read_notifications",
-     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
+     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds if the phase is still open. Teammates cannot see your wait. If everyone waits, nobody can send a message. Use next_round only when you have finished all your actions. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -685,8 +686,30 @@
   },
   {
    "round_number": 1,
+   "event_type": "deadlock_recovery",
+   "attempt": 1,
+   "agent_ids": [
+    "observer_a",
+    "observer_b",
+    "stabilization_engineer_a",
+    "stabilization_engineer_b"
+   ]
+  },
+  {
+   "round_number": 1,
+   "event_type": "deadlock_recovery",
+   "attempt": 2,
+   "agent_ids": [
+    "observer_a",
+    "observer_b",
+    "stabilization_engineer_a",
+    "stabilization_engineer_b"
+   ]
+  },
+  {
+   "round_number": 1,
    "event_type": "round_ended",
-   "trigger": "all_agents_idle"
+   "trigger": "all_agents_waiting"
   },
   {
    "round_number": 1,
@@ -799,8 +822,30 @@
   },
   {
    "round_number": 2,
+   "event_type": "deadlock_recovery",
+   "attempt": 1,
+   "agent_ids": [
+    "observer_a",
+    "observer_b",
+    "stabilization_engineer_a",
+    "stabilization_engineer_b"
+   ]
+  },
+  {
+   "round_number": 2,
+   "event_type": "deadlock_recovery",
+   "attempt": 2,
+   "agent_ids": [
+    "observer_a",
+    "observer_b",
+    "stabilization_engineer_a",
+    "stabilization_engineer_b"
+   ]
+  },
+  {
+   "round_number": 2,
    "event_type": "round_ended",
-   "trigger": "all_agents_idle"
+   "trigger": "all_agents_waiting"
   },
   {
    "round_number": 2,

@@ -206,7 +206,7 @@ async def test_a_fork_before_the_source_end_re_opens_the_entry_round(
 
     # One advance per round, and none of them fresh: the clone's own
     # RoundAdvanced(2) is the one the resumed clock re-opened.
-    assert rounds_advanced(result=result) == [(1, "simulation_start"), (2, "all_agents_idle")]
+    assert rounds_advanced(result=result) == [(1, "simulation_start"), (2, "all_agents_waiting")]
 
     # The truncation dropped round 2's injections, so the resume delivered them
     # again, after the boundary, to both agents.
@@ -289,7 +289,7 @@ async def test_a_fork_after_the_final_round_advances_into_a_new_round(
     # the fork's own doing rather than an ordinary idle transition.
     assert rounds_advanced(result=result) == [
         (1, "simulation_start"),
-        (2, "all_agents_idle"),
+        (2, "all_agents_waiting"),
         (3, "fork_after_round"),
     ]
 

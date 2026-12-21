@@ -658,6 +658,15 @@ class ScenarioBase(ABC):
         _ = agent_id
         return None
 
+    def can_resume_after_deadlock(self, agent_id: str) -> bool:
+        """Whether this agent still has a role in the round after everyone waits.
+
+        The clock already excludes agents waiting for the next briefing.
+        Scenarios can also exclude agents whose actions are final.
+        """
+        _ = agent_id
+        return True
+
     def ends_round_when_all_agents_waiting(self) -> bool:
         """Whether a round ends the moment every agent is parked with no deadline.
 
@@ -666,7 +675,9 @@ class ScenarioBase(ABC):
         happen before the round timeout, so the round can end at once with
         ``all_agents_finished`` (every agent waits for the next round) or
         ``all_agents_waiting``. The default is False: the round ends through the
-        idle check and its quiet period, or the timeout.
+        idle check and its quiet period, or the timeout. With deadlock
+        recovery enabled, eligible agents get two chances to resume before
+        the clock ends the round on waiting.
         """
         return False
 

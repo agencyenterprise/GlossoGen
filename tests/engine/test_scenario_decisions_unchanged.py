@@ -54,6 +54,7 @@ PLATFORM_EVENTS = frozenset(
         "agent_connected",
         "round_advanced",
         "round_ended",
+        "deadlock_recovery",
         "round_result_recorded",
         "injection_delivered",
         "postmortem_started",

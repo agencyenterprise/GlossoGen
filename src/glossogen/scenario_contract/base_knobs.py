@@ -89,6 +89,10 @@ class BaseKnobs(BaseModel):
     one. Both default off, so a scenario that never mentions postmortem
     behaves as if the feature did not exist.
 
+    ``deadlock_recovery`` enables two neutral wake-ups per round when only
+    agents can make progress. On by default. Worlds with independent events
+    can opt out.
+
     ``wait_reasoning`` makes ``read_notifications`` take a required
     ``reasoning``: one sentence on why the agent is waiting this way, which no
     other agent sees. It is recorded on the call and on ``WaitRegistered``. Off,
@@ -144,6 +148,7 @@ class BaseKnobs(BaseModel):
     scheduled_events: list[ScheduledEvent] = Field(default_factory=list[ScheduledEvent])
     agent_model_settings: AgentModelSettings = AgentModelSettings()
     compaction: CompactionConfig = CompactionConfig()
+    deadlock_recovery: bool = True
     wait_reasoning: bool = False
     record_token_ids: bool = False
     self_hosted_strict_tools: bool = True

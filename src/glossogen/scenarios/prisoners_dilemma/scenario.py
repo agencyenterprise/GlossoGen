@@ -178,6 +178,9 @@ class PrisonersDilemmaScenario(SimulationScenario):
         _ = round_number
         self._world.start_new_round()
 
+    def can_resume_after_deadlock(self, agent_id: str) -> bool:
+        return not self._world.has_decided(agent_id=agent_id)
+
     def get_early_round_end_trigger(self) -> str | None:
         """End the round as soon as both players' decisions have resolved."""
         round_number = self.runtime.current_round

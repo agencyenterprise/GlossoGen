@@ -98,7 +98,7 @@ A round ends at the first of:
 | `team_tokens_exhausted` | The team's prompt plus completion tokens this round passed `team_token_limit` |
 | `budget_exhausted` | Messages passed `round_time_budget_seconds` characters |
 | `all_agents_finished` | Every agent is parked on `read_notifications(wait_for="next_round")` with no `timeout_s` |
-| `all_agents_waiting` | Every agent is parked with no deadline, so nothing can change any more |
+| `all_agents_waiting` | Everyone is waiting without a deadline and the round has no recovery attempts left |
 | `round_timeout` | `max_round_duration_seconds` of wall-clock time passed |
 
 The round succeeds when every target coexists in the depot and the character

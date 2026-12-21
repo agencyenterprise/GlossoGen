@@ -95,7 +95,6 @@ class _OpenRound(NamedTuple):
     notes: dict[str, str]
     log: list[LoggedAction]
     shown_up_to: dict[str, int]
-    releases: dict[str, int]
 
 
 class MoveABoxWorld(ScenarioWorld):
@@ -140,7 +139,6 @@ class MoveABoxWorld(ScenarioWorld):
             notes=dict.fromkeys(self._agent_ids, ""),
             log=[],
             shown_up_to=dict.fromkeys(self._agent_ids, 0),
-            releases=dict.fromkeys(self._agent_ids, 0),
         )
 
     @property
@@ -187,8 +185,6 @@ class MoveABoxWorld(ScenarioWorld):
             raise ValueError("The target in play has not been scored.")
         state.targets.append(layout)
         state.finished.clear()
-        for agent_id in self._agent_ids:
-            state.releases[agent_id] = 0
 
     def crates_of(self, agent_id: str) -> tuple[str, ...]:
         """``agent_id``'s crate ids, slot 1 upwards."""
@@ -390,16 +386,6 @@ class MoveABoxWorld(ScenarioWorld):
             return False
         state = self._open
         return any(entry.agent_id != agent_id for entry in state.log[state.shown_up_to[agent_id] :])
-
-    def claim_release(self, agent_id: str, limit: int) -> bool:
-        """Count one release of ``agent_id`` from a wait; False once ``limit`` are spent."""
-        if self._open is None:
-            return False
-        releases = self._open.releases
-        if releases[agent_id] >= limit:
-            return False
-        releases[agent_id] += 1
-        return True
 
     def resolve_target(self) -> TargetOutcome:
         """Score the target in play: the bay under each crate decides it, if the depot assigned it.

@@ -198,6 +198,7 @@ async def test_registry_deadlines_and_waited_time_are_virtual():
     registry = WaitRegistry(
         channel_router=router,
         session_for=lambda agent_id: sessions[agent_id],
+        default_any_timeout_s=lambda: None,
         schedule_wait_timeout=schedule_on(clock=clock),
         clock=clock.time,
         on_park=lambda agent_id: clock.park(agent_id=agent_id),
