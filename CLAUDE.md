@@ -228,7 +228,7 @@ identity provider), or something CI or tooling checks (`api.gen.ts`,
 
 Stack: Next.js 16, React 19, TypeScript (strict), Tailwind CSS v4, TanStack React Query, openapi-fetch.
 
-The installed Next.js is newer than most models' training data, and its APIs, conventions and file layout have changed. Before writing Next.js code, read the guide for what you are touching in `frontend/node_modules/next/dist/docs/`, which matches the installed version, and heed its deprecation notices. `next dev` would otherwise write this advice into an untracked `frontend/AGENTS.md`; `agentRules: false` in `next.config.ts` turns that off.
+The installed Next.js is newer than most models' training data, and its APIs, conventions and file layout have changed. Before writing Next.js code, read the guide for what you are touching in `frontend/node_modules/next/dist/docs/`, which matches the installed version, and heed its deprecation notices. `next dev` would otherwise write this advice, and its upgrade reminders, into an untracked `frontend/AGENTS.md`. `next.config.ts` turns both off: `agentRules: false` for the advice, `experimental.agentUpgrade: false` for the reminders.
 
 ### API Client & Type Safety
 
