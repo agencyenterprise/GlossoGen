@@ -1,6 +1,7 @@
 """The wait registry: conditions are read from the queue, and each wait resumes once."""
 
 import asyncio
+import json
 from collections.abc import Callable
 from datetime import UTC, datetime
 
@@ -18,6 +19,7 @@ from glossogen.scenario_contract.activity_notification import (
     NewInfoNotification,
     NewMessagesNotification,
 )
+from glossogen.scenario_contract.notification_delivery import Wake, render_default_notification
 from glossogen.scenario_contract.parked_wait import (
     DEFAULT_ANY_TIMEOUT_SECONDS,
     ParkedWait,
@@ -64,6 +66,7 @@ class Fixture:
         self.registry = WaitRegistry(
             channel_router=self.router,
             session_for=lambda agent_id: self.sessions[agent_id],
+            default_any_timeout_s=lambda: None,
             schedule_wait_timeout=self.timer.schedule,
             clock=lambda: self.now,
             on_park=self.parked.append,
@@ -254,6 +257,26 @@ async def test_a_release_resumes_the_wait_with_the_scenarios_reason() -> None:
     assert fixture.registry.pending_wait(agent_id="a") is None
 
 
+def test_a_recovery_notice_leaves_queued_world_updates_for_the_next_poll() -> None:
+    fixture = Fixture()
+    update = NewInfoNotification(text="budget at 75%", kind="world")
+    fixture.sessions["a"].push_notification(notification=update)
+    inbox = SessionNotificationInbox(session=fixture.sessions["a"], channel_router=fixture.router)
+    wake = Wake(
+        wait_for=WaitFor.MESSAGE,
+        reasons=[WakeReason.RELEASED],
+        waited_seconds=1,
+        inbox=inbox,
+        terminated=False,
+        done_reason="",
+        release_detail="Everyone is waiting.",
+    )
+    response = json.loads(render_default_notification(wake=wake, current_round=1))
+    assert response["detail"] == wake.release_detail
+    assert response["pending_count"] == 1
+    assert inbox.take_next() == update
+
+
 def test_releasing_an_agent_that_is_not_parked_does_nothing() -> None:
     fixture = Fixture()
     assert not fixture.registry.release(agent_id="a", detail="unused")
@@ -285,6 +308,7 @@ async def test_a_release_from_inside_on_park_resumes_the_wait_being_registered()
     registry = WaitRegistry(
         channel_router=fixture.router,
         session_for=lambda agent_id: fixture.sessions[agent_id],
+        default_any_timeout_s=lambda: None,
         schedule_wait_timeout=fixture.timer.schedule,
         clock=lambda: fixture.now,
         on_park=release_when_both_parked,

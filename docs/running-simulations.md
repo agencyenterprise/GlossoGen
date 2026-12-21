@@ -3,8 +3,8 @@
 A run is one simulation of one scenario. Each agent's tools run inside the run
 process, the scenario briefs each agent as a round opens, and every event lands in
 a JSONL log that later commands read back. A round runs until the scenario
-declares it settled, every agent goes idle, or the time limit passes. The game
-clock watches for whichever comes first.
+declares it settled, all agents finish, the time limit passes, or the team
+stays stuck after [deadlock recovery](#deadlock-recovery).
 
 Between rounds, most scenarios hold a **postmortem**: a debrief phase where the
 agents see the round's outcome and talk freely about what worked, on a channel
@@ -312,6 +312,39 @@ The judge runs through pydantic-ai like the agents, so its calls appear in the
 run's Langfuse session and its spend is in the run's `total_cost_usd`. The judge
 `glossogen evaluate` uses is configured on that command instead, with
 `--judge-settings` (see [Evaluation](evaluation.md)).
+
+### Deadlock recovery
+
+Every scenario enables `deadlock_recovery` by default. Recovery can add model
+calls and consume time within the existing round limit. Set
+`deadlock_recovery=false` to disable the platform's recovery notices.
+
+**Benchmark comparisons.** Turning off notices does not reproduce earlier
+runs. Both settings use the revised tool descriptions and timer rules.
+Signal Game and Move a Box no longer have their own per-agent releases.
+To isolate the effect of the notices, run both settings on the same revision
+with matching models, presets and seeds. Treat earlier scores as a separate
+benchmark version.
+
+If all active agents are waiting and none has requested a timer, the clock
+can wake unfinished agents together. They receive a neutral notice that
+someone must act for the round to progress. Agents waiting for `next_round`
+stay asleep. The clock allows two attempts per round, including across a
+resume. A third stall ends the round with `all_agents_waiting`. There are
+no recovery notices during postmortem discussions.
+
+An explicit `timeout_s` on an `any` or `message` wait prevents the idle
+check from ending a phase early, even with recovery disabled. An incoming
+event, a scenario outcome or the phase time limit can still end the wait.
+A timer on `next_round` never keeps the phase open. The fallback timer on a
+plain `read_notifications()` poll lets the idle check proceed as usual.
+
+Each `deadlock_recovery` event records the round, attempt number and agent IDs.
+Count distinct rounds with this event to measure rounds that needed help.
+The `round_ended_waiting` metric counts rounds that ended stalled.
+Join recovery events by round with `round_ended` to see how each ended and with
+`round_result_recorded` to find successful outcomes after a wake. An attempt
+alone does not imply that the team made progress.
 
 ### Reasoning on waits
 

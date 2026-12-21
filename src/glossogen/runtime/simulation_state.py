@@ -109,6 +109,7 @@ class SimulationRuntime:
         self._wait_registry = WaitRegistry(
             channel_router=self._channel_router,
             session_for=self.resolve_session,
+            default_any_timeout_s=scenario.default_any_wait_timeout_s,
             schedule_wait_timeout=lambda agent_id, timeout_s, fire: (
                 scenario.schedule_wait_timeout(agent_id=agent_id, timeout_s=timeout_s, fire=fire)
             ),

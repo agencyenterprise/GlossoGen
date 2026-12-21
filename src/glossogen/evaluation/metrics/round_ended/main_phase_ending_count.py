@@ -1,6 +1,6 @@
 """Count the rounds whose main phase ended on one ``RoundEndTrigger``.
 
-Shared by ``round_ended_idle`` and ``round_ended_timeout``, which differ only in
+Shared by the round-ending metrics, which differ only in
 the trigger they count. Reads the ``RoundEnded`` events the generic game clock
 writes, so it is scenario-agnostic.
 """

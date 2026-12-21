@@ -68,6 +68,7 @@ class RegisteredWait:
     agent_id: str
     wait_for: WaitFor
     deadline_s: float | None
+    explicit_timeout: bool
     registered_at: float
     future: asyncio.Future[WakeSignal]
     cancel_timer: CancelTimer | None
@@ -117,6 +118,7 @@ class WaitRegistry:
         self,
         channel_router: ChannelRouter,
         session_for: Callable[[str], AgentSession],
+        default_any_timeout_s: Callable[[], float | None],
         schedule_wait_timeout: ScheduleWaitTimeout,
         clock: Callable[[], float],
         on_park: AgentTransition,
@@ -129,6 +131,7 @@ class WaitRegistry:
         """
         self._channel_router = channel_router
         self._session_for = session_for
+        self._default_any_timeout_s = default_any_timeout_s
         self._schedule_wait_timeout = schedule_wait_timeout
         self._clock = clock
         self._on_park = on_park
@@ -141,14 +144,25 @@ class WaitRegistry:
     ) -> RegisteredWait:
         """Park ``agent_id`` until a condition of ``wait_for`` holds or ``deadline_s`` passes.
 
-        The conditions are checked before the wait is installed; one that already
+        ``deadline_s`` is the timeout requested by the agent. When absent,
+        plain polls get the scenario's fallback timeout, which allows idle
+        detection. The conditions are checked before the wait is installed; one that already
         holds resumes the returned wait immediately. An agent may hold one pending
         wait at a time.
         """
         existing = self._waits_by_agent.get(agent_id)
         if existing is not None and not existing.resumed:
             raise ValueError(f"Agent '{agent_id}' already has a pending wait {existing.wait_id}")
+        # Only an agent-requested timer prevents the quiet-period idle check.
+        # A plain poll's fallback timer can be interrupted when everyone waits.
+        explicit_timeout = deadline_s is not None
+        deadline_s = wait_deadline(
+            wait_for=wait_for,
+            timeout_s=deadline_s,
+            default_any_timeout_s=self._default_any_timeout_s(),
+        )
         wait = RegisteredWait(
+            explicit_timeout=explicit_timeout,
             wait_id=f"wait-{next(self._wait_ids)}",
             agent_id=agent_id,
             wait_for=wait_for,

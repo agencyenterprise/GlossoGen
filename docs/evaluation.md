@@ -192,9 +192,15 @@ each number means and how to read them together, see [Communication metrics](com
   `Δ vs source: ±N pp` against the baseline described in
   [Scoring a swap](agent-swaps.md#scoring-a-swap), or says the source is not
   available
-- `round_ended_idle` / `round_ended_timeout` — rounds whose main phase ended by
-  every agent going idle, or by the wall clock, read from `round_ended` events. A
-  round the scenario ends itself, its goal settled, counts in neither.
+- `round_ended_waiting` counts rounds ending in `all_agents_waiting`, including
+  stalls that persisted after [deadlock recovery](running-simulations.md#deadlock-recovery).
+  A round that resumed and ended normally contributes zero. A round that
+  stalled twice and then ended waiting counts once.
+- `round_ended_idle` and `round_ended_timeout` still count only `all_agents_idle`
+  and `round_timeout` respectively. A drop in the idle count across versions
+  can reflect the new waiting and finished triggers. Compare stalls on the
+  same revision using `round_ended_waiting`. All three metrics exclude
+  `all_agents_finished` when agents finish their actions.
   `per_round` has one entry per round with a `round_ended` event. Its value is
   `1` for the counted trigger and `0` for any other, and its note is the
   trigger. A run with no `round_ended` event has no measurement

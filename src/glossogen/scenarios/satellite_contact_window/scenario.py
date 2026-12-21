@@ -283,7 +283,11 @@ class SatelliteContactWindowScenario(SimulationScenario):
             await self._world.mark_round_failed_if_pending(
                 reason="Contact window closed before a successful command sequence was submitted.",
             )
-        elif trigger == RoundEndTrigger.ALL_AGENTS_IDLE:
+        elif trigger in (
+            RoundEndTrigger.ALL_AGENTS_IDLE,
+            RoundEndTrigger.ALL_AGENTS_WAITING,
+            RoundEndTrigger.ALL_AGENTS_FINISHED,
+        ):
             await self._world.mark_round_failed_if_pending(
                 reason="Agents stopped acting before the satellite was recovered.",
             )

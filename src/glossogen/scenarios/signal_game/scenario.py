@@ -77,7 +77,6 @@ from glossogen.scenarios.signal_game.ids import (
     PROTOCOL_CONTINUE_TEMPLATE,
     PROTOCOL_INITIAL_TEMPLATE,
     PROTOCOL_SUFFIX_TEMPLATE,
-    RELEASE_NOTICE_TEMPLATE,
     SEAT_NAMES,
     SYSTEM_TEMPLATE,
     Direction,
@@ -106,10 +105,6 @@ from glossogen.template_renderer import TemplateRenderer
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 
-RELEASE_LIMIT = 2
-"""Times per round a player is released from a wait nothing can end. Past it the
-player stays parked, and the round ends once both are."""
-
 PARTNER_ACTED = "partner_acted"
 """The release detail that wakes a parked player when its partner has acted. The
 wake renders it as a reason and shows the board, not as a notice."""
@@ -128,7 +123,9 @@ END_ROUND_WITH_REASONING_DESCRIPTION = (
 READ_NOTIFICATIONS_DESCRIPTION = (
     "read_notifications() returns your round briefing at startup and after a round changes; "
     "during a round it waits until your partner acts, then returns the board with its "
-    "actions. read_notifications(wait_for='next_round') declares you are done with this round "
+    "actions. Your partner cannot see your wait. If both players wait, neither can act. "
+    "timeout_s wakes you after that many seconds if the round is still open. "
+    "read_notifications(wait_for='next_round') declares you are done with this round "
     "and waits for the next briefing. The result is a wake package: the reasons, any "
     "briefings, the board, and a notice when the wait was cut short; type done ends the game. "
     "Must be the only tool call in its response."
@@ -492,15 +489,7 @@ class SignalGameScenario(SimulationScenario):
         ).model_dump_json()
 
     def on_agent_parked(self, agent_id: str) -> None:
-        """Resume a waiting player at once when there is something to see, or nothing to wait for.
-
-        A player waits with a plain ``read_notifications()`` until its partner
-        acts. A partner action it has not been shown resumes it straight away.
-        When the partner has finished, or is parked too, nothing will arrive, so
-        the player is released with a notice saying so, at most
-        ``RELEASE_LIMIT`` times a round. A player that has finished, or waits
-        for the next round, is otherwise left parked.
-        """
+        """An unseen partner action is available immediately, even on a timed wait."""
         if not self._world.round_open:
             return
         if self._briefed_round.get(agent_id) != self.runtime.current_round:
@@ -511,24 +500,6 @@ class SignalGameScenario(SimulationScenario):
             return
         if self._world.has_unseen(agent_id=agent_id):
             self.runtime.release_wait(agent_id=agent_id, detail=PARTNER_ACTED)
-            return
-        if self._world.is_finished(agent_id=agent_id):
-            return
-        partner = PARTNER_OF[agent_id]
-        partner_finished = self._world.is_finished(agent_id=partner)
-        if not partner_finished and partner not in parked:
-            return
-        if not self._world.claim_release(agent_id=agent_id, limit=RELEASE_LIMIT):
-            return
-        self.runtime.release_wait(
-            agent_id=agent_id,
-            detail=self._renderer.render(
-                template_name=RELEASE_NOTICE_TEMPLATE,
-                template_variables={
-                    "partner_finished": partner_finished,
-                },
-            ),
-        )
 
     def on_model_request_started(self, agent_id: str) -> None:
         """Remember the round this model request was issued in."""
@@ -595,6 +566,9 @@ class SignalGameScenario(SimulationScenario):
                 fill_orders=self._fill_orders,
             )
         )
+
+    def can_resume_after_deadlock(self, agent_id: str) -> bool:
+        return self._world.round_open and not self._world.is_finished(agent_id=agent_id)
 
     def get_early_round_end_trigger(self) -> str | None:
         """End the round once neither player can move."""

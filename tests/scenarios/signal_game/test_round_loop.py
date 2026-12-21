@@ -10,7 +10,7 @@ from glossogen.llm.pydantic_ai_model_factory import agent_model_settings
 from glossogen.model_catalog.provider_catalog import Provider
 from glossogen.models.agent_config import AgentConfig
 from glossogen.models.agent_model_settings import AgentModelSettings
-from glossogen.models.event import AgentRegistered, ToolResultReceived
+from glossogen.models.event import AgentRegistered, DeadlockRecovery, ToolResultReceived
 from glossogen.runners.pydantic_ai_runner import PydanticAIRunner
 from glossogen.runtime.agent_run_result import AgentRunResult
 from glossogen.runtime.simulation_state import SimulationRuntime
@@ -340,9 +340,12 @@ async def test_two_players_waiting_on_each_other_are_released_then_the_round_end
         text
         for agent_id in (PLAYER_A, PLAYER_B)
         for text in results_for(result=result, agent_id=agent_id, tool_name="read_notifications")
-        if "is waiting too" in text
+        if "All active agents are waiting" in text
     ]
-    assert notices
+    assert len(notices) == 4
+    attempts = result.of_type(event_type=DeadlockRecovery)
+    assert [event.attempt for event in attempts] == [1, 2]
+    assert all(event.agent_ids == [PLAYER_A, PLAYER_B] for event in attempts)
 
 
 async def test_two_rounds_brief_the_previous_result_and_reveal_the_partner_grid(

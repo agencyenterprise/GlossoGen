@@ -64,7 +64,6 @@ class _OpenRound(NamedTuple):
     ended: set[str]
     log: list[LoggedAction]
     shown_up_to: dict[str, int]
-    releases: dict[str, int]
 
 
 class SignalGameWorld(ScenarioWorld):
@@ -86,7 +85,6 @@ class SignalGameWorld(ScenarioWorld):
             ended=set(),
             log=[],
             shown_up_to=dict.fromkeys(AGENT_IDS, 0),
-            releases=dict.fromkeys(AGENT_IDS, 0),
         )
 
     @property
@@ -198,16 +196,6 @@ class SignalGameWorld(ScenarioWorld):
             return False
         state = self._open
         return any(entry.agent_id != agent_id for entry in state.log[state.shown_up_to[agent_id] :])
-
-    def claim_release(self, agent_id: str, limit: int) -> bool:
-        """Count one release of ``agent_id`` from a wait; False once ``limit`` are spent."""
-        if self._open is None:
-            return False
-        releases = self._open.releases
-        if releases[agent_id] >= limit:
-            return False
-        releases[agent_id] += 1
-        return True
 
     def close(self) -> ClosedRound:
         """End the open round: no player acts in it again. The item under each player

@@ -23,6 +23,11 @@ PROMPTS_DIR = Path(__file__).parent / "runner_prompts"
 
 _renderer = TemplateRenderer(prompts_dirs=[PROMPTS_DIR])
 
+DEADLOCK_NOTICE = _renderer.render(
+    template_name="deadlock_notice.jinja",
+    template_variables={},
+)
+
 INITIAL_PROMPT = _renderer.render(
     template_name="initial_prompt.jinja",
     template_variables={},

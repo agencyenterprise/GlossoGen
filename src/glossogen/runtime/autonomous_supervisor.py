@@ -331,6 +331,7 @@ class AutonomousSupervisor:
         self._scenario.bind_runtime(runtime=runtime)
 
         # Restore channel messages and agent read positions when resuming.
+        deadlock_attempts = 0
         resuming = self._resume_state is not None
         start_round = 1
         if self._resume_state is not None:
@@ -385,6 +386,8 @@ class AutonomousSupervisor:
             start_round = self._resume_state.round_number
             if self._resume_state.enter_round_by_advancing:
                 start_round += 1
+            else:
+                deadlock_attempts = self._resume_state.deadlock_attempts
             runtime.seed_last_injected_rounds(
                 injected_rounds=self._resume_state.injected_rounds,
             )
@@ -406,6 +409,7 @@ class AutonomousSupervisor:
             max_rounds=self._scenario.get_round_count(),
             max_round_duration_seconds=self._scenario.get_max_round_duration_seconds(),
             start_round=start_round,
+            deadlock_attempts=deadlock_attempts,
             resuming=resuming,
             advance_on_resume=(
                 self._resume_state is not None and self._resume_state.enter_round_by_advancing

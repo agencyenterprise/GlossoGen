@@ -365,7 +365,8 @@ and no model request is made while it is parked. `wait_for` chooses the conditio
 | `message` | a teammate's message, or the next injection | no deadline |
 | `next_round` | the next injection: the next round's briefing, or a postmortem briefing | no deadline |
 
-The end of the run resumes every kind. A call issued alongside other tool calls
+A timer on `next_round` can wake the agent while others are working, but it
+does not keep a phase open. The end of the run resumes every kind. A call issued alongside other tool calls
 does not park: the other calls run, and this one answers `no_activity`. Each wait
 logs `wait_registered` and `agent_resumed`.
 
@@ -408,11 +409,22 @@ as soon as every agent is parked with no deadline.
 
 - Default: `False`. Rounds end on the idle check after a quiet period, or on the
   wall-clock timeout.
-- Return `True` for a world that changes only through agents' actions: once every
-  agent is parked with no deadline, nothing can change until the timeout, so the
-  round ends at once. The trigger is `all_agents_finished` when every agent waits
-  for the next round, and `all_agents_waiting` otherwise. Postmortem phases are not
-  ended this way.
+- Return `True` for a world that changes only through agents' actions. When
+  everyone waits without a deadline, the clock skips the quiet period and
+  checks for recovery immediately. It ends the round with `all_agents_finished`
+  if nobody has any actions left or `all_agents_waiting` if recovery is
+  exhausted or disabled. The rule applies only to the main phase.
+
+**Recovering from a deadlock.** The platform enables `deadlock_recovery` by
+default. Set it to `false` in a preset if the world can still change on
+its own or if the scenario handles recovery itself. The clock checks at the
+point it would normally end the round on idle or waiting. It honors agent
+timeouts, skips agents waiting for the next briefing, and gives the others
+up to two chances per round to act. Override
+`can_resume_after_deadlock(agent_id)` to exclude agents that have already
+finished, such as players with a final submission. Custom notification
+renderers should show `wake.release_detail` on a `released` wake. See
+[Deadlock recovery](running-simulations.md#deadlock-recovery).
 
 **Releasing a parked agent.** A team whose every member waits for a teammate's
 message is deadlocked: nobody writes first. Ending the round is one answer

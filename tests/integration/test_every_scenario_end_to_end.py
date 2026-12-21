@@ -60,6 +60,7 @@ DETERMINISTIC_METRICS = [
     "mean_chars_per_message",
     "round_ended_idle",
     "round_ended_timeout",
+    "round_ended_waiting",
     "content_filter_refusal",
     "gzip_compression_ratio",
     "message_entropy",

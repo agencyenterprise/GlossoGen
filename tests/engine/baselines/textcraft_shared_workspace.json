@@ -26,6 +26,7 @@
      "enabled": true,
      "token_threshold": 96000
     },
+    "deadlock_recovery": true,
     "wait_reasoning": false,
     "record_token_ids": false,
     "self_hosted_strict_tools": true,
@@ -131,7 +132,7 @@
     },
     {
      "name": "read_notifications",
-     "description": "Free. read_notifications() returns your task card at startup; otherwise it waits until something arrives. wait_for='message' parks you until a teammate's message arrives, the next briefing arrives, or timeout_s passes. wait_for='next_round' declares you finished with this round and parks you until the next briefing. The result is a wake package: the reasons, the current workspace, every message that arrived, and any briefing or end-of-run notice (type done ends the run). Must be the only tool call in its response.",
+     "description": "Free. read_notifications() returns your task card at startup; otherwise it waits until something arrives. wait_for='message' parks you until a teammate's message arrives, the next briefing arrives, or timeout_s passes. wait_for='next_round' declares you finished with this round and parks you until the next briefing. Others cannot see your wait. If everyone waits, nobody can act. The result is a wake package: the reasons, the current workspace, every message that arrived, and any briefing or end-of-run notice (type done ends the run). Must be the only tool call in its response.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -249,7 +250,7 @@
     },
     {
      "name": "read_notifications",
-     "description": "Free. read_notifications() returns your task card at startup; otherwise it waits until something arrives. wait_for='message' parks you until a teammate's message arrives, the next briefing arrives, or timeout_s passes. wait_for='next_round' declares you finished with this round and parks you until the next briefing. The result is a wake package: the reasons, the current workspace, every message that arrived, and any briefing or end-of-run notice (type done ends the run). Must be the only tool call in its response.",
+     "description": "Free. read_notifications() returns your task card at startup; otherwise it waits until something arrives. wait_for='message' parks you until a teammate's message arrives, the next briefing arrives, or timeout_s passes. wait_for='next_round' declares you finished with this round and parks you until the next briefing. Others cannot see your wait. If everyone waits, nobody can act. The result is a wake package: the reasons, the current workspace, every message that arrived, and any briefing or end-of-run notice (type done ends the run). Must be the only tool call in its response.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -367,7 +368,7 @@
     },
     {
      "name": "read_notifications",
-     "description": "Free. read_notifications() returns your task card at startup; otherwise it waits until something arrives. wait_for='message' parks you until a teammate's message arrives, the next briefing arrives, or timeout_s passes. wait_for='next_round' declares you finished with this round and parks you until the next briefing. The result is a wake package: the reasons, the current workspace, every message that arrived, and any briefing or end-of-run notice (type done ends the run). Must be the only tool call in its response.",
+     "description": "Free. read_notifications() returns your task card at startup; otherwise it waits until something arrives. wait_for='message' parks you until a teammate's message arrives, the next briefing arrives, or timeout_s passes. wait_for='next_round' declares you finished with this round and parks you until the next briefing. Others cannot see your wait. If everyone waits, nobody can act. The result is a wake package: the reasons, the current workspace, every message that arrived, and any briefing or end-of-run notice (type done ends the run). Must be the only tool call in its response.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -589,6 +590,26 @@
   },
   {
    "round_number": 1,
+   "event_type": "deadlock_recovery",
+   "attempt": 1,
+   "agent_ids": [
+    "crafter_1",
+    "crafter_2",
+    "crafter_3"
+   ]
+  },
+  {
+   "round_number": 1,
+   "event_type": "deadlock_recovery",
+   "attempt": 2,
+   "agent_ids": [
+    "crafter_1",
+    "crafter_2",
+    "crafter_3"
+   ]
+  },
+  {
+   "round_number": 1,
    "event_type": "round_ended",
    "trigger": "all_agents_waiting"
   },
@@ -612,7 +633,7 @@
     "r571858": 5,
     "r091161": 8
    },
-   "virtual_elapsed_seconds": 5.24
+   "virtual_elapsed_seconds": 9.44
   },
   {
    "round_number": 1,
@@ -775,6 +796,26 @@
   },
   {
    "round_number": 2,
+   "event_type": "deadlock_recovery",
+   "attempt": 1,
+   "agent_ids": [
+    "crafter_1",
+    "crafter_2",
+    "crafter_3"
+   ]
+  },
+  {
+   "round_number": 2,
+   "event_type": "deadlock_recovery",
+   "attempt": 2,
+   "agent_ids": [
+    "crafter_1",
+    "crafter_2",
+    "crafter_3"
+   ]
+  },
+  {
+   "round_number": 2,
    "event_type": "round_ended",
    "trigger": "all_agents_waiting"
   },
@@ -796,7 +837,7 @@
    "depot": {
     "r522476": 8
    },
-   "virtual_elapsed_seconds": 5.179999999999998
+   "virtual_elapsed_seconds": 9.259999999999996
   },
   {
    "round_number": 2,

@@ -11,6 +11,7 @@ import time
 from collections.abc import Awaitable, Callable
 
 from glossogen.models.event import (
+    DeadlockRecovery,
     PostmortemEnded,
     RoundAdvanced,
     RoundEnded,
@@ -21,7 +22,9 @@ from glossogen.models.round_end_trigger import PLATFORM_TRIGGER_VALUES, RoundEnd
 from glossogen.models.wait_for import WaitFor
 from glossogen.runtime.agent_session import AgentSession
 from glossogen.runtime.simulation_state import SimulationRuntime
+from glossogen.runtime.wait_registry import RegisteredWait
 from glossogen.runtime.world_context import RuntimeWorldContext
+from glossogen.scenario_contract.platform_runner_prompts import DEADLOCK_NOTICE
 from glossogen.scenario_contract.protocol import SimulationScenario
 
 RoundBoundaryHook = Callable[[int], Awaitable[None]]
@@ -37,6 +40,7 @@ logger = logging.getLogger(__name__)
 
 IDLE_CHECK_INTERVAL_SECONDS = 0.5
 MIN_ROUND_DURATION_SECONDS = 5.0
+MAX_DEADLOCK_ATTEMPTS = 2
 
 IdleRoundEndCheck = Callable[[float], bool]
 """Given how long since the last message, may a round of idle agents end?
@@ -79,6 +83,7 @@ class GameClock:
         max_rounds: int,
         max_round_duration_seconds: float,
         start_round: int,
+        deadlock_attempts: int,
         resuming: bool,
         advance_on_resume: bool,
         on_round_boundary: RoundBoundaryHook | None,
@@ -93,6 +98,7 @@ class GameClock:
         self._max_rounds = max_rounds
         self._max_round_duration_seconds = max_round_duration_seconds
         self._start_round = start_round
+        self._deadlock_attempts = deadlock_attempts
         self._resuming = resuming
         self._advance_on_resume = advance_on_resume
         self._on_round_boundary = on_round_boundary
@@ -108,63 +114,57 @@ class GameClock:
         """Called by the simulation runtime whenever a message is sent."""
         self._last_message_time = time.monotonic()
 
-    def _all_agents_idle(self) -> bool:
-        """True when every agent is parked in ``read_notifications`` and nothing can wake it now.
+    async def _handle_idle(self, round_age: float) -> RoundEndTrigger | None:
+        """Check every live runner before treating silence as a round boundary.
 
-        An agent whose runner has already returned is skipped: it will take no
-        more turns, so it cannot become idle by waiting and it cannot hold the
-        phase open either.
-
-        A pending wait in the registry is one no queued notification satisfies,
-        since the registry resumes a wait the moment one does. A parked agent has
-        no other tool call in flight: a ``read_notifications`` issued alongside
-        other calls is answered without parking.
+        An explicit timer protects an active wait. A next-round wait
+        declares the agent finished, even if it supplied a timer. Default
+        polling timeouts allow the normal quiet-period check.
         """
-        registry = self._runtime.wait_registry
-        for session in self._agent_sessions.values():
-            # A runner that has returned takes no further turns, so it is idle in
-            # the only sense this question means. Without this an agent that
-            # stopped between notifications never reports idle again, and a phase
-            # with no wall-clock limit waits on a wake that cannot come.
-            if session.runner_finished:
-                continue
-            if registry.pending_wait(agent_id=session.agent_id) is None:
-                return False
-        return True
-
-    def _all_agents_parked_for_good(self) -> bool:
-        """True when every agent is parked with no deadline.
-
-        A wait with no deadline resumes only on a notification. With every agent
-        parked no agent can send one; a world or scenario timer still can, which
-        is why only a scenario that opts in through
-        ``ends_round_when_all_agents_waiting`` ends a round on this. Returns False
-        whenever ``_all_agents_idle`` does.
-        """
-        if not self._all_agents_idle():
-            return False
-        registry = self._runtime.wait_registry
+        waits: list[RegisteredWait] = []
         for session in self._agent_sessions.values():
             if session.runner_finished:
                 continue
-            wait = registry.pending_wait(agent_id=session.agent_id)
-            if wait is None or wait.deadline_s is not None:
-                return False
-        return True
+            wait = self._runtime.wait_registry.pending_wait(agent_id=session.agent_id)
+            if wait is None or (wait.explicit_timeout and wait.wait_for is not WaitFor.NEXT_ROUND):
+                return None
+            waits.append(wait)
 
-    def _parked_trigger(self) -> RoundEndTrigger:
-        """``all_agents_finished`` when every parked agent waits for the next round."""
-        registry = self._runtime.wait_registry
-        waits = [
-            registry.pending_wait(agent_id=session.agent_id)
-            for session in self._agent_sessions.values()
-            if not session.runner_finished
+        exact = (
+            not self._in_postmortem
+            and self._scenario.ends_round_when_all_agents_waiting()
+            and all(
+                wait.wait_for is WaitFor.NEXT_ROUND or wait.deadline_s is None for wait in waits
+            )
+        )
+        if not exact and not self._idle_round_may_end(round_age):
+            return None
+        recover = self._scenario.get_knobs().deadlock_recovery
+        if self._in_postmortem or not (exact or recover):
+            return RoundEndTrigger.ALL_AGENTS_IDLE
+        agents = [
+            wait.agent_id
+            for wait in waits
+            if wait.wait_for is not WaitFor.NEXT_ROUND
+            and (not recover or self._scenario.can_resume_after_deadlock(agent_id=wait.agent_id))
         ]
-        if waits and all(
-            wait is not None and wait.wait_for is WaitFor.NEXT_ROUND for wait in waits
-        ):
+        if not agents:
             return RoundEndTrigger.ALL_AGENTS_FINISHED
-        return RoundEndTrigger.ALL_AGENTS_WAITING
+        if not recover or self._deadlock_attempts >= MAX_DEADLOCK_ATTEMPTS:
+            return RoundEndTrigger.ALL_AGENTS_WAITING
+
+        # Release the whole group before yielding to any one of its runners.
+        for agent_id in agents:
+            self._runtime.release_wait(agent_id=agent_id, detail=DEADLOCK_NOTICE)
+        self._deadlock_attempts += 1
+        await self._event_logger.log(
+            event=DeadlockRecovery(
+                round_number=self._runtime.current_round,
+                attempt=self._deadlock_attempts,
+                agent_ids=sorted(agents),
+            )
+        )
+        return None
 
     def _phase_timed_out(self) -> bool:
         """Return True if the current phase has exceeded its wall-clock time limit.
@@ -181,6 +181,7 @@ class GameClock:
 
     async def _advance_round(self, trigger: str) -> None:
         """Increment the round counter, update world state, and deliver injections."""
+        self._deadlock_attempts = 0
         self._runtime.set_current_round(round_number=self._runtime.current_round + 1)
         self._round_start_time = time.monotonic()
         self._last_message_time = time.monotonic()
@@ -333,14 +334,6 @@ class GameClock:
                     self._runtime.current_round,
                     trigger,
                 )
-            elif (
-                not self._in_postmortem
-                and self._scenario.ends_round_when_all_agents_waiting()
-                and self._all_agents_parked_for_good()
-            ):
-                trigger = self._parked_trigger()
-            elif self._all_agents_idle() and self._idle_round_may_end(round_age):
-                trigger = RoundEndTrigger.ALL_AGENTS_IDLE
             elif self._phase_timed_out():
                 elapsed = time.monotonic() - self._last_message_time
                 phase_label = "Postmortem" if self._in_postmortem else "Round"
@@ -355,7 +348,10 @@ class GameClock:
                     elapsed,
                 )
             else:
-                continue
+                idle_trigger = await self._handle_idle(round_age=round_age)
+                if idle_trigger is None:
+                    continue
+                trigger = idle_trigger
 
             if self._in_postmortem:
                 self._in_postmortem = False

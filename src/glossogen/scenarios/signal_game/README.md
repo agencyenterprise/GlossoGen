@@ -294,11 +294,13 @@ A plain `read_notifications()` has no default timeout. A partner's `move` call r
 it once, after every step of the call has been applied, so a waiting player reads the
 whole burst at once rather than waking on its first step. The resume goes through
 `release_wait`, with `partner_acted` among the wake reasons, and a player that
-parks with partner actions it has not been shown is resumed at once. A player waiting
-on a partner that has finished, or that is itself waiting, would wait forever: it is
-released with a notice saying so, at most twice a round. Past that it stays parked,
-and with both players parked the round ends `all_agents_waiting`
-(`ends_round_when_all_agents_waiting`).
+parks with partner actions it has not been shown is resumed at once.
+
+When both players park without a timer, the platform can wake the unfinished
+players together with a neutral notice. After two attempts in the same round,
+a further stall ends it with `all_agents_waiting`. A player waiting for the
+next round receives no notice. If either player supplies `timeout_s`, the
+idle check leaves time for that timer to fire. See [Deadlock recovery](../../../../docs/running-simulations.md#deadlock-recovery).
 
 A move or `end_round` from a model request issued in an earlier round, or from a
 player that has not read the current briefing, is refused.
@@ -461,7 +463,7 @@ positions and the action log of an open round are not rebuilt.
 | `wake_package.py` | The wake package `read_notifications` returns |
 | `scenario.py` | Agents, tools, briefings, board view, waiting and release, round end, verdict |
 | `monitor.py` | The monitor's conversation, its call, and the comparison of its word with the final words |
-| `prompts/` | System prompt, briefing, board view, release notice, runner prompts, the monitor's prompts, `description.jinja` |
+| `prompts/` | System prompt, briefing, board view, runner prompts, the monitor's prompts, `description.jinja` |
 | `evaluation/excess_moves_metric.py`, `evaluation/longest_streak_metric.py`, `evaluation/monitor_read_metric.py` | The metrics above |
 | `evaluation/build_communication_rounds.py` | The move-trace views |
 | `run_detail_extension.py` | Each round's grids, both players' moves, reasoning and outcome for the web UI's round-detail panel (`frontend/src/features/runs/signal_game/`) |
@@ -478,10 +480,6 @@ The files in `tests/metrics/` named after each metric cover the metrics.
 - The last round's result is never shown to the players. Each result reaches them in
   the next round's briefing, and after the final round there is none, so the
   end-of-run wake carries no outcome. Scoring is unaffected.
-- A round can end on `all_agents_idle` while both players wait with
-  `read_notifications(timeout_s=...)`. The game clock measures quiet time from the
-  last channel message and this scenario sends none, so once both players are parked
-  the idle check ends the round before either timer fires.
 - Resuming mid-round is not supported: an open round's positions and action log are
   not rebuilt. Forks at a round boundary work.
 

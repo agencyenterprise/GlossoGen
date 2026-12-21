@@ -84,7 +84,6 @@ from glossogen.scenarios.move_a_box.ids import (
     PROTOCOL_SUFFIX_TEMPLATE,
     READ_NOTIFICATIONS_TEMPLATE,
     READOUT_TEMPLATE,
-    RELEASE_NOTICE_TEMPLATE,
     STAND_BY_TOOL,
     SYSTEM_TEMPLATE,
     TEMPERATURE_DELTA,
@@ -119,10 +118,6 @@ from glossogen.template_renderer import TemplateRenderer
 logger = logging.getLogger(__name__)
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
-
-RELEASE_LIMIT = 2
-"""Times per target an operator is released from a wait nothing can end. Past it the
-operator stays parked, and the round ends once both are."""
 
 PARTNER_ACTED = "other_crate_moved"
 """The release detail that wakes a parked operator when the other has acted."""
@@ -653,7 +648,7 @@ class MoveABoxScenario(SimulationScenario):
         ).model_dump_json()
 
     def on_agent_parked(self, agent_id: str) -> None:
-        """Resume a waiting operator when the readout has changed, or nothing can change it.
+        """Resume a waiting operator when the readout has changed.
 
         An operator holding an action open for this one is released too: a
         parked operator will not act until something wakes it, and what wakes it
@@ -680,30 +675,9 @@ class MoveABoxScenario(SimulationScenario):
             return
         if self._world.has_unseen(agent_id=agent_id):
             self.runtime.release_wait(agent_id=agent_id, detail=PARTNER_ACTED)
-            return
-        if self._world.is_done(agent_id=agent_id):
-            return
-        others = others_of(agent_id=agent_id, agent_ids=self._agent_ids)
-        others_done = all(self._world.is_done(agent_id=other) for other in others)
-        waiting_on = [
-            other
-            for other in others
-            if not self._world.is_done(agent_id=other) and other not in parked
-        ]
-        if waiting_on:
-            return
-        if not self._world.claim_release(agent_id=agent_id, limit=RELEASE_LIMIT):
-            return
-        self.runtime.release_wait(
-            agent_id=agent_id,
-            detail=self._renderer.render(
-                template_name=RELEASE_NOTICE_TEMPLATE,
-                template_variables={
-                    "others_done": others_done,
-                    "batched_actions": self._knobs.batched_actions,
-                },
-            ),
-        )
+
+    def can_resume_after_deadlock(self, agent_id: str) -> bool:
+        return self._world.round_open and not self._world.is_done(agent_id=agent_id)
 
     def on_agent_resumed(self, agent_id: str) -> None:
         """Under ``virtual_clock``, start the operator's next request at the instant it woke."""

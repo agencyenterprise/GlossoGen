@@ -146,18 +146,23 @@ def _render_delivered(delivered: DeliveredNotification) -> str:
 def render_default_notification(wake: Wake, current_round: int) -> str:
     """The platform's rendering: the oldest queued notification, as JSON.
 
-    A wake with nothing queued is the end of the run, rendered as ``done``, a
-    release by the scenario, rendered as ``no_activity`` with the scenario's
-    reason, or a timeout, rendered as ``no_activity``.
+    A release returns ``no_activity`` with the reason and leaves the queue
+    intact. Otherwise an empty queue renders as ``done`` on termination and
+    ``no_activity`` on timeout.
     """
-    notification = wake.inbox.take_next()
-    if notification is None:
-        if wake.terminated:
-            notification = DoneNotification(reason=wake.done_reason)
-        elif WakeReason.RELEASED in wake.reasons:
-            notification = NoActivityNotification(detail=wake.release_detail)
-        else:
-            notification = NoActivityNotification(detail=NO_ACTIVITY_DETAIL)
+    # A message-only wait can have other information queued. Leave that
+    # information for the next poll so it cannot hide a recovery notice.
+    if WakeReason.RELEASED in wake.reasons:
+        notification: ActivityNotification | None = NoActivityNotification(
+            detail=wake.release_detail
+        )
+    else:
+        notification = wake.inbox.take_next()
+        if notification is None:
+            if wake.terminated:
+                notification = DoneNotification(reason=wake.done_reason)
+            else:
+                notification = NoActivityNotification(detail=NO_ACTIVITY_DETAIL)
     return _render_delivered(
         delivered=delivered_notification(
             notification=notification,

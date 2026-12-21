@@ -58,6 +58,9 @@ from glossogen.evaluation.metrics.round_ended.round_ended_idle_metric import Rou
 from glossogen.evaluation.metrics.round_ended.round_ended_timeout_metric import (
     RoundEndedTimeoutMetric,
 )
+from glossogen.evaluation.metrics.round_ended.round_ended_waiting_metric import (
+    RoundEndedWaitingMetric,
+)
 from glossogen.evaluation.metrics.round_success_after_resume_metric import (
     RoundSuccessAfterResumeMetric,
 )
@@ -95,6 +98,7 @@ _GENERIC_METRICS: list[type[Metric]] = [
     ProtocolProbeReplicaSelfSimilarityMetric,
     RoundEndedIdleMetric,
     RoundEndedTimeoutMetric,
+    RoundEndedWaitingMetric,
     RoundSuccessAfterResumeMetric,
     RoundSuccessMetric,
     ShorthandCodesMetric,

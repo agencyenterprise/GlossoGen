@@ -44,7 +44,13 @@ async def run_deadlocked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sim
     wait_for_a_message = ToolTurn(tool_name="read_notifications", args={"wait_for": "message"})
     return await run_simulation(
         scenario=DeadlockReleasingSmoke(
-            knobs=SmokeKnobs(round_count=1, max_round_duration_seconds=45, model_overrides={})
+            # Exercise only the custom release hook.
+            knobs=SmokeKnobs(
+                round_count=1,
+                max_round_duration_seconds=45,
+                model_overrides={},
+                deadlock_recovery=False,
+            )
         ),
         scripts={
             FIRST_AGENT_ID: [read_the_briefing, wait_for_a_message, SayTurn(text="done")],

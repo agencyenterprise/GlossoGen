@@ -443,6 +443,9 @@ class SpotTheIntersectionScenario(SimulationScenario):
             )
         return results
 
+    def can_resume_after_deadlock(self, agent_id: str) -> bool:
+        return self._world.can_submit(agent_id=agent_id)
+
     def get_early_round_end_trigger(self) -> str | None:
         """End the round once every team has locked or spent its budget."""
         if self._world.current_round_boards is None:

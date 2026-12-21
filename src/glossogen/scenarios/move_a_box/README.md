@@ -518,11 +518,10 @@ after the list, and is skipped when the list left the operator nothing to act
 on. That operator's readout is rendered before the next target can open or the
 round can end, as after a single `finish`.
 
-A plain `read_notifications()` has no default timeout. An operator waiting on one
-that has finished, or that is itself waiting, would wait forever, so it is
-released with a notice saying nothing will change, at most `RELEASE_LIMIT` times
-a target. Past that it stays parked, and with both parked the round ends on
-`all_agents_waiting` (`ends_round_when_all_agents_waiting`).
+A plain `read_notifications()` has no default timeout. If every operator waits
+without a deadline, the platform wakes unfinished operators together, up to
+twice per round across all targets. A further stall ends the round with
+`all_agents_waiting`. See [Deadlock recovery](../../../../docs/running-simulations.md#deadlock-recovery).
 
 An action from a model request issued in an earlier round, or from an operator
 that has not read the current briefing, is refused.
