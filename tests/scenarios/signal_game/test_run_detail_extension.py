@@ -20,7 +20,7 @@ from glossogen.scenarios.signal_game.run_detail_extension import (
     SignalGameWait,
 )
 from glossogen.scenarios.signal_game.scenario import SignalGameScenario
-from glossogen.testing.scripted_agent import ScriptedTurn, ToolTurn
+from glossogen.testing.scripted_agent import EventGate, GatedTurn, ScriptedTurn, ToolTurn
 from glossogen.testing.simulation_harness import SimulationResult
 from tests.scenarios.signal_game.signal_game_play import (
     ONE_ROUND,
@@ -41,14 +41,28 @@ def extras_of(result: SimulationResult) -> SignalGameRunExtras:
     )
 
 
-async def played_with_shapes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimulationResult:
+def after_finish(player: str) -> EventGate:
+    """Hold the decisive end_round until the other player has parked."""
+    return EventGate(
+        matches=lambda event: event["event_type"] == "wait_registered"
+        and event["agent_id"] == player
+        and event["wait_for"] == "next_round",
+        description=f"{player} has finished",
+    )
+
+
+async def played_with_shapes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first: str = PLAYER_A
+) -> SimulationResult:
     """Round 1 of ``knobs_coloured_shapes``: player_a bounces right and back, player_b
     steps down. Both start on row 2, col 2."""
     scenario = build(preset_name="knobs_coloured_shapes", overrides=ONE_ROUND)
-    scripts: dict[str, list[ScriptedTurn]] = {
+    scripts: dict[str, list[GatedTurn]] = {
         PLAYER_A: [read(), move(directions=["right", "left"]), end_round(), wait_for_next_round()],
         PLAYER_B: [read(), move(directions=["down"]), end_round(), wait_for_next_round()],
     }
+    other = PLAYER_B if first == PLAYER_A else PLAYER_A
+    scripts[other].insert(2, after_finish(player=first))
     return await play(
         scenario=scenario, scripts=scripts, tmp_path=tmp_path, monkeypatch=monkeypatch
     )
@@ -237,7 +251,8 @@ async def test_with_words_each_square_reaches_the_panel_as_its_word(
 
 def reasoned_wait(wait_for: str, reasoning: str) -> ToolTurn:
     return ToolTurn(
-        tool_name="read_notifications", args={"wait_for": wait_for, "reasoning": reasoning}
+        tool_name="finish_round" if wait_for == "next_round" else "read_notifications",
+        args={"reasoning": reasoning},
     )
 
 
@@ -247,7 +262,7 @@ async def test_each_wait_reaches_the_panel_after_the_action_it_followed(
     scenario = build(
         preset_name="knobs_coloured_shapes", overrides={**ONE_ROUND, "wait_reasoning": True}
     )
-    scripts: dict[str, list[ScriptedTurn]] = {
+    scripts: dict[str, list[GatedTurn]] = {
         PLAYER_A: [
             reasoned_wait(wait_for="any", reasoning="Taking the briefing."),
             move(directions=["right", "left"]),
@@ -257,6 +272,7 @@ async def test_each_wait_reaches_the_panel_after_the_action_it_followed(
         PLAYER_B: [
             reasoned_wait(wait_for="any", reasoning="Taking the briefing."),
             move(directions=["down"]),
+            after_finish(player=PLAYER_A),
             end_round(),
             reasoned_wait(wait_for="next_round", reasoning="My square is final."),
         ],
@@ -312,7 +328,7 @@ def closing_wait(result: SimulationResult, agent_id: str) -> WaitRegistered:
 async def test_a_closing_wait_logged_after_the_clock_advanced_is_filed_under_its_round(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    result = await played_with_shapes(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    result = await played_with_shapes(tmp_path=tmp_path, monkeypatch=monkeypatch, first=PLAYER_B)
     late = closing_wait(result=result, agent_id=PLAYER_B)
     # The race: player_b's closing wait registers once round 2 has started.
     events = [e for e in result.events if e is not late]
@@ -334,7 +350,7 @@ async def test_a_closing_wait_logged_after_the_clock_advanced_is_filed_under_its
 async def test_a_next_round_wait_stays_in_its_round_when_the_round_before_has_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    result = await played_with_shapes(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    result = await played_with_shapes(tmp_path=tmp_path, monkeypatch=monkeypatch, first=PLAYER_B)
     # player_b closed round 1 normally, then waits out round 2 without acting.
     gives_up = closing_wait(result=result, agent_id=PLAYER_B).model_copy(update={"round_number": 2})
     events = [*result.events, round_two_started(result=result), gives_up]

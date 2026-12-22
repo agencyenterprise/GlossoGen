@@ -54,7 +54,7 @@ class ManualTimer:
 class Fixture:
     """One channel, two sessions, and a registry over them with a hand-driven clock."""
 
-    def __init__(self) -> None:
+    def __init__(self, reversible_finish: bool = False) -> None:
         self.router = ChannelRouter(
             channels=[Channel(channel_id=CHANNEL, name="link", member_agent_ids=["a", "b"])]
         )
@@ -65,6 +65,7 @@ class Fixture:
         self.resumed: list[str] = []
         self.registry = WaitRegistry(
             channel_router=self.router,
+            reversible_finish=reversible_finish,
             session_for=lambda agent_id: self.sessions[agent_id],
             default_any_timeout_s=lambda: None,
             schedule_wait_timeout=self.timer.schedule,
@@ -321,3 +322,24 @@ async def test_a_release_from_inside_on_park_resumes_the_wait_being_registered()
     assert second.resumed
     assert (await second.future).reasons == [WakeReason.RELEASED]
     assert parked == ["a", "b"] and fixture.resumed == ["b"]
+
+
+async def test_finish_with_an_unread_message_resumes_at_registration() -> None:
+    fixture = Fixture(reversible_finish=True)
+    fixture.post_from_b(text="Please confirm")
+    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.NEXT_ROUND, deadline_s=None)
+    assert wait.resumed
+    assert (await wait.future).reasons == [WakeReason.NEW_MESSAGE]
+    assert not fixture.parked
+
+
+def test_a_new_briefing_takes_priority_over_old_notices() -> None:
+    fixture = Fixture()
+    agent = fixture.sessions["a"]
+    agent.push_notification(notification=NewInfoNotification(text="Result", kind="world"))
+    fixture.post_from_b(text="Old request")
+    agent.push_briefing(text="New task", event_driven=True)
+    assert agent.pending_notifications() == [
+        NewInfoNotification(text="New task", kind="injection"),
+        NewInfoNotification(text="Result", kind="world"),
+    ]

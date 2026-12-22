@@ -24,18 +24,17 @@ from tests.scenarios.signal_game.signal_game_play import end_round
 from tests.scenarios.spot_the_intersection.conftest import TEAM_A, answer_of, submit
 
 READ = ToolTurn(tool_name="read_notifications", args={})
-MESSAGE = ToolTurn(tool_name="read_notifications", args={"wait_for": "message"})
-FINISHED = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+MESSAGE = ToolTurn(tool_name="read_notifications", args={})
+FINISHED = ToolTurn(tool_name="finish_round", args={})
 
 
-@pytest.mark.parametrize("recover", [False, True])
+@pytest.mark.parametrize(("recover", "waits"), [(False, 1), (True, 1), (True, 2)])
 async def test_intersection_only_wakes_the_two_missing_viewers(
-    recover: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    recover: bool, waits: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Two submit and two wait for messages, as in benchmark run 1797004401."""
     overrides: dict[str, object] = {"round_count": 1}
-    if not recover:
-        overrides["deadlock_recovery"] = False
+    overrides["deadlock_recovery"] = recover
     scenario = build_scenario(
         scenario_name="spot_the_intersection", preset_name="knobs_benchmark", overrides=overrides
     )
@@ -43,10 +42,10 @@ async def test_intersection_only_wakes_the_two_missing_viewers(
     result = await run_simulation(
         scenario=scenario,
         scripts={
-            TEAM_A[0]: [READ, MESSAGE, answer, FINISHED],
+            TEAM_A[0]: [READ, *([MESSAGE] * waits), answer, FINISHED],
             TEAM_A[1]: [READ, answer, FINISHED],
             TEAM_A[2]: [READ, answer, READ],
-            TEAM_A[3]: [READ, MESSAGE, answer, FINISHED],
+            TEAM_A[3]: [READ, *([MESSAGE] * waits), answer, FINISHED],
         },
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
@@ -58,16 +57,15 @@ async def test_intersection_only_wakes_the_two_missing_viewers(
     assert verdict.success is recover
     attempts = result.of_type(event_type=DeadlockRecovery)
     if recover:
-        [attempt] = attempts
-        assert attempt.agent_ids == [TEAM_A[0], TEAM_A[3]]
-        assert attempt.attempt == 1
+        assert [e.attempt for e in attempts] == list(range(1, waits + 1))
+        assert all(e.agent_ids == [TEAM_A[0], TEAM_A[3]] for e in attempts)
         state = build_rewind_state_at_event(
             events=result.events,
-            target_event_id=attempt.event_id,
+            target_event_id=attempts[-1].event_id,
             cutoff_round=None,
             agent_filters={},
         )
-        assert state.deadlock_attempts == 1
+        assert state.deadlock_attempts == waits
     else:
         assert not attempts
         assert "only 2/4" in verdict.reason
@@ -80,7 +78,12 @@ async def test_veyru_keeps_the_finished_engineer_asleep_and_resets_the_limit(
     scenario = build_scenario(
         scenario_name="veyru",
         preset_name=f"knobs_benchmark_budget_{budget}",
-        overrides={"round_count": 2, "postmortem_enabled": False, "postmortem_after_swap": False},
+        overrides={
+            "deadlock_recovery": True,
+            "round_count": 2,
+            "postmortem_enabled": False,
+            "postmortem_after_swap": False,
+        },
     )
     judge = stub_the_judge(
         monkeypatch=monkeypatch, verdict=StabilizationJudgment(match=False, explanation="stub")
@@ -89,7 +92,7 @@ async def test_veyru_keeps_the_finished_engineer_asleep_and_resets_the_limit(
     result = await run_simulation(
         scenario=scenario,
         scripts={
-            "field_observer": [READ, READ, action, MESSAGE, MESSAGE, MESSAGE, MESSAGE, MESSAGE],
+            "field_observer": [READ, READ, action, *([MESSAGE] * 7)],
             # The collapse notice precedes the next briefing in the queue.
             "stabilization_engineer": [READ, FINISHED, READ, FINISHED],
         },
@@ -115,7 +118,9 @@ async def test_only_active_timers_keep_signal_game_open(
 ) -> None:
     """Drive timers only after a clock tick has seen both players parked."""
     scenario = build_scenario(
-        scenario_name="signal_game", preset_name="knobs_benchmark", overrides={"round_count": 1}
+        scenario_name="signal_game",
+        preset_name="knobs_benchmark",
+        overrides={"wait_protocol": "legacy", "round_count": 1},
     )
     timers: dict[str, Callable[[], None]] = {}
 

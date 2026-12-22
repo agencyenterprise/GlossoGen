@@ -16,9 +16,12 @@ Follow this exact protocol:
 5. If send_message returns status='conflict', new messages arrived while you were composing your reply. The response includes those messages. Read them and decide how to respond.
    - force=false (default): checks for new messages before sending. Returns 'conflict' with the new messages if any arrived.
    - force=true: sends the message immediately, regardless of whether new messages arrived.
-6. Call read_notifications() again and repeat until it returns type=done
+{% if event_driven %}6. Use read_notifications() when your next action depends on a new event. Do not poll channels. If everyone waits, nobody can act. Before waiting, send any information your team needs and take any action you can already complete.
+7. When you have no more actions, call finish_round(). A new message wakes you to respond. Locked submissions stay final. Either wait returns type=done when the run ends.
+{% else %}6. Call read_notifications() again and repeat until it returns type=done
+{% endif %}
 
 RULES:
 - Text you write outside of send_message() is NOT visible to anyone
 - You MUST use send_message() to communicate — there is no other way
-- NEVER stop or end your turn without calling read_notifications() first
+{% if event_driven %}- Call either wait tool alone. Text alone does not finish a round.{% else %}- NEVER stop or end your turn without calling read_notifications() first{% endif %}

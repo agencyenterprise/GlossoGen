@@ -28,9 +28,11 @@ from pydantic_ai.messages import ModelMessage
 
 from glossogen.models.channel import Channel
 from glossogen.models.channel_visibility import ChannelVisibility
+from glossogen.models.communication_tool_names import READ_CHANNEL_TOOL_NAME
 from glossogen.models.elapsed_time import find_simulation_start_time
 from glossogen.models.event import (
     AgentRegistered,
+    AgentResumed,
     AgentSwappedMidRun,
     CaseInjectedMidRun,
     ChannelCreated,
@@ -39,12 +41,19 @@ from glossogen.models.event import (
     MessageSent,
     PostmortemDisabledMidRun,
     RoundAdvanced,
+    RoundEnded,
+    SimulationEnded,
     SimulationEvent,
     SimulationStarted,
+    ToolCallInvoked,
     ToolResultReceived,
+    WaitRegistered,
 )
 from glossogen.models.message import SimulationMessage
-from glossogen.models.read_notifications_schema import READ_NOTIFICATIONS_TOOL_NAME
+from glossogen.models.read_notifications_schema import (
+    FINISH_ROUND_TOOL_NAME,
+    READ_NOTIFICATIONS_TOOL_NAME,
+)
 from glossogen.run_replay.message_history_builder import build_message_history
 from glossogen.scenario_contract.platform_runner_prompts import registered_prompts
 
@@ -190,6 +199,8 @@ class RewindState(NamedTuple):
     enter_round_by_advancing: bool
     simulation_start_time: datetime
     created_channels: list[Channel]
+    pending_timers: tuple[WaitRegistered, ...] = ()
+    wait_count: int = 0
 
 
 def build_rewind_state(
@@ -318,9 +329,10 @@ def _build_rewind_state_at_timestamp(
         elif isinstance(event, InjectionDelivered):
             delivered_injections.append(event)
 
-        elif (
-            isinstance(event, ToolResultReceived)
-            and event.tool_name == READ_NOTIFICATIONS_TOOL_NAME
+        elif isinstance(event, ToolResultReceived) and event.tool_name in (
+            READ_NOTIFICATIONS_TOOL_NAME,
+            FINISH_ROUND_TOOL_NAME,
+            READ_CHANNEL_TOOL_NAME,
         ):
             key = (event.agent_id, event.round_number)
             notification_results.setdefault(key, []).append(event.result)
@@ -456,12 +468,37 @@ def build_rewind_state_from_log_end(
     """
     if not events:
         raise ValueError("Cannot resume from an empty event log.")
-    return build_rewind_state_at_event(
+    state = build_rewind_state_at_event(
         events=events,
         target_event_id=events[-1].event_id,
         cutoff_round=None,
         agent_filters=agent_filters,
     )
+    # Only an interrupted run continues a live timer. A fork starts at
+    # a new boundary, and a legacy poll's fallback is not an explicit timer.
+    timers: dict[str, WaitRegistered] = {}
+    explicit: set[str] = set()
+    count = 0
+    for event in events:
+        if isinstance(event, (RoundAdvanced, RoundEnded, SimulationEnded)):
+            timers.clear()
+            explicit.clear()
+        elif isinstance(event, ToolCallInvoked):
+            explicit.discard(event.agent_id)
+            if (
+                event.tool_name == READ_NOTIFICATIONS_TOOL_NAME
+                and event.arguments.get("timeout_s") is not None
+            ):
+                explicit.add(event.agent_id)
+        elif isinstance(event, WaitRegistered):
+            count += 1
+            if event.deadline_s is not None and (
+                event.virtual_deadline_s is not None or event.agent_id in explicit
+            ):
+                timers[event.agent_id] = event
+        elif isinstance(event, AgentResumed):
+            timers.pop(event.agent_id, None)
+    return state._replace(pending_timers=tuple(timers.values()), wait_count=count)
 
 
 def _find_message_timestamp(

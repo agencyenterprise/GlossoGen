@@ -66,7 +66,7 @@ No two top-level packages import each other, directly or through other packages,
 3. **Agent runners start** as concurrent asyncio tasks, one per agent, each running a Pydantic AI agent with the runtime's tools bound to its agent id.
 4. **Game clock triggers round-1 injection delivery** through `runtime.deliver_round_injections(1)`, which pushes `NewInfoNotification` messages to agent session queues. Agents receive these via the `read_notifications` tool and begin interacting.
 5. **Agents act autonomously** by calling tools: `read_notifications` (blocks until a notification arrives), `read_channel` (fetches recent messages), `send_message` (posts to a channel), `list_channels` (discovers available channels), and `get_channel_members` (sees who is in a channel). There is no central turn controller.
-6. **Round advancement** uses a hybrid condition. The game clock polls at 500ms intervals and advances the round when either (a) all agents are idle (blocked on `read_notifications` with empty queues) *and* at least 5 seconds have passed since the last message, or (b) the round duration exceeds `max_round_duration_seconds` since the last message. When a round advances, the clock bumps `runtime.current_round`, logs `RoundAdvanced`, and calls `runtime.deliver_round_injections(round_number)` to push that round's injections.
+6. **Round advancement** checks scenario verdicts and phase deadlines. Every 500 ms the clock checks for parked or retired runners. In event mode the phase can close immediately when no pending delivery, virtual timer or autonomous world event can wake a runner. See [Deadlock recovery](docs/running-simulations.md#deadlock-recovery).
 7. **Termination** occurs when the game clock reaches `max_rounds`. The runtime broadcasts a `DoneNotification` to all agents, waits `RUNNER_DRAIN_SECONDS` for agent tasks to finish (plus `CLOSING_PROMPT_TIMEOUT_SECONDS` when an agent has a closing prompt), and logs `SimulationEnded` with total message count.
 
 ## Simulation Runtime
@@ -77,11 +77,12 @@ Scenarios receive a `ScenarioRuntimeHandle` (a `Protocol` exposing `event_logger
 
 ## Agent Tools
 
-Every agent is offered five base tools, unless its scenario withholds one through `hidden_base_tools`, plus the scenario's own tools from `get_tools()`. The runtime describes them as `ToolSpec`s and the runner binds them as function tools. Agents interact with the simulation exclusively through these tools.
+Every agent is offered six base tools, unless its scenario withholds one through `hidden_base_tools`, plus the scenario's own tools from `get_tools()`. The runtime describes them as `ToolSpec`s and the runner binds them as function tools. Agents interact with the simulation exclusively through these tools.
 
 | Tool                 | Parameters                          | Behavior                                                                                                    |
 | -------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `read_notifications`     | `wait_for`, `timeout_s`    | Parks the agent until what `wait_for` names arrives (`any`, `message` or `next_round`). `any` returns `no_activity` after the scenario's default timeout when `timeout_s` is not given.  |
+| `read_notifications` | optional virtual `timeout_s` | Waits for the next event. Only an active virtual clock exposes a timer. |
+| `finish_round` | none | Finishes for now. A permitted message can wake the recipient without unlocking submissions. |
 | `read_channel`       | `channel_id`, `last_n`     | Returns the last N messages from a channel the agent belongs to. Validates membership.                      |
 | `send_message`       | `channel_id`, `text`       | Posts a message under a per-channel write lock, notifies other channel members, fires on-message callbacks.  |
 | `list_channels`      | *(none)*                   | Returns channels the agent belongs to with scenario-defined display names.                                  |
@@ -135,10 +136,10 @@ The game clock receives a callback from the runtime (via `add_on_message_callbac
 
 Each agent has an `AgentSession` that tracks:
 
-- **Notification queue**: An `asyncio.Queue` of `ActivityNotification` objects (new messages, new info, done).
-- **Idle flag**: Set to `True` when the agent is blocked on `wait_for_notification()`, `False` when a notification arrives or is pushed.
+- A deque of notifications and read positions for each channel.
+- Whether the runner has returned or repeatedly read unchanged data.
 
-The idle flag is how the game clock determines whether all agents have finished processing.
+The wait registry records parked agents. A satisfied wait immediately leaves the registry so the clock treats the resumed runner as active.
 
 ## Activity Notifications
 

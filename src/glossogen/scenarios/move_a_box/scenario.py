@@ -201,21 +201,21 @@ NOTEPAD_DESCRIPTION = (
     "sees it. Call it with an empty text to read the note you have."
 )
 ROUND_ENDED_DURING_HOLD = (
-    "ended before the depot readout came back. Call read_notifications(wait_for='next_round')."
+    "ended before the depot readout came back. Call read_notifications() for the next briefing."
 )
 """What a held call returns, after naming what stood, when its round ended during the hold."""
 
 
 def _round_has_ended(round_number: int) -> str:
     """The refusal of a call made after its round ended."""
-    return f"Round {round_number} has ended. Call read_notifications(wait_for='next_round')."
+    return f"Round {round_number} has ended. Call read_notifications() for the next briefing."
 
 
 def _ended_before_landing(round_number: int, landed: int, requested: int) -> str:
     """What a floor call returns when its round ended before all its actions landed."""
     return (
         f"Round {round_number} ended after {landed} of {requested} actions landed. Call "
-        "read_notifications(wait_for='next_round')."
+        "read_notifications() for the next briefing."
     )
 
 
@@ -559,6 +559,7 @@ class MoveABoxScenario(SimulationScenario):
             system_suffix=self._renderer.render(
                 template_name=PROTOCOL_SUFFIX_TEMPLATE,
                 template_variables={
+                    "event_driven": self._knobs.wait_protocol == "event",
                     "action_reasoning": self._knobs.action_reasoning,
                     "notepad_enabled": self._knobs.notepad_enabled,
                     "targets_per_round": self._knobs.targets_per_round,
@@ -568,11 +569,17 @@ class MoveABoxScenario(SimulationScenario):
             ),
             initial=self._renderer.render(
                 template_name=PROTOCOL_INITIAL_TEMPLATE,
-                template_variables={"batched_actions": self._knobs.batched_actions},
+                template_variables={
+                    "event_driven": self._knobs.wait_protocol == "event",
+                    "batched_actions": self._knobs.batched_actions,
+                },
             ),
             continuation=self._renderer.render(
                 template_name=PROTOCOL_CONTINUE_TEMPLATE,
-                template_variables={"batched_actions": self._knobs.batched_actions},
+                template_variables={
+                    "event_driven": self._knobs.wait_protocol == "event",
+                    "batched_actions": self._knobs.batched_actions,
+                },
             ),
             closing=self._closing_question(),
         )
@@ -586,15 +593,24 @@ class MoveABoxScenario(SimulationScenario):
             return None
         return self._renderer.render(
             template_name=CLOSING_QUESTION_TEMPLATE,
-            template_variables={"other_count": self._knobs.operator_count - 1},
+            template_variables={
+                "other_count": self._knobs.operator_count - 1,
+            },
         )
 
     def read_notifications_description(self) -> str:
         """Describe the wake package and the waits an operator uses."""
         return self._renderer.render(
             template_name=READ_NOTIFICATIONS_TEMPLATE,
-            template_variables={"virtual_clock": self._knobs.virtual_clock},
+            template_variables={
+                "event_driven": self._knobs.wait_protocol == "event",
+                "virtual_clock": self._knobs.virtual_clock,
+            },
         )
+
+    def supports_virtual_waits(self) -> bool:
+        """Expose timers only when the simulation clock is enabled."""
+        return self._knobs.virtual_clock
 
     def default_any_wait_timeout_s(self) -> float | None:
         """A plain wait ends only when something arrives: only the operators change the floor."""

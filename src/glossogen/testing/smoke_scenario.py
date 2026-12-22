@@ -29,7 +29,10 @@ from glossogen.models.communication_tool_names import (
     SEND_MESSAGE_TOOL_NAME,
 )
 from glossogen.models.event import SimulationEvent
-from glossogen.models.read_notifications_schema import READ_NOTIFICATIONS_TOOL_NAME
+from glossogen.models.read_notifications_schema import (
+    FINISH_ROUND_TOOL_NAME,
+    READ_NOTIFICATIONS_TOOL_NAME,
+)
 from glossogen.scenario_contract.base_knobs import BaseKnobs
 from glossogen.scenario_contract.communication_round_view import CommunicationRoundView
 from glossogen.scenario_contract.protocol import SimulationScenario
@@ -52,6 +55,7 @@ EVERYONE_ROLE_FILTER = "everyone"
 SHARED_QUESTION_ID = "q_shared_protocol"
 
 BASE_TOOLS = (
+    FINISH_ROUND_TOOL_NAME,
     READ_NOTIFICATIONS_TOOL_NAME,
     READ_CHANNEL_TOOL_NAME,
     SEND_MESSAGE_TOOL_NAME,

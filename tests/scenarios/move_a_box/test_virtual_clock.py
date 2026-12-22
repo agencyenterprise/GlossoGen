@@ -442,7 +442,8 @@ async def test_a_round_that_ends_partway_through_a_list_says_how_much_landed(
 
     assert len(landings(result=result, agent_id=OPERATOR_A)) == 1
     assert act_results(result=result, agent_id=OPERATOR_A) == [
-        "Round 1 ended after 1 of 3 actions landed. Call read_notifications(wait_for='next_round')."
+        "Round 1 ended after 1 of 3 actions landed. Call "
+        "read_notifications() for the next briefing."
     ]
 
 

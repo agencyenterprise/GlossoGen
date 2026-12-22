@@ -421,21 +421,33 @@ class SignalGameScenario(SimulationScenario):
             system_suffix=self._renderer.render(
                 template_name=PROTOCOL_SUFFIX_TEMPLATE,
                 template_variables={
+                    "event_driven": self._knobs.wait_protocol == "event",
                     "max_moves_per_call": self._knobs.max_moves_per_call,
                     "move_reasoning": self._knobs.move_reasoning,
                 },
             ),
             initial=self._renderer.render(
-                template_name=PROTOCOL_INITIAL_TEMPLATE, template_variables={}
+                template_name=PROTOCOL_INITIAL_TEMPLATE,
+                template_variables={
+                    "event_driven": self._knobs.wait_protocol == "event",
+                },
             ),
             continuation=self._renderer.render(
-                template_name=PROTOCOL_CONTINUE_TEMPLATE, template_variables={}
+                template_name=PROTOCOL_CONTINUE_TEMPLATE,
+                template_variables={
+                    "event_driven": self._knobs.wait_protocol == "event",
+                },
             ),
             closing=None,
         )
 
     def read_notifications_description(self) -> str:
         """Describe the wake package and the waits a player uses."""
+        if self._knobs.wait_protocol == "event":
+            return (
+                "Receive your briefing or wait for your partner to act and return the updated "
+                "board. Call finish_round after end_round. Call either wait alone."
+            )
         return READ_NOTIFICATIONS_DESCRIPTION
 
     def default_any_wait_timeout_s(self) -> float | None:
@@ -781,7 +793,7 @@ class SignalGameScenario(SimulationScenario):
                     agent_id=agent_id,
                     result=(
                         f"You finished round {round_number} (#{entry.sequence}). Call "
-                        "read_notifications(wait_for='next_round') for the next briefing."
+                        "read_notifications() for the next briefing."
                     ),
                 )
             self._wake_partner_of(agent_id=agent_id)
@@ -893,7 +905,7 @@ class SignalGameScenario(SimulationScenario):
         current = self.runtime.current_round
         if not self._world.round_open:
             raise ValueError(
-                f"Round {current} has ended. Call read_notifications(wait_for='next_round')."
+                f"Round {current} has ended. Call read_notifications() for the next briefing."
             )
         requested = self._request_round.get(agent_id, current)
         if requested != current:

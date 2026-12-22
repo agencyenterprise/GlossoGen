@@ -46,7 +46,13 @@ def tool_specs(runtime: SimulationRuntime) -> list[ToolSpec]:
     specs = [
         ToolSpec(
             name=READ_CHANNEL_TOOL_NAME,
-            description=READ_CHANNEL_DESCRIPTION,
+            description=READ_CHANNEL_DESCRIPTION
+            + (
+                " A third consecutive identical read waits and returns a notification as "
+                "read_notifications would."
+                if scenario.get_knobs().wait_protocol == "event"
+                else ""
+            ),
             executor=build_read_channel(runtime=runtime),
             timeout_s=None,
         ),

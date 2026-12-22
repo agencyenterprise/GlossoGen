@@ -123,12 +123,14 @@ class WaitRegistry:
         clock: Callable[[], float],
         on_park: AgentTransition,
         on_resume: AgentTransition,
+        reversible_finish: bool = False,
     ) -> None:
         """``session_for`` resolves an agent's current session, which an in-run swap
         replaces. ``on_park`` runs once a wait is installed and nothing satisfies it
         yet; ``on_resume`` runs as such a wait resumes. A wait satisfied at
         registration never parks, so neither runs for it.
         """
+        self._reversible_finish = reversible_finish
         self._channel_router = channel_router
         self._session_for = session_for
         self._default_any_timeout_s = default_any_timeout_s
@@ -139,8 +141,16 @@ class WaitRegistry:
         self._waits_by_agent: dict[str, RegisteredWait] = {}
         self._wait_ids = itertools.count(1)
 
+    def continue_ids(self, count: int) -> None:
+        """Keep new wait ids distinct from those in the resumed log."""
+        self._wait_ids = itertools.count(count + 1)
+
     def register(
-        self, agent_id: str, wait_for: WaitFor, deadline_s: float | None
+        self,
+        agent_id: str,
+        wait_for: WaitFor,
+        deadline_s: float | None,
+        restored_id: str | None = None,
     ) -> RegisteredWait:
         """Park ``agent_id`` until a condition of ``wait_for`` holds or ``deadline_s`` passes.
 
@@ -163,7 +173,7 @@ class WaitRegistry:
         )
         wait = RegisteredWait(
             explicit_timeout=explicit_timeout,
-            wait_id=f"wait-{next(self._wait_ids)}",
+            wait_id=restored_id or f"wait-{next(self._wait_ids)}",
             agent_id=agent_id,
             wait_for=wait_for,
             deadline_s=deadline_s,
@@ -272,7 +282,10 @@ class WaitRegistry:
         )
         if wait.wait_for is WaitFor.ANY and queued:
             reasons.append(WakeReason.NEW_NOTIFICATION)
-        if wait.wait_for is WaitFor.MESSAGE and has_message:
+        if has_message and (
+            wait.wait_for is WaitFor.MESSAGE
+            or (self._reversible_finish and wait.wait_for is WaitFor.NEXT_ROUND)
+        ):
             reasons.append(WakeReason.NEW_MESSAGE)
         if wait.wait_for is not WaitFor.ANY and has_injection:
             reasons.append(WakeReason.NEXT_ROUND)

@@ -10,7 +10,7 @@ round count, round duration and the per-agent model map. Everything else has a
 default that suits a scenario not using that feature.
 """
 
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
@@ -89,11 +89,13 @@ class BaseKnobs(BaseModel):
     one. Both default off, so a scenario that never mentions postmortem
     behaves as if the feature did not exist.
 
-    ``deadlock_recovery`` enables two neutral wake-ups per round when only
-    agents can make progress. On by default. Worlds with independent events
-    can opt out.
+    ``wait_protocol`` selects event-driven waits and reversible finishing.
+    Recorded runs predating this knob use the legacy polling protocol.
 
-    ``wait_reasoning`` makes ``read_notifications`` take a required
+    ``deadlock_recovery`` allows up to two interventions per task round.
+    Scored presets disable it to avoid revealing team state.
+
+    ``wait_reasoning`` makes each wait tool take a required
     ``reasoning``: one sentence on why the agent is waiting this way, which no
     other agent sees. It is recorded on the call and on ``WaitRegistered``. Off,
     the tool's schema is exactly what it is without the knob, so runs with it
@@ -148,6 +150,7 @@ class BaseKnobs(BaseModel):
     scheduled_events: list[ScheduledEvent] = Field(default_factory=list[ScheduledEvent])
     agent_model_settings: AgentModelSettings = AgentModelSettings()
     compaction: CompactionConfig = CompactionConfig()
+    wait_protocol: Literal["event", "legacy"] = "event"
     deadlock_recovery: bool = True
     wait_reasoning: bool = False
     record_token_ids: bool = False

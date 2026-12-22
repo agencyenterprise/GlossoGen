@@ -33,7 +33,7 @@ def read() -> ToolTurn:
 
 
 def wait_for_next_round() -> ToolTurn:
-    return ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+    return ToolTurn(tool_name="finish_round", args={})
 
 
 def move(directions: list[str]) -> ToolTurn:

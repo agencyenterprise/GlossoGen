@@ -172,15 +172,17 @@ def render_default_notification(wake: Wake, current_round: int) -> str:
     )
 
 
-def render_parallel_rejection(current_round: int, pending_count: int) -> str:
+def render_parallel_rejection(
+    current_round: int, pending_count: int, tool_name: str = "read_notifications"
+) -> str:
     """The result of a ``read_notifications`` call issued alongside other tool calls."""
     return _render_delivered(
         delivered=delivered_notification(
             notification=NoActivityNotification(
                 detail=(
-                    "read_notifications cannot be issued in parallel with other tool "
+                    f"{tool_name} cannot be issued in parallel with other tool "
                     "calls. Wait for your other tool calls to return, observe their "
-                    "results, then call read_notifications by itself in the next turn."
+                    f"results, then call {tool_name} by itself in the next turn."
                 ),
             ),
             pending_count=pending_count,

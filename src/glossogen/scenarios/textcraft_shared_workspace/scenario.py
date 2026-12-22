@@ -207,6 +207,7 @@ class TextcraftSharedWorkspaceScenario(SimulationScenario):
             template_name=role.system_template,
             template_variables={
                 "channels": channels,
+                "event_driven": self._knobs.wait_protocol == "event",
                 "comms_enabled": self._knobs.comms_enabled,
                 "budget": self._knobs.round_time_budget_seconds,
                 "agent_count": self._knobs.agent_count,
@@ -268,6 +269,10 @@ class TextcraftSharedWorkspaceScenario(SimulationScenario):
         if self._clock is None:
             return super().schedule_wait_timeout(agent_id=agent_id, timeout_s=timeout_s, fire=fire)
         return self._clock.schedule_timer(delay_seconds=timeout_s, callback=fire)
+
+    def supports_virtual_waits(self) -> bool:
+        """Expose timers only when the simulation clock is enabled."""
+        return self._knobs.virtual_clock
 
     def default_any_wait_timeout_s(self) -> float | None:
         """A plain wait ends only on a notification: nothing changes the depot but agents."""
@@ -664,6 +669,12 @@ class TextcraftSharedWorkspaceScenario(SimulationScenario):
 
     def read_notifications_description(self) -> str:
         """Describe the wake package this scenario returns, and only the waits it offers."""
+        if self._knobs.wait_protocol == "event":
+            messages = " and unread messages" if self._knobs.comms_enabled else ""
+            return (
+                "Free. Receive your task card or wait for the next event. Returns the wake "
+                f"reasons, workspace{messages} and any briefing. Call alone."
+            )
         message_wait = ""
         messages = ""
         if self._knobs.comms_enabled:
@@ -695,6 +706,8 @@ class TextcraftSharedWorkspaceScenario(SimulationScenario):
         variables: dict[str, object] = {
             "role_name": seat_role_name(seat=agent_id),
             "can_send": self._knobs.comms_enabled,
+            "event_driven": self._knobs.wait_protocol == "event",
+            "virtual_clock": self._knobs.virtual_clock,
         }
         return RunnerPrompts(
             system_suffix=self._renderer.render(

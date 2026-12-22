@@ -22,14 +22,14 @@ from tests.scenarios.signal_game.signal_game_play import (
 
 pytestmark = pytest.mark.xdist_group("signal_game")
 
-NEXT_ROUND = {"wait_for": "next_round"}
+NEXT_ROUND = "finish_round"
 
 
 def player_a_waits(event: dict[str, object]) -> bool:
     return (
         event["event_type"] == "tool_call_invoked"
         and event["agent_id"] == PLAYER_A
-        and event["arguments"] == NEXT_ROUND
+        and event["tool_name"] == NEXT_ROUND
     )
 
 
@@ -75,7 +75,7 @@ async def test_a_response_whose_call_waits_into_the_next_round_keeps_its_own_rou
     first_wait = next(
         response
         for response in responses
-        if response.agent_id == PLAYER_A and response.tool_calls[0].arguments == NEXT_ROUND
+        if response.agent_id == PLAYER_A and response.tool_calls[0].tool_name == NEXT_ROUND
     )
     assert first_wait.round_number == 1
     assert returned[first_wait.tool_calls[0].call_id].round_number == 2

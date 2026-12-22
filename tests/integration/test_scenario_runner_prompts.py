@@ -116,7 +116,7 @@ async def test_agents_receive_the_scenarios_prompts_and_the_run_records_them(
     )
 
 
-async def test_a_scenario_on_the_platform_prompts_records_nothing_new(
+async def test_event_protocol_prompts_are_recorded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     result, recorder = await run_recorded(
@@ -124,7 +124,9 @@ async def test_a_scenario_on_the_platform_prompts_records_nothing_new(
     )
     for messages in recorder.first_request.values():
         assert parts_of(messages=messages)[1] == INITIAL_PROMPT
-    assert all(r.runner_prompts is None for r in result.of_type(event_type=AgentRegistered))
+    for registration in result.of_type(event_type=AgentRegistered):
+        assert registration.runner_prompts is not None
+        assert "finish_round()" in registration.runner_prompts.system_suffix
 
 
 @pytest.mark.parametrize("scenario_cls", [SmokeScenario, PromptingSmokeScenario])

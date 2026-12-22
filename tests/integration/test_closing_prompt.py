@@ -111,7 +111,7 @@ def play_then_answer(*, answer: str) -> list[ScriptedTurn]:
     return [
         ToolTurn(tool_name="read_notifications", args={}),
         SayTurn(text="briefed"),
-        ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"}),
+        ToolTurn(tool_name="finish_round", args={}),
         SayTurn(text="the run is over"),
         SayTurn(text=answer),
     ]

@@ -108,6 +108,7 @@ async def build_metric_run(
             max_round_duration_seconds=round_seconds,
             model_overrides={},
             # The idle metric needs rounds ended by the legacy idle trigger.
+            wait_protocol="legacy",
             deadlock_recovery=False,
             scheduled_events=scheduled_events,
             postmortem_enabled=postmortem_seconds is not None,

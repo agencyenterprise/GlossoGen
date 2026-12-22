@@ -64,7 +64,8 @@ the same total.
 | `act(command)` | one action | Runs one craft (or `uncraft <craft command>` when `uncraft_enabled`). Returns the result, the depot and unseen messages |
 | `observe()` | free | Returns the depot, the changes since this agent last looked, and unseen messages |
 | `send_message(text, to)` | characters | Broadcasts, or with `to` addresses those teammates on a direct channel. The receipt carries the depot and unseen messages |
-| `read_notifications(wait_for, timeout_s)` | free | `read_notifications()` at startup returns the briefing. `wait_for="message"` parks the agent until a teammate's message, the next briefing, or the timeout. `wait_for="next_round"` declares the round finished and parks it until the next briefing |
+| `read_notifications()` | free | Receive a briefing or wait for an event. An optional `timeout_s` uses virtual seconds when the virtual clock is enabled. |
+| `finish_round()` | free | Finish for now. An addressed message can wake a crafter before the next briefing. |
 
 A message reaches each recipient at most once, inside the next result that
 recipient receives, under a `NEW PUBLIC MESSAGES` header. Nobody polls a channel.
@@ -97,7 +98,7 @@ A round ends at the first of:
 | `actions_exhausted` | The team's action pool is spent and no timed craft is still running |
 | `team_tokens_exhausted` | The team's prompt plus completion tokens this round passed `team_token_limit` |
 | `budget_exhausted` | Messages passed `round_time_budget_seconds` characters |
-| `all_agents_finished` | Every agent is parked on `read_notifications(wait_for="next_round")` with no `timeout_s` |
+| `all_agents_finished` | Every agent is parked on `finish_round()` |
 | `all_agents_waiting` | Everyone is waiting without a deadline and the round has no recovery attempts left |
 | `round_timeout` | `max_round_duration_seconds` of wall-clock time passed |
 

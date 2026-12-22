@@ -27,13 +27,16 @@ DEADLOCK = "Every teammate is waiting for a message. Nobody will write first; ac
 class DeadlockReleasingSmoke(SmokeScenario):
     """Releases the last agent to park once the whole team waits on each other."""
 
+    released: bool = False
+
     def on_agent_parked(self, agent_id: str) -> None:
         parked = self.runtime.parked_waits()
         everyone_waits_for_a_message = all(
-            agent in parked and parked[agent].wait_for is WaitFor.MESSAGE
+            agent in parked and parked[agent].wait_for is WaitFor.ANY
             for agent in self.runtime.running_agent_ids()
         )
-        if everyone_waits_for_a_message:
+        if everyone_waits_for_a_message and not self.released:
+            self.released = True
             self.runtime.release_wait(agent_id=agent_id, detail=DEADLOCK)
 
 
@@ -41,7 +44,7 @@ async def run_deadlocked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sim
     # The round's briefing is queued before the agents start and satisfies a
     # message wait at registration, so each agent reads it first and parks after.
     read_the_briefing = ToolTurn(tool_name="read_notifications", args={})
-    wait_for_a_message = ToolTurn(tool_name="read_notifications", args={"wait_for": "message"})
+    wait_for_a_message = ToolTurn(tool_name="read_notifications", args={})
     return await run_simulation(
         scenario=DeadlockReleasingSmoke(
             # Exercise only the custom release hook.

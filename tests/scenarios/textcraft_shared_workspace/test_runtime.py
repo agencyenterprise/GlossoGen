@@ -14,6 +14,7 @@ from glossogen.models.event import (
     ToolResultReceived,
     WaitRegistered,
 )
+from glossogen.scenario_contract.platform_runner_prompts import DEADLOCK_NOTICE
 from glossogen.scenario_contract.scenario_tool import SCENARIO_TOOL_TIMEOUT_SECONDS
 from glossogen.scenarios.textcraft_shared_workspace.events import (
     WorkspaceActionExecuted,
@@ -31,7 +32,12 @@ from glossogen.testing.scenario_runtime import (
     build_scenario,
 )
 from glossogen.testing.scripted_agent import EventGate, GatedTurn, ScriptedTurn, ToolTurn
-from glossogen.testing.simulation_harness import SimulationResult, never_times_out, run_simulation
+from glossogen.testing.simulation_harness import (
+    SimulationResult,
+    never_times_out,
+    resume_simulation,
+    run_simulation,
+)
 
 pytestmark = pytest.mark.xdist_group("textcraft_shared_workspace")
 
@@ -69,11 +75,11 @@ def act(command: str) -> ToolTurn:
 
 
 def finish() -> ToolTurn:
-    return ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+    return ToolTurn(tool_name="finish_round", args={})
 
 
 def wait_for_message(timeout_s: float | None) -> ToolTurn:
-    args: dict[str, object] = {"wait_for": "message"}
+    args: dict[str, object] = {}
     if timeout_s is not None:
         args["timeout_s"] = timeout_s
     return ToolTurn(tool_name="read_notifications", args=args)
@@ -84,11 +90,11 @@ def send(text: str) -> ToolTurn:
 
 
 def once_waiting_for_a_message(agent_id: str) -> EventGate:
-    """Holds a script until ``agent_id`` has parked on a ``wait_for: message``."""
+    """Holds a script until ``agent_id`` has received its briefing."""
     return EventGate(
-        matches=lambda event: event["event_type"] == "wait_registered"
+        matches=lambda event: event["event_type"] == "tool_result_received"
         and event["agent_id"] == agent_id
-        and event["wait_for"] == "message",
+        and event["tool_name"] == "read_notifications",
         description=f"{agent_id} waits for a message",
     )
 
@@ -169,9 +175,9 @@ async def test_a_message_wakes_a_waiting_teammate_and_is_delivered_once(
     outcome = resolved(result=result)
     assert outcome.success
     assert outcome.characters_used == len(note)
-    waits = waits_for(result=result, wait_for="message")
+    waits = [w for w in waits_for(result=result, wait_for="any") if w.agent_id == "crafter_2"][1:2]
     assert [e.agent_id for e in waits] == ["crafter_2"]
-    assert "new_message" in resume_of(result=result, wait=waits[0]).wake_reasons
+    assert "new_notification" in resume_of(result=result, wait=waits[0]).wake_reasons
     briefing, message_wake = [
         json.loads(e.result)
         for e in result.of_type(event_type=ToolResultReceived)
@@ -214,22 +220,25 @@ async def test_a_team_parked_without_deadlines_ends_the_round(
 ) -> None:
     scenario = build(preset_name="knobs_default", overrides={})
     scripts: dict[str, list[ScriptedTurn]] = {
-        agent: [read(), wait_for_message(timeout_s=None)] for agent in ("crafter_1", "crafter_2")
+        agent: [read(), *[wait_for_message(timeout_s=None) for _ in range(3)]]
+        for agent in ("crafter_1", "crafter_2")
     }
     result = await run(
         scenario=scenario, scripts=scripts, tmp_path=tmp_path, monkeypatch=monkeypatch
     )
     assert resolved(result=result).trigger == "all_agents_waiting"
     resumed = [
-        resume_of(result=result, wait=w) for w in waits_for(result=result, wait_for="message")
+        resume_of(result=result, wait=w)
+        for w in waits_for(result=result, wait_for="any")
+        if "released" in resume_of(result=result, wait=w).wake_reasons
     ]
-    assert len(resumed) == 2
+    assert len(resumed) == 4
     assert all(e.wake_reasons == ["released"] and not e.terminated for e in resumed)
-    assert len(result.of_type(event_type=DeadlockRecovery)) == 2
+    assert [e.attempt for e in result.of_type(event_type=DeadlockRecovery)] == [1, 2]
     notices = [
         event
         for event in result.of_type(event_type=ToolResultReceived)
-        if "All active agents are waiting" in event.result
+        if DEADLOCK_NOTICE in event.result
     ]
     assert len(notices) == 4
 
@@ -245,7 +254,10 @@ async def test_a_wait_with_a_timeout_wakes_on_its_deadline(
     result = await run(
         scenario=scenario, scripts=scripts, tmp_path=tmp_path, monkeypatch=monkeypatch
     )
-    wake = resume_of(result=result, wait=waits_for(result=result, wait_for="message")[0])
+    wake = resume_of(
+        result=result,
+        wait=next(w for w in waits_for(result=result, wait_for="any") if w.deadline_s == 5),
+    )
     assert wake.wake_reasons == ["timeout"]
     assert wake.waited_seconds == 5.0
 
@@ -397,3 +409,36 @@ def test_a_resumed_run_carries_virtual_time_on_from_its_latest_release() -> None
     ]
     scenario.restore_state_from_events(events=releases)
     assert scenario.clock_now_s() == 42.0
+
+
+async def test_resume_continues_a_virtual_wait_without_an_extra_model_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cut after a timer was registered. It must fire before the agent acts again."""
+    scenario = build(preset_name="knobs_default", overrides={"virtual_clock": True})
+    played = await run(
+        scenario=scenario,
+        scripts={
+            "crafter_1": [read(), wait_for_message(timeout_s=5), finish()],
+            "crafter_2": [read(), finish()],
+        },
+        tmp_path=tmp_path / "original",
+        monkeypatch=monkeypatch,
+    )
+    timer = next(w for w in played.of_type(event_type=WaitRegistered) if w.deadline_s == 5)
+    assert timer.virtual_deadline_s is not None
+    lines = played.log_path.read_text().splitlines(keepends=True)
+    cut = next(i for i, line in enumerate(lines) if timer.event_id in line) + 1
+    resumed_dir = tmp_path / "resumed"
+    resumed_dir.mkdir()
+    (resumed_dir / f"{scenario.name()}.jsonl").write_text("".join(lines[:cut]))
+    result = await resume_simulation(
+        scenario=build(preset_name="knobs_default", overrides={"virtual_clock": True}),
+        scripts={"crafter_1": [finish()], "crafter_2": [finish()]},
+        run_dir=resumed_dir,
+        monkeypatch=monkeypatch,
+        phase_timed_out=never_times_out,
+    )
+    assert_no_agent_crashed(result=result)
+    assert resume_of(result=result, wait=timer).wake_reasons == ["timeout"]
+    assert sum(w.wait_id == timer.wait_id for w in result.of_type(event_type=WaitRegistered)) == 1

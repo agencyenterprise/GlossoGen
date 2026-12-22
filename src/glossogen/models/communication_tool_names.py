@@ -4,7 +4,10 @@ The runtime offers these tools and the runner builds them; replays and metrics
 read these names to find the calls in a recorded history.
 """
 
-from glossogen.models.read_notifications_schema import READ_NOTIFICATIONS_TOOL_NAME
+from glossogen.models.read_notifications_schema import (
+    FINISH_ROUND_TOOL_NAME,
+    READ_NOTIFICATIONS_TOOL_NAME,
+)
 
 READ_CHANNEL_TOOL_NAME = "read_channel"
 SEND_MESSAGE_TOOL_NAME = "send_message"
@@ -13,6 +16,7 @@ GET_CHANNEL_MEMBERS_TOOL_NAME = "get_channel_members"
 
 BASE_TOOL_NAMES: frozenset[str] = frozenset(
     {
+        FINISH_ROUND_TOOL_NAME,
         READ_NOTIFICATIONS_TOOL_NAME,
         READ_CHANNEL_TOOL_NAME,
         SEND_MESSAGE_TOOL_NAME,

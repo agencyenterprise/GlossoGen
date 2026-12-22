@@ -36,7 +36,9 @@ from tests.scenarios.move_a_box.move_a_box_play import BATCHED_ROUND, ONE_ROUND,
 
 pytestmark = pytest.mark.xdist_group("move_a_box")
 
-ENDED = "Round 1 ended after 0 of 1 actions landed. Call read_notifications(wait_for='next_round')."
+ENDED = (
+    "Round 1 ended after 0 of 1 actions landed. Call read_notifications() for the next briefing."
+)
 
 ToolExecutors = dict[str, Callable[..., Awaitable[str | BaseModel]]]
 FloorCall = Callable[[ToolExecutors, str], Coroutine[Any, Any, str]]

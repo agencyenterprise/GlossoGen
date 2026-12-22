@@ -362,7 +362,7 @@ targets.
 
 The next target reaches every operator in the same round, together with the
 result of the one before it. An operator that has called finish waits on
-`read_notifications(wait_for="next_round")` as usual, and is released with the
+`finish_round()` as usual, and is released with the
 briefing, wake reason `next_target`:
 
 ```
@@ -490,7 +490,7 @@ four one-action tools.
 | `finish(reasoning)` | Leaves the crate where it stands for the rest of the round, or of the target when a round holds several |
 | `notepad(text)` | Offered only under `notepad_enabled`. Replaces the operator's private note and reads it back; an empty `text` reads the note without changing it. Costs no step, and no one else ever sees it |
 | `read_notifications()` | At startup and after a round changes, the briefing. Mid-round, waits until the depot readout changes and returns it |
-| `read_notifications(wait_for="next_round")` | After `finish`, waits for the next briefing: the next target's, or the next round's |
+| `finish_round()` | After `finish`, waits for the next briefing: the next target's, or the next round's |
 | `act(steps, reasoning)` | Offered under `batched_actions` in place of `haul`, `stand_by`, `pack_ice` and `finish`. Takes a list of actions in order and returns the depot readout once the list is done. Each step gives `action`, one of `drag`, `sled`, `cart`, `stand_by`, `pack_ice` and `finish`, and `direction`, one of `up`, `down`, `left` and `right` under the three carrying methods and null under the other three. Under `crates_each` above 1 it also gives `crate` |
 
 `reasoning` is offered only under `action_reasoning`. With it off the argument is
@@ -519,8 +519,8 @@ on. That operator's readout is rendered before the next target can open or the
 round can end, as after a single `finish`.
 
 A plain `read_notifications()` has no default timeout. If every operator waits
-without a deadline, the platform wakes unfinished operators together, up to
-twice per round across all targets. A further stall ends the round with
+without a deadline, the platform can wake unfinished operators together
+up to twice per round across all targets. A third stall ends the round with
 `all_agents_waiting`. See [Deadlock recovery](../../../../docs/running-simulations.md#deadlock-recovery).
 
 An action from a model request issued in an earlier round, or from an operator

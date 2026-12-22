@@ -11,6 +11,22 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from glossogen.models.tool_definition import RecordedToolDefinition, drop_schema_description
 from glossogen.models.wait_for import WaitFor
 
+FINISH_ROUND_TOOL_NAME = "finish_round"
+EVENT_READ_DESCRIPTION = (
+    "Return the next queued event immediately or wait until one arrives. "
+    "If pending_count is positive, handle the event and read again. "
+    "Use finish_round when you have nothing left to do. Call this tool alone."
+)
+SILENT_FINISH_DESCRIPTION = (
+    "Finish for now and wait for the next briefing or the end of the run. "
+    "This does not perform any remaining task actions. Call this tool alone."
+)
+FINISH_DESCRIPTION = (
+    "Declare that you have finished your actions for now. Wait for the next briefing "
+    "or the end of the run. A permitted incoming message withdraws this declaration "
+    "and wakes you to respond. Locked actions remain final. Call this tool alone."
+)
+
 READ_NOTIFICATIONS_TOOL_NAME = "read_notifications"
 
 READ_NOTIFICATIONS_DESCRIPTION = (
@@ -101,3 +117,37 @@ def read_notifications_tool_definition(
             wait_reasoning=wait_reasoning
         ).model_json_schema(),
     )
+
+
+class EventWaitArguments(BaseModel):
+    """An event wait or voluntary finish takes no arguments by default."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra=drop_schema_description)
+
+
+class ReasonedWaitArguments(EventWaitArguments):
+    """A private explanation when wait reasoning is enabled."""
+
+    reasoning: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class VirtualWaitArguments(EventWaitArguments):
+    """Only scenarios with a running simulation clock offer a timer."""
+
+    timeout_s: float | None = Field(
+        default=None,
+        gt=0,
+        allow_inf_nan=False,
+        description="Optional wait limit in virtual seconds.",
+    )
+
+
+class ReasonedVirtualWaitArguments(VirtualWaitArguments, ReasonedWaitArguments):
+    """A virtual wait with a private explanation."""
+
+
+def event_wait_model(virtual: bool, reasoning: bool) -> type[EventWaitArguments]:
+    """Choose the input contract used for both registration and execution."""
+    if virtual:
+        return ReasonedVirtualWaitArguments if reasoning else VirtualWaitArguments
+    return ReasonedWaitArguments if reasoning else EventWaitArguments

@@ -82,6 +82,10 @@ def fill_missing_knobs(
     knob a preset filled. Raises the error of the last candidate tried when none
     of them builds.
     """
+    # These defaults describe the originating runtime, even when today's
+    # preset has a different intervention policy.
+    if "wait_protocol" not in scenario_config:
+        scenario_config = {"wait_protocol": "legacy", "deadlock_recovery": True, **scenario_config}
     last_error: Exception | None = None
     for candidate in named_candidate_configs(
         scenario_cls=scenario_cls, scenario_config=scenario_config

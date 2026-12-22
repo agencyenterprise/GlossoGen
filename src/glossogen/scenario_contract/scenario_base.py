@@ -36,7 +36,10 @@ from glossogen.models.channel import Channel
 from glossogen.models.event import AgentSwappedMidRun, SimulationEvent
 from glossogen.models.mcp_responses import DrawingSendResult, SendMessageResult, SendReceipt
 from glossogen.models.model_consumer import ModelConsumer
-from glossogen.models.read_notifications_schema import READ_NOTIFICATIONS_DESCRIPTION
+from glossogen.models.read_notifications_schema import (
+    EVENT_READ_DESCRIPTION,
+    READ_NOTIFICATIONS_DESCRIPTION,
+)
 from glossogen.models.runner_prompts import RunnerPrompts
 from glossogen.models.tool_definition import ToolCallRequest
 from glossogen.models.unread_channel_messages import UnreadChannelMessages
@@ -667,8 +670,20 @@ class ScenarioBase(ABC):
         _ = agent_id
         return True
 
+    def has_pending_world_event(self) -> bool:
+        """Whether the world can still wake a parked agent without agent input.
+
+        Override for autonomous deliveries. The registry tracks wait timers
+        separately, and a tool in flight already keeps its runner active.
+        """
+        return False
+
+    def supports_virtual_waits(self) -> bool:
+        """Whether agents may request a deadline on a running simulation clock."""
+        return False
+
     def ends_round_when_all_agents_waiting(self) -> bool:
-        """Whether a round ends the moment every agent is parked with no deadline.
+        """Whether a legacy round ends immediately when everyone parks without a timer.
 
         A parked agent resumes only when a notification arrives or its deadline
         fires. With every agent parked and none holding a deadline, nothing can
@@ -731,17 +746,19 @@ class ScenarioBase(ABC):
         Override when ``read_notifications`` and ``default_any_wait_timeout_s``
         change what the call returns, so agents are told what they get.
         """
+        if self.get_knobs().wait_protocol == "event":
+            return EVENT_READ_DESCRIPTION
         return READ_NOTIFICATIONS_DESCRIPTION
 
     def default_any_wait_timeout_s(self) -> float | None:
-        """How long a ``read_notifications()`` call with no ``timeout_s`` waits, or None.
+        """The fallback timeout for legacy polls. Event waits have no fallback.
 
         The default answers ``no_activity`` after a while, so a polling agent
         returns to the model. None makes such a wait end only on a notification,
         so a team parked on plain calls can end its round with
         ``ends_round_when_all_agents_waiting``.
         """
-        return DEFAULT_ANY_TIMEOUT_SECONDS
+        return DEFAULT_ANY_TIMEOUT_SECONDS if self.get_knobs().wait_protocol == "legacy" else None
 
     def scenario_tool_timeout_s(self) -> float:
         """Wall-clock seconds one call to a ``get_tools`` tool may run before it is cancelled.

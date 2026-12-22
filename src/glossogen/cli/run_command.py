@@ -40,7 +40,7 @@ from glossogen.run_replay.resume_context_writer import write_resume_context_file
 from glossogen.run_replay.resume_state_loader import load_resume_state, resume_first_round
 from glossogen.run_storage.derived_run_start import derived_run_started_at
 from glossogen.run_storage.event_log_reader import load_events
-from glossogen.run_storage.run_archive import claim_run_dir
+from glossogen.run_storage.run_archive import claim_run_dir, recorded_wait_settings
 from glossogen.run_storage.run_file_paths import debug_log_path, event_log_path
 from glossogen.runners.agent_tools import list_offered_tool_definitions
 from glossogen.runners.pydantic_ai_runner import PydanticAIRunner
@@ -158,6 +158,11 @@ def handle_run(
         resume_dir = None
     else:
         resume_dir = Path(args.resume)
+        config.update(
+            recorded_wait_settings(
+                log_path=event_log_path(run_dir=resume_dir, scenario_name=scenario_cls.name())
+            )
+        )
     try:
         validated = validate_run_config(
             scenario_cls=scenario_cls,

@@ -14,6 +14,7 @@ from glossogen.models.event import AgentRegistered, DeadlockRecovery, ToolResult
 from glossogen.runners.pydantic_ai_runner import PydanticAIRunner
 from glossogen.runtime.agent_run_result import AgentRunResult
 from glossogen.runtime.simulation_state import SimulationRuntime
+from glossogen.scenario_contract.platform_runner_prompts import DEADLOCK_NOTICE
 from glossogen.scenarios.signal_game.board import generate_boards
 from glossogen.scenarios.signal_game.events import (
     SignalGameMoveMade,
@@ -136,7 +137,7 @@ async def test_the_briefing_gives_each_players_own_random_start(
     }
     second_briefing = next(
         text
-        for text in results_for(result=result, agent_id=PLAYER_B, tool_name="read_notifications")
+        for text in results_for(result=result, agent_id=PLAYER_B, tool_name="finish_round")
         if "ROUND 2" in text
     )
     assert "You start on row 2, col 1. Your partner starts on row 1, col 1." in second_briefing
@@ -340,7 +341,7 @@ async def test_two_players_waiting_on_each_other_are_released_then_the_round_end
         text
         for agent_id in (PLAYER_A, PLAYER_B)
         for text in results_for(result=result, agent_id=agent_id, tool_name="read_notifications")
-        if "All active agents are waiting" in text
+        if DEADLOCK_NOTICE in text
     ]
     assert len(notices) == 4
     attempts = result.of_type(event_type=DeadlockRecovery)
@@ -365,7 +366,7 @@ async def test_two_rounds_brief_the_previous_result_and_reveal_the_partner_grid(
     assert len(result.of_type(event_type=SignalGameRoundStarted)) == 2
     second_briefing = next(
         text
-        for text in results_for(result=result, agent_id=PLAYER_A, tool_name="read_notifications")
+        for text in results_for(result=result, agent_id=PLAYER_A, tool_name="finish_round")
         if "ROUND 2" in text
     )
     assert "Round 1 result: no point" in second_briefing

@@ -15,6 +15,8 @@ from typing import Any, Callable, NamedTuple
 import aiofiles
 import orjson
 
+from glossogen.run_storage.jsonl_lines import JsonObjectLines
+
 logger = logging.getLogger(__name__)
 
 
@@ -249,3 +251,19 @@ def resume_round_from_log(log_path: Path) -> int:
                 continue
             latest = max(latest, int(orjson.loads(line)["round_number"]))
     return latest
+
+
+def recorded_wait_settings(log_path: Path) -> dict[str, object]:
+    """Preserve the wait contract of the recorded agents on a CLI resume."""
+    if not log_path.is_file():
+        return {}
+    with log_path.open("rb") as handle:
+        header = next(iter(JsonObjectLines(lines=handle)), None)
+    if header is None or header.get("event_type") != "simulation_started":
+        return {}
+    config = header.get("scenario_config", {})
+    return {
+        "wait_protocol": config.get("wait_protocol", "legacy"),
+        "deadlock_recovery": config.get("deadlock_recovery", True),
+        "wait_reasoning": config.get("wait_reasoning", False),
+    }

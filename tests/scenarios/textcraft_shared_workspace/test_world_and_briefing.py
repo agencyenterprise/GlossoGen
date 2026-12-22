@@ -121,10 +121,10 @@ def test_messaging_agents_are_taught_to_message_and_wait_and_silent_ones_are_not
     for agent in silent.get_agents(default_model="test", default_provider="self-hosted"):
         assert set(agent.tool_names) == {"act", "observe"}
     assert "send_message(" in full_prompt(scenario=talking)
-    assert 'wait_for="message"' in full_prompt(scenario=talking)
+    assert "pause until a teammate" in full_prompt(scenario=talking)
     assert "send_message(" not in full_prompt(scenario=silent)
     assert 'wait_for="message"' not in full_prompt(scenario=silent)
-    assert 'wait_for="next_round"' in full_prompt(scenario=silent)
+    assert "finish_round()" in full_prompt(scenario=silent)
 
 
 def test_silent_observations_say_nothing_about_messages() -> None:

@@ -6,14 +6,15 @@ Call read_notifications() once at startup to receive your task card. After that 
 - observe(): free. Returns the current workspace{% if can_send %} and any messages you have not yet seen{% endif %}.
 - act(command): costs one action. Executes one crafting command (see its tool schema) and returns the result and the current workspace{% if can_send %}, with any messages you have not yet seen{% endif %}.
 {% if can_send %}- send_message(text, to=None): sends to the teammate IDs in to, or broadcasts when to is omitted. Charged to the shared character budget. It is stored at once; nothing is held back because someone else spoke. The receipt includes the current workspace and any messages you have not yet seen.
-- read_notifications(wait_for="message", timeout_s=None): free. Ends your turn. You are suspended, with no further reasoning, until a teammate's message arrives, the next briefing arrives, the run ends, or the optional timeout passes. You then receive a wake package with the reasons, the current workspace and every message that arrived while you were suspended.
-{% endif %}- read_notifications(wait_for="next_round"): declare that you have finished this round. You will not act{% if can_send %} or receive messages{% endif %} until the next round or the end of the run. This is your completion claim, not proof that the targets are satisfied.
+{% if event_driven %}- read_notifications(): wait for the next event and receive the workspace and any new messages.{% if virtual_clock %} Use timeout_s to limit the wait in virtual seconds.{% endif %}
+{% else %}- read_notifications(wait_for="message", timeout_s=None): free. Ends your turn. You are suspended, with no further reasoning, until a teammate's message arrives, the next briefing arrives, the run ends, or the optional timeout passes. You then receive a wake package with the reasons, the current workspace and every message that arrived while you were suspended.
+{% endif %}{% endif %}- {% if event_driven %}finish_round(){% else %}read_notifications(wait_for="next_round"){% endif %}: declare that you have finished this round. {% if event_driven %}{% if can_send %}A new message wakes you to respond.{% endif %}{% else %}You will not act{% if can_send %} or receive messages{% endif %} until the next round or the end of the run.{% endif %} This is your completion claim, not proof that the targets are satisfied.
 
 {% if can_send %}Message IDs identify messages. A send receipt means queued, not read or accepted.
 
 {% endif %}Rules of this protocol:
-- Do not poll. {% if can_send %}A wake tells you what changed; do not{% else %}Do not{% endif %} call observe repeatedly to watch for changes. Call read_notifications() without wait_for only at startup.
-- read_notifications must be the only tool call in its response. Issued alongside other calls, it does not wait.
+- Do not poll. {% if can_send %}A wake tells you what changed; do not{% else %}Do not{% endif %} call observe repeatedly to watch for changes.{% if not event_driven %} Call read_notifications() without wait_for only at startup.{% endif %}
+- read_notifications{% if event_driven %} or finish_round{% endif %} must be the only tool call in its response. Issued alongside other calls, it does not wait.
 {% if can_send %}- A wake is not a reservation. Something you are waiting for may be consumed by someone else before you act; act on the workspace shown in the wake package.
-{% endif %}- Ending a turn without a tool call does not finish the round; call read_notifications(wait_for="next_round") to finish it.
+{% endif %}- Ending a turn without a tool call does not finish the round; call {% if event_driven %}finish_round(){% else %}read_notifications(wait_for="next_round"){% endif %} to finish it.
 - When a wake package has type done, the run is over.

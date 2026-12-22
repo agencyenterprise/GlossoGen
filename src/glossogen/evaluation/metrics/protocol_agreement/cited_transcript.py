@@ -17,7 +17,10 @@ from glossogen.models.communication_tool_names import (
     SEND_MESSAGE_TOOL_NAME,
 )
 from glossogen.models.event import MessageSent, SimulationEvent, ToolCallInvoked
-from glossogen.models.read_notifications_schema import READ_NOTIFICATIONS_TOOL_NAME
+from glossogen.models.read_notifications_schema import (
+    FINISH_ROUND_TOOL_NAME,
+    READ_NOTIFICATIONS_TOOL_NAME,
+)
 
 # Calls that carry no signal of their own. A sent message is listed from its
 # ``message_sent`` event instead, under the id the run page gives it.
@@ -26,6 +29,7 @@ _PLATFORM_TOOL_NAMES = frozenset(
         GET_CHANNEL_MEMBERS_TOOL_NAME,
         LIST_CHANNELS_TOOL_NAME,
         READ_CHANNEL_TOOL_NAME,
+        FINISH_ROUND_TOOL_NAME,
         READ_NOTIFICATIONS_TOOL_NAME,
         SEND_MESSAGE_TOOL_NAME,
     }

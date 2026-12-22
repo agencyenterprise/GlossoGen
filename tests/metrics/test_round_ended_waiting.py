@@ -23,9 +23,9 @@ async def test_only_the_round_that_exhausted_recovery_counts(
         knobs=SmokeKnobs(round_count=2, max_round_duration_seconds=45, model_overrides={})
     )
     read = ToolTurn(tool_name="read_notifications", args={})
-    finish = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+    finish = ToolTurn(tool_name="finish_round", args={})
     # Both agents finish after one notice. Their finish calls receive the
-    # second briefing, then they wait through both attempts in round two.
+    # second briefing, then they wait through both notices in round two.
     simulation = await run_simulation(
         scenario=scenario,
         scripts={
@@ -36,7 +36,8 @@ async def test_only_the_round_that_exhausted_recovery_counts(
         monkeypatch=monkeypatch,
         phase_timed_out=never_times_out,
     )
-    assert [e.round_number for e in simulation.of_type(event_type=DeadlockRecovery)] == [1, 2, 2]
+    recoveries = simulation.of_type(event_type=DeadlockRecovery)
+    assert [(e.round_number, e.attempt) for e in recoveries] == [(1, 1), (2, 1), (2, 2)]
     report = await score_metrics(
         run=MetricRun(
             scenario=scenario, run_dir=tmp_path, log_path=simulation.log_path, simulation=simulation

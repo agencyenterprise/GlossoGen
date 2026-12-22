@@ -31,13 +31,16 @@ from typing import Any
 from pydantic import BaseModel
 from pydantic_ai import ModelRetry, Tool
 
-from glossogen.models.mcp_responses import CarriesImages
-from glossogen.models.read_notifications_schema import read_notifications_tool_definition
+from glossogen.models.communication_tool_names import READ_CHANNEL_TOOL_NAME, SEND_MESSAGE_TOOL_NAME
+from glossogen.models.mcp_responses import CarriesImages, ReadChannelResult
+from glossogen.models.read_notifications_schema import ReadNotificationsArguments
 from glossogen.models.tool_definition import RecordedToolDefinition
 from glossogen.run_replay.tool_return_images import tool_return_with_images
 from glossogen.runners.read_notifications_tool import (
     RunTermination,
-    build_read_notifications_tool,
+    build_wait_tool,
+    park_and_render,
+    wait_definitions,
 )
 from glossogen.runtime.agent_tool_specs import (
     Executor,
@@ -66,12 +69,18 @@ def build_agent_tools(
 
     They are the specs that ``offered_tool_specs`` keeps, then ``read_notifications``.
     """
+    specs = offered_tool_specs(runtime=runtime, agent_id=agent_id)
     tools = [
-        _bind(spec=spec, runtime=runtime, agent_id=agent_id)
-        for spec in offered_tool_specs(runtime=runtime, agent_id=agent_id)
+        _bind(spec=spec, runtime=runtime, agent_id=agent_id, termination=termination)
+        for spec in specs
     ]
-    tools.append(
-        build_read_notifications_tool(runtime=runtime, agent_id=agent_id, termination=termination)
+    tools.extend(
+        build_wait_tool(
+            runtime=runtime, agent_id=agent_id, termination=termination, definition=definition
+        )
+        for definition in wait_definitions(
+            runtime=runtime, messaging=any(spec.name == SEND_MESSAGE_TOOL_NAME for spec in specs)
+        )
     )
     return tools
 
@@ -83,25 +92,24 @@ def list_offered_tool_definitions(
 
     They are in the same order as the tools.
     """
-    return _definitions_then_read_notifications(
+    return _definitions_with_waits(
         runtime=runtime, specs=offered_tool_specs(runtime=runtime, agent_id=agent_id)
     )
 
 
 def list_tool_definitions(runtime: SimulationRuntime) -> list[RecordedToolDefinition]:
     """Every tool that an agent can be offered, with the schema that the model would see."""
-    return _definitions_then_read_notifications(runtime=runtime, specs=tool_specs(runtime=runtime))
+    return _definitions_with_waits(runtime=runtime, specs=tool_specs(runtime=runtime))
 
 
-def _definitions_then_read_notifications(
+def _definitions_with_waits(
     runtime: SimulationRuntime, specs: list[ToolSpec]
 ) -> list[RecordedToolDefinition]:
     """The definitions of ``specs`` in their order, followed by ``read_notifications``."""
     definitions = [_definition_of(spec=spec) for spec in specs]
-    definitions.append(
-        read_notifications_tool_definition(
-            scenario_description=runtime.scenario.read_notifications_description(),
-            wait_reasoning=runtime.scenario.get_knobs().wait_reasoning,
+    definitions.extend(
+        wait_definitions(
+            runtime=runtime, messaging=any(spec.name == SEND_MESSAGE_TOOL_NAME for spec in specs)
         )
     )
     return definitions
@@ -126,7 +134,9 @@ def _definition_of(spec: ToolSpec) -> RecordedToolDefinition:
     )
 
 
-def _bind(spec: ToolSpec, runtime: SimulationRuntime, agent_id: str) -> Tool[None]:
+def _bind(
+    spec: ToolSpec, runtime: SimulationRuntime, agent_id: str, termination: RunTermination
+) -> Tool[None]:
     """A pydantic-ai tool that runs ``spec.executor`` as ``agent_id``."""
 
     async def call(**arguments: Any) -> Any:
@@ -163,6 +173,17 @@ def _bind(spec: ToolSpec, runtime: SimulationRuntime, agent_id: str) -> Tool[Non
         except Exception as exc:
             logger.exception("Tool %s raised for agent %s", spec.name, agent_id)
             raise ModelRetry(f"Error executing tool {spec.name}") from exc
+        if (
+            spec.name == READ_CHANNEL_TOOL_NAME
+            and isinstance(result, ReadChannelResult)
+            and session.repeated_read(channel_id=arguments["channel_id"], result=result)
+        ):
+            return await park_and_render(
+                runtime=runtime,
+                agent_id=agent_id,
+                arguments=ReadNotificationsArguments(),
+                termination=termination,
+            )
         return _model_content(result=result)
 
     return Tool(

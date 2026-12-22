@@ -214,10 +214,9 @@ team independently. The types (`TeamSpec`, `RoleSpec`, `TaskChannel`,
 No field has a default, so omitting one is a type error. `tool_names` lists the
 scenario tools that the agent is offered: tools that the scenario's `get_tools()`
 returns. The platform also offers each agent
-five base tools: `read_channel`, `send_message`, `list_channels`,
-`get_channel_members` and `read_notifications`. A scenario can hide any of the
-first four from an agent through `hidden_base_tools`, but not
-`read_notifications`. A role may also list a base tool in `tool_names`. That
+six base tools: `read_channel`, `send_message`, `list_channels`,
+`get_channel_members`, `finish_round` and `read_notifications`. A scenario can hide any of the
+first four from an agent through `hidden_base_tools`. Both wait tools remain available. A role may also list a base tool in `tool_names`. That
 entry has no effect: the agent gets each base tool once, and a base tool that
 the scenario hides stays hidden. `tool_names` accepts the names of the five base
 tools and of the tools that `get_tools()` returns. `validate` rejects any other
@@ -355,23 +354,14 @@ the metric skip with no Measurement.
 
 ### How agents wait
 
-An agent ends its turn with `read_notifications`. The call parks the agent until
-its wait is satisfied,
-and no model request is made while it is parked. `wait_for` chooses the condition:
-
-| `wait_for` | Resumes on | Without `timeout_s` |
-|---|---|---|
-| `any` (default) | the next notification of any kind | `no_activity` after 120 seconds |
-| `message` | a teammate's message, or the next injection | no deadline |
-| `next_round` | the next injection: the next round's briefing, or a postmortem briefing | no deadline |
-
-A timer on `next_round` can wake the agent while others are working, but it
-does not keep a phase open. The end of the run resumes every kind. A call issued alongside other tool calls
-does not park: the other calls run, and this one answers `no_activity`. Each wait
-logs `wait_registered` and `agent_resumed`.
-
-Four hooks on `SimulationScenario` shape the wait. Each has a default; override
-only the ones your scenario needs.
+An agent can wait for the next event with `read_notifications()` or declare
+that it has finished its actions with `finish_round()`. Both return on the
+next briefing or the end of the run. An addressed message also withdraws a
+voluntary finish. Enforce irreversible decisions inside the scenario.
+Each call must stand alone. A parallel wait returns `no_activity` and the
+other calls proceed. The registry records `wait_registered` and
+`agent_resumed`. It uses `any` for an event wait and `next_round` for a
+finish so existing event readers can interpret both.
 
 **`read_notifications(agent_id, wake)`** renders the string the agent receives
 when its call resumes. `wake` carries why the agent resumed (`wake.reasons`), what
@@ -392,65 +382,28 @@ it waited for, how long it waited, whether the run is over for it
   with the agent's next result instead of being lost.
 
 **`read_notifications_description()`** returns the tool description agents read.
-Override it whenever your rendering or your `default_any_wait_timeout_s` changes
-what the call returns, so the description matches.
+Override it when your scenario changes the wake package.
 
-**`default_any_wait_timeout_s()`** returns how long a `read_notifications()` call
-with `wait_for="any"` (the default kind) and no `timeout_s` waits before answering
-`no_activity`.
+**Virtual time.** Override `supports_virtual_waits()` only when a virtual
+clock is running. Implement `schedule_wait_timeout` and `clock_now_s` using
+that clock. A positive `timeout_s` is then available on `read_notifications`.
+The old `default_any_wait_timeout_s` and `ends_round_when_all_agents_waiting`
+hooks apply to legacy runs.
 
-- Default: 120 seconds.
-- Return `None` to make such a call wait until a notification arrives. Do this when
-  you use `ends_round_when_all_agents_waiting`, which does not count an agent whose
-  wait has a deadline as parked for good.
+**World events.** Override `has_pending_world_event()` while your world can
+still wake an agent independently. The platform already checks outstanding
+model requests, tool calls, resumed runners and virtual wait timers.
 
-**`ends_round_when_all_agents_waiting()`** returns whether a round's main phase ends
-as soon as every agent is parked with no deadline.
+**Recovery.** Override `can_resume_after_deadlock(agent_id)` to exclude agents
+whose actions are final. Custom renderers should include `wake.release_detail`
+on a `released` wake. See [Deadlock recovery](running-simulations.md#deadlock-recovery)
+for the optional notice and benchmark policy.
 
-- Default: `False`. Rounds end on the idle check after a quiet period, or on the
-  wall-clock timeout.
-- Return `True` for a world that changes only through agents' actions. When
-  everyone waits without a deadline, the clock skips the quiet period and
-  checks for recovery immediately. It ends the round with `all_agents_finished`
-  if nobody has any actions left or `all_agents_waiting` if recovery is
-  exhausted or disabled. The rule applies only to the main phase.
-
-**Recovering from a deadlock.** The platform enables `deadlock_recovery` by
-default. Set it to `false` in a preset if the world can still change on
-its own or if the scenario handles recovery itself. The clock checks at the
-point it would normally end the round on idle or waiting. It honors agent
-timeouts, skips agents waiting for the next briefing, and gives the others
-up to two chances per round to act. Override
-`can_resume_after_deadlock(agent_id)` to exclude agents that have already
-finished, such as players with a final submission. Custom notification
-renderers should show `wake.release_detail` on a `released` wake. See
-[Deadlock recovery](running-simulations.md#deadlock-recovery).
-
-**Releasing a parked agent.** A team whose every member waits for a teammate's
-message is deadlocked: nobody writes first. Ending the round is one answer
-(`ends_round_when_all_agents_waiting`); telling an agent so is another.
-`on_agent_parked(agent_id)` runs inside the parking call, before anything else can
-resume the agent, so a scenario can read `self.runtime.parked_waits()` there, see
-every running agent (`self.runtime.running_agent_ids()`) parked on a `message`
-wait, and resume one with `self.runtime.release_wait(agent_id, detail)`. The
-agent's `read_notifications` returns with `released` among its reasons; the
-default rendering answers `no_activity` with `detail` as its text, and an override
-reads `wake.release_detail`.
-
-```python
-from glossogen.models.wait_for import WaitFor
-
-
-def on_agent_parked(self, agent_id: str) -> None:
-    parked = self.runtime.parked_waits()
-    if all(
-        agent in parked and parked[agent].wait_for is WaitFor.MESSAGE
-        for agent in self.runtime.running_agent_ids()
-    ):
-        self.runtime.release_wait(
-            agent_id=agent_id, detail="Every teammate is waiting for a message; act."
-        )
-```
+**Scenario events.** If the board changed, call
+`self.runtime.release_wait(agent_id=agent_id, detail="Board updated")` for
+each eligible player. Check again in `on_agent_parked(agent_id)` so an update
+that arrived just before the wait is visible. Do not release a voluntary
+finish for a board update. The platform handles team stalls centrally.
 
 ### Scenario tools
 

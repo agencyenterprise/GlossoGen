@@ -54,6 +54,7 @@ from glossogen.llm.self_hosted_chat_model import (
 )
 from glossogen.model_catalog.token_pricing import compute_token_cost_usd, find_pricing
 from glossogen.models.agent_config import AgentConfig
+from glossogen.models.communication_tool_names import READ_CHANNEL_TOOL_NAME
 from glossogen.models.event import (
     AgentRunCycleFailed,
     ClosingPromptAnswered,
@@ -73,7 +74,7 @@ from glossogen.runners.agent_tools import build_agent_tools
 from glossogen.runners.closing_prompt import answer_closing_prompt
 from glossogen.runners.history_cleanup_processor import clean_history
 from glossogen.runners.open_model_anti_corruption_layer import open_model_capabilities
-from glossogen.runners.read_notifications_tool import RunTermination
+from glossogen.runners.read_notifications_tool import RunTermination, resume_timer
 from glossogen.runners.token_id_log import TokenIdLog
 from glossogen.runtime.agent_run_result import AgentRunResult
 from glossogen.runtime.agent_runner import AgentRunner
@@ -411,9 +412,9 @@ async def _run_agent_call(
     non_streaming_model_requests: bool,
     state: _StreamingState,
     flush_inter_call_response: Callable[[], None],
-    before_model_request: Callable[[], None],
+    before_model_request: Callable[[], Awaitable[bool]],
     gate_model_response: Callable[[ModelResponse], Awaitable[None]],
-) -> PydanticAIAgentRunResult[str]:
+) -> PydanticAIAgentRunResult[str] | None:
     """Drive ``agent.iter`` so cumulative usage is captured even on cancellation.
 
     ``record_usage`` is invoked once per attempt, from a ``finally`` block, with
@@ -464,9 +465,12 @@ async def _run_agent_call(
                     last_gated_response = node.model_response
                     await gate_model_response(node.model_response)
                 if Agent.is_model_request_node(node):
+                    if not await before_model_request():
+                        # Leave this response to _close_cycle so the final
+                        # usage and tool call stay together in the log.
+                        return None
                     if state.accumulated_tool_calls:
                         flush_inter_call_response()
-                    before_model_request()
                     checkpoint.save_pending_request(
                         history=agent_run.all_messages(),
                         request=node.request,
@@ -628,10 +632,35 @@ class PydanticAIRunner(AgentRunner):
                 continuation=runner_prompts.continuation,
             )
 
-            def _before_model_request() -> None:
+            session = runtime.resolve_session(agent_id=agent_id)
+            knobs = runtime.scenario.get_knobs()
+            if session.restored_timer is not None:
+                # History reconstruction drops incomplete tool pairs. Supply
+                # the completed wake as the continuation of that history.
+                wake = await resume_timer(
+                    runtime=runtime, timer=session.restored_timer, termination=termination
+                )
+                session.restored_timer = None
+                checkpoint = _RunCheckpoint(messages=message_history, prompt=wake)
+
+            async def _before_model_request() -> bool:
+                if knobs.wait_protocol == "event":
+                    await session.wait_for_phase()
+                    if session.terminated:
+                        termination.set(reason=session.done_reason)
+                        if runner_prompts.closing is None:
+                            return False
                 runtime.scenario.on_model_request_started(agent_id=agent_id)
+                return True
 
             async def _gate_model_response(response: ModelResponse) -> None:
+                session.begin_response(
+                    single_read=(
+                        knobs.wait_protocol == "event"
+                        and len(response.tool_calls) == 1
+                        and response.tool_calls[0].tool_name == READ_CHANNEL_TOOL_NAME
+                    )
+                )
                 await runtime.scenario.gate_model_response(
                     agent_id=agent_id,
                     input_tokens=response.usage.input_tokens,
@@ -712,7 +741,7 @@ class PydanticAIRunner(AgentRunner):
                             before_model_request=_before_model_request,
                             gate_model_response=_gate_model_response,
                         )
-                    cycle_succeeded = True
+                    cycle_succeeded = result is not None
                 except Exception as exc:
                     logger.exception(
                         "Agent %s run cycle %d failed, retrying",
@@ -755,6 +784,8 @@ class PydanticAIRunner(AgentRunner):
                     )
                     all_background_tasks.extend(state.background_tasks)
 
+                if result is None and termination.is_set:
+                    break
                 if not cycle_succeeded or result is None:
                     # Every retry resumed at the failed request and still failed,
                     # so re-sending it would fail the same way. Restart from the

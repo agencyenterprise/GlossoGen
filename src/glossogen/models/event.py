@@ -497,6 +497,8 @@ class WaitRegistered(EventBase):
     wait_id: str
     wait_for: WaitFor
     deadline_s: float | None
+    virtual_deadline_s: float | None = Field(default=None, exclude_if=_is_unset)
+    """Absolute simulation time, so a resumed timer only waits its remaining duration."""
     reasoning: str | None = None
 
 

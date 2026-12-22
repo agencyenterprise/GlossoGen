@@ -51,13 +51,23 @@ class WaitingSmokeScenario(SmokeScenario):
 
 def smoke(round_count: int) -> SmokeScenario:
     return SmokeScenario(
-        knobs=SmokeKnobs(round_count=round_count, max_round_duration_seconds=45, model_overrides={})
+        knobs=SmokeKnobs(
+            wait_protocol="legacy",
+            round_count=round_count,
+            max_round_duration_seconds=45,
+            model_overrides={},
+        )
     )
 
 
 def waiting_smoke(round_count: int) -> WaitingSmokeScenario:
     return WaitingSmokeScenario(
-        knobs=SmokeKnobs(round_count=round_count, max_round_duration_seconds=45, model_overrides={})
+        knobs=SmokeKnobs(
+            wait_protocol="legacy",
+            round_count=round_count,
+            max_round_duration_seconds=45,
+            model_overrides={},
+        )
     )
 
 
@@ -154,10 +164,8 @@ async def test_a_message_wait_is_not_resumed_by_the_agents_own_message(
     )
     assert resume.wake_reasons == ["released"]
     assert not resume.terminated
-    assert (
-        "All active agents are waiting"
-        in read_results_of(result=result, agent_id=FIRST_AGENT_ID)[1]
-    )
+    notice = json.loads(read_results_of(result=result, agent_id=FIRST_AGENT_ID)[1])
+    assert notice["detail"] == "No new events. You may continue acting or finish this round."
 
 
 async def test_a_next_round_wait_sleeps_through_messages_until_the_next_briefing(
@@ -311,6 +319,7 @@ def reasoning_smoke(round_count: int) -> SmokeScenario:
     """The smoke scenario with the ``wait_reasoning`` knob on."""
     return SmokeScenario(
         knobs=SmokeKnobs(
+            wait_protocol="legacy",
             round_count=round_count,
             max_round_duration_seconds=45,
             model_overrides={},

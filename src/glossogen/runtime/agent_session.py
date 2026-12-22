@@ -10,7 +10,14 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
-from glossogen.scenario_contract.activity_notification import ActivityNotification, DoneNotification
+from glossogen.models.event import WaitRegistered
+from glossogen.models.mcp_responses import ReadChannelResult
+from glossogen.scenario_contract.activity_notification import (
+    ActivityNotification,
+    DoneNotification,
+    NewInfoNotification,
+    NewMessagesNotification,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +36,63 @@ class AgentSession:
         self._terminated = False
         self._done_reason = ""
         self._runner_finished = False
+        self.restored_timer: WaitRegistered | None = None
+        self._phase_ready = asyncio.Event()
+        self._phase_ready.set()
+        self._single_read = False
+        self._last_read: tuple[str, ReadChannelResult] | None = None
+        self._identical_reads = 0
+
+    def close_phase(self) -> None:
+        """Hold requests triggered by a result announcement until the next briefing."""
+        self._phase_ready.clear()
+
+    async def wait_for_phase(self) -> None:
+        """Wait for an open phase or termination before calling the model."""
+        await self._phase_ready.wait()
+
+    def start_phase(self) -> None:
+        """Release runners held at the phase boundary and reset channel observations."""
+        self._phase_ready.set()
+        self.begin_response(single_read=False)
+
+    def begin_response(self, single_read: bool) -> None:
+        """Count only consecutive standalone channel reads. Siblings must never park."""
+        self._single_read = single_read
+        if not single_read:
+            self._last_read = None
+            self._identical_reads = 0
+
+    def repeated_read(self, channel_id: str, result: ReadChannelResult) -> bool:
+        """Treat a third identical observation in a row as a request for new information."""
+        if not self._single_read:
+            return False
+        observation = (channel_id, result)
+        if self._last_read == observation:
+            self._identical_reads += 1
+        else:
+            self._last_read = observation
+            self._identical_reads = 1
+        if self._identical_reads < 3:
+            return False
+        self.begin_response(single_read=False)
+        return True
+
+    def push_briefing(self, text: str, event_driven: bool) -> None:
+        """Put the current briefing ahead of old world notices while preserving their contents."""
+        briefing = NewInfoNotification(text=text, kind="injection")
+        if event_driven:
+            # Channel history remains readable. A stale message alert must
+            # never wake a newly finished agent in the next phase.
+            self.discard_notifications(
+                discard=lambda n: isinstance(n, NewMessagesNotification)
+                or (isinstance(n, NewInfoNotification) and n.kind == "injection")
+            )
+            self._queue.appendleft(briefing)
+            if self._notification_listener is not None:
+                self._notification_listener()
+        else:
+            self.push_notification(notification=briefing)
 
     @property
     def runner_finished(self) -> bool:
@@ -132,6 +196,7 @@ class AgentSession:
         """Enqueue a notification for this agent and tell the wait registry. Non-blocking."""
         if isinstance(notification, DoneNotification):
             self._terminated = True
+            self._phase_ready.set()
             self._done_reason = notification.reason
             logger.info("Agent %s marked terminated: %s", self.agent_id, notification.reason)
         else:

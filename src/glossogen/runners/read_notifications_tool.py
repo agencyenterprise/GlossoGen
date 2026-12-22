@@ -14,17 +14,23 @@ this call answers ``no_activity`` asking the agent to call it on its own.
 import logging
 from typing import Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from pydantic_ai import RunContext, Tool
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 
 from glossogen.models.event import AgentResumed, RunStatus, WaitRegistered
 from glossogen.models.read_notifications_schema import (
+    FINISH_DESCRIPTION,
+    FINISH_ROUND_TOOL_NAME,
     READ_NOTIFICATIONS_TOOL_NAME,
+    SILENT_FINISH_DESCRIPTION,
     ReadNotificationsArguments,
+    event_wait_model,
     read_notifications_arguments_model,
     read_notifications_description,
+    read_notifications_tool_definition,
 )
+from glossogen.models.tool_definition import RecordedToolDefinition
 from glossogen.runtime.session_notification_inbox import SessionNotificationInbox
 from glossogen.runtime.simulation_state import SimulationRuntime
 from glossogen.scenario_contract.notification_delivery import Wake, render_parallel_rejection
@@ -67,68 +73,125 @@ def _called_with_siblings(messages: list[Any]) -> bool:
     return False
 
 
-def build_read_notifications_tool(
-    runtime: SimulationRuntime, agent_id: str, termination: RunTermination
-) -> Tool[None]:
-    """Return the pydantic-ai tool that parks ``agent_id`` until its wait is satisfied.
+def wait_definitions(runtime: SimulationRuntime, messaging: bool) -> list[RecordedToolDefinition]:
+    """The exact wait contracts sent to the model and recorded for replay."""
+    scenario = runtime.scenario
+    knobs = scenario.get_knobs()
+    if knobs.wait_protocol == "legacy":
+        return [
+            read_notifications_tool_definition(
+                scenario_description=scenario.read_notifications_description(),
+                wait_reasoning=knobs.wait_reasoning,
+            )
+        ]
+    return [
+        RecordedToolDefinition(
+            name=name,
+            description=read_notifications_description(
+                scenario_description=description, wait_reasoning=knobs.wait_reasoning
+            ),
+            input_schema=event_wait_model(
+                virtual=virtual, reasoning=knobs.wait_reasoning
+            ).model_json_schema(),
+        )
+        for name, description, virtual in (
+            (
+                FINISH_ROUND_TOOL_NAME,
+                FINISH_DESCRIPTION if messaging else SILENT_FINISH_DESCRIPTION,
+                False,
+            ),
+            (
+                READ_NOTIFICATIONS_TOOL_NAME,
+                scenario.read_notifications_description(),
+                scenario.supports_virtual_waits(),
+            ),
+        )
+    ]
 
-    Under the run's ``wait_reasoning`` knob the tool takes a required ``reasoning``.
-    """
-    wait_reasoning = runtime.scenario.get_knobs().wait_reasoning
-    arguments_model = read_notifications_arguments_model(wait_reasoning=wait_reasoning)
+
+def build_wait_tool(
+    runtime: SimulationRuntime,
+    agent_id: str,
+    termination: RunTermination,
+    definition: RecordedToolDefinition,
+) -> Tool[None]:
+    """Bind a wait contract to the shared registry and notification renderer."""
+    knobs = runtime.scenario.get_knobs()
+    finishing = definition.name == FINISH_ROUND_TOOL_NAME
+    arguments_model: type[BaseModel]
+    if knobs.wait_protocol == "legacy":
+        arguments_model = read_notifications_arguments_model(wait_reasoning=knobs.wait_reasoning)
+    else:
+        arguments_model = event_wait_model(
+            virtual=not finishing and runtime.scenario.supports_virtual_waits(),
+            reasoning=knobs.wait_reasoning,
+        )
 
     async def read_notifications(ctx: RunContext[None], **arguments: Any) -> str:
         try:
-            parsed = arguments_model.model_validate(arguments)
+            validated = arguments_model.model_validate(arguments)
+            values = validated.model_dump()
+            if finishing:
+                values["wait_for"] = "next_round"
+            canonical = read_notifications_arguments_model(wait_reasoning=knobs.wait_reasoning)
+            parsed = canonical.model_validate(values)
         except ValidationError as error:
-            logger.exception("Agent %s passed invalid read_notifications arguments", agent_id)
-            return f"Invalid arguments for read_notifications: {error}"
+            logger.exception("Agent %s passed invalid %s arguments", agent_id, definition.name)
+            return f"Invalid arguments for {definition.name}: {error}"
         session = runtime.resolve_session(agent_id=agent_id)
         if _called_with_siblings(messages=ctx.messages):
-            logger.info("Agent %s read_notifications rejected: parallel call", agent_id)
+            logger.info("Agent %s %s rejected: parallel call", agent_id, definition.name)
             inbox = SessionNotificationInbox(session=session, channel_router=runtime.channel_router)
             return render_parallel_rejection(
                 current_round=runtime.current_round,
                 pending_count=inbox.remaining(),
+                tool_name=definition.name,
             )
-        return await _park_and_render(
+        return await park_and_render(
             runtime=runtime, agent_id=agent_id, arguments=parsed, termination=termination
         )
 
     return Tool.from_schema(
         function=read_notifications,
-        name=READ_NOTIFICATIONS_TOOL_NAME,
-        description=read_notifications_description(
-            scenario_description=runtime.scenario.read_notifications_description(),
-            wait_reasoning=wait_reasoning,
-        ),
-        json_schema=arguments_model.model_json_schema(),
+        name=definition.name,
+        description=definition.description,
+        json_schema=definition.input_schema,
         takes_ctx=True,
     )
 
 
-async def _park_and_render(
+async def park_and_render(
     runtime: SimulationRuntime,
     agent_id: str,
     arguments: ReadNotificationsArguments,
     termination: RunTermination,
+    restored_id: str | None = None,
 ) -> str:
     """Park the agent, wait for its wake, and return the scenario's rendering of it."""
     registry = runtime.wait_registry
     wait = registry.register(
-        agent_id=agent_id, wait_for=arguments.wait_kind, deadline_s=arguments.timeout_s
+        agent_id=agent_id,
+        wait_for=arguments.wait_kind,
+        deadline_s=arguments.timeout_s,
+        restored_id=restored_id,
     )
     try:
-        await runtime.event_logger.log(
-            event=WaitRegistered(
-                agent_id=agent_id,
-                round_number=runtime.current_round,
-                wait_id=wait.wait_id,
-                wait_for=arguments.wait_kind,
-                deadline_s=wait.deadline_s,
-                reasoning=arguments.stated_reasoning,
+        if restored_id is None:
+            await runtime.event_logger.log(
+                event=WaitRegistered(
+                    agent_id=agent_id,
+                    round_number=runtime.current_round,
+                    wait_id=wait.wait_id,
+                    wait_for=arguments.wait_kind,
+                    deadline_s=wait.deadline_s,
+                    virtual_deadline_s=(
+                        wait.registered_at + wait.deadline_s
+                        if wait.deadline_s is not None and runtime.scenario.supports_virtual_waits()
+                        else None
+                    ),
+                    reasoning=arguments.stated_reasoning,
+                )
             )
-        )
         signal = await wait.future
     finally:
         # A cancelled runner cancels the future it awaits, so a cancelled future
@@ -160,3 +223,25 @@ async def _park_and_render(
     if terminated:
         termination.set(reason=session.done_reason)
     return rendered
+
+
+async def resume_timer(
+    runtime: SimulationRuntime, timer: WaitRegistered, termination: RunTermination
+) -> str:
+    """Continue an interrupted timer before the runner makes its next request.
+
+    Older logs store relative seconds only. New virtual clocks store an
+    absolute deadline against the scenario's restored clock.
+    """
+    delay = timer.deadline_s
+    if timer.virtual_deadline_s is not None:
+        delay = max(0.0, timer.virtual_deadline_s - runtime.scenario.clock_now_s())
+    return await park_and_render(
+        runtime=runtime,
+        agent_id=timer.agent_id,
+        termination=termination,
+        arguments=ReadNotificationsArguments.model_validate(
+            {"wait_for": timer.wait_for.value, "timeout_s": delay}
+        ),
+        restored_id=timer.wait_id,
+    )

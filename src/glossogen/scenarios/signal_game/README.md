@@ -273,7 +273,7 @@ colours, fills and words. `hint` works with every kind of item.
 | `move(directions, reasoning)` | 1 to `max_moves_per_call` steps, each `up`, `down`, `left` or `right`, applied in order. Each step spends one move; returns the board. `reasoning`, offered only under `move_reasoning`, is one sentence on why the player moves this way. It is logged on every step's `signal_game_move_made` and never shown to the partner |
 | `end_round(reasoning)` | Fixes the player's square; returns the board. `reasoning`, offered only under `move_reasoning`, is one sentence on why the player finishes there, logged on `signal_game_player_finished` and never shown to the partner |
 | `read_notifications()` | At startup and after a round changes, the briefing. Mid-round, waits until the partner acts and returns the board |
-| `read_notifications(wait_for="next_round")` | After `end_round`, waits for the next briefing |
+| `finish_round()` | After `end_round`, waits for the next briefing |
 
 Under the platform's `wait_reasoning` knob, off by default, both `read_notifications`
 forms also take a `reasoning`, one sentence on why the player waits
@@ -296,11 +296,9 @@ whole burst at once rather than waking on its first step. The resume goes throug
 `release_wait`, with `partner_acted` among the wake reasons, and a player that
 parks with partner actions it has not been shown is resumed at once.
 
-When both players park without a timer, the platform can wake the unfinished
-players together with a neutral notice. After two attempts in the same round,
-a further stall ends it with `all_agents_waiting`. A player waiting for the
-next round receives no notice. If either player supplies `timeout_s`, the
-idle check leaves time for that timer to fire. See [Deadlock recovery](../../../../docs/running-simulations.md#deadlock-recovery).
+When both players park, the platform can wake unfinished players together
+up to twice per round. The benchmark disables recovery. A third stall ends
+the round with `all_agents_waiting`. See [Deadlock recovery](../../../../docs/running-simulations.md#deadlock-recovery).
 
 A move or `end_round` from a model request issued in an earlier round, or from a
 player that has not read the current briefing, is refused.

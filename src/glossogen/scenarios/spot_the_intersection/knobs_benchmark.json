@@ -1,4 +1,6 @@
 {
+  "wait_protocol": "event",
+  "deadlock_recovery": false,
   "agent_model_settings": {
     "max_tokens": 16384
   },

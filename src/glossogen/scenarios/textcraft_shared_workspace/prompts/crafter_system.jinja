@@ -18,10 +18,10 @@ OPERATIONS
 {% if craft_duration_s %}  Each accepted craft takes {{ craft_duration_s | round | int }} seconds. Its inputs leave the depot when it starts and its output lands when it ends; until then you can do nothing else, while teammates keep working.
 {% endif %}{% if uncraft_enabled %}- act("uncraft craft ..."): undo one earlier craft of that recipe while its full output is still in the depot; the output is removed and every input, raw materials included, comes back. Costs one action.
 {% endif %}{% if comms_enabled %}- observe(): see the current depot and new messages. Free.
-- read_notifications(wait_for="message"): pause until a teammate's message arrives. Free.
+- {% if event_driven %}read_notifications(){% else %}read_notifications(wait_for="message"){% endif %}: pause until a teammate's message arrives. Free.
 - send_message(text, to): message your teammates. Costs no action.
 {% else %}- observe(): see the current depot. Free.
-{% endif %}- read_notifications(wait_for="next_round"): stop for the rest of the round. Free.
+{% endif %}- {% if event_driven %}finish_round(){% else %}read_notifications(wait_for="next_round"){% endif %}: {% if event_driven %}finish for now.{% if comms_enabled %} A new message can wake you.{% endif %}{% else %}stop for the rest of the round.{% endif %} Free.
 Any crafter may run any recipe{% if recipe_holders %} whose exact command it has{% endif %}. Calls that compete for the same inputs run one at a time, so the later one can fail.
 
 {% if agent_count > 1 %}The team wins only when ALL targets simultaneously exist in the depot

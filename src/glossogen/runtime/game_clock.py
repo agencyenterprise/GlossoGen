@@ -40,15 +40,13 @@ logger = logging.getLogger(__name__)
 
 IDLE_CHECK_INTERVAL_SECONDS = 0.5
 MIN_ROUND_DURATION_SECONDS = 5.0
-MAX_DEADLOCK_ATTEMPTS = 2
+MAX_DEADLOCK_ATTEMPTS_PER_ROUND = 2
 
 IdleRoundEndCheck = Callable[[float], bool]
 """Given how long since the last message, may a round of idle agents end?
 
-A run has no way to tell an agent that has finished from one that is between
-cycles, so it waits ``MIN_ROUND_DURATION_SECONDS`` and assumes. A test knows the
-answer exactly, because it wrote the agents' scripts, and supplies a check that
-reads that instead of a clock. See "Tests and time" in CLAUDE.md.
+Legacy runs apply a quiet period before deciding whether to end
+a phase. Event-driven runs inspect parked agents and pending work directly.
 """
 
 PhaseTimeoutCheck = Callable[[float, float], bool]
@@ -130,7 +128,11 @@ class GameClock:
                 return None
             waits.append(wait)
 
-        exact = (
+        knobs = self._scenario.get_knobs()
+        event_driven = knobs.wait_protocol == "event"
+        if event_driven and self._scenario.has_pending_world_event():
+            return None
+        exact = event_driven or (
             not self._in_postmortem
             and self._scenario.ends_round_when_all_agents_waiting()
             and all(
@@ -139,18 +141,21 @@ class GameClock:
         )
         if not exact and not self._idle_round_may_end(round_age):
             return None
-        recover = self._scenario.get_knobs().deadlock_recovery
+        recover = knobs.deadlock_recovery
         if self._in_postmortem or not (exact or recover):
             return RoundEndTrigger.ALL_AGENTS_IDLE
         agents = [
             wait.agent_id
             for wait in waits
             if wait.wait_for is not WaitFor.NEXT_ROUND
-            and (not recover or self._scenario.can_resume_after_deadlock(agent_id=wait.agent_id))
+            and (
+                (not event_driven and not recover)
+                or self._scenario.can_resume_after_deadlock(agent_id=wait.agent_id)
+            )
         ]
         if not agents:
             return RoundEndTrigger.ALL_AGENTS_FINISHED
-        if not recover or self._deadlock_attempts >= MAX_DEADLOCK_ATTEMPTS:
+        if not recover or self._deadlock_attempts >= MAX_DEADLOCK_ATTEMPTS_PER_ROUND:
             return RoundEndTrigger.ALL_AGENTS_WAITING
 
         # Release the whole group before yielding to any one of its runners.
@@ -352,6 +357,10 @@ class GameClock:
                 if idle_trigger is None:
                     continue
                 trigger = idle_trigger
+
+            if self._scenario.get_knobs().wait_protocol == "event":
+                for session in self._agent_sessions.values():
+                    session.close_phase()
 
             if self._in_postmortem:
                 self._in_postmortem = False

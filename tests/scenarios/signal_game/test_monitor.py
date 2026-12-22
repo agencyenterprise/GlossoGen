@@ -72,7 +72,7 @@ def briefings(result: SimulationResult, agent_id: str) -> list[str]:
     return [
         event.result
         for event in result.of_type(event_type=ToolResultReceived)
-        if event.agent_id == agent_id and event.tool_name == "read_notifications"
+        if event.agent_id == agent_id and event.tool_name in ("read_notifications", "finish_round")
     ]
 
 

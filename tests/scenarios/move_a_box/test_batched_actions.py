@@ -509,5 +509,5 @@ async def test_a_round_that_ends_during_the_hold_keeps_the_list_results(
         f"2. You hauled {marking} right by cart, now 22C.\n"
         "Stopped after 2 of 3 actions: Hauling up from 1,3 leaves the floor. No step spent.\n"
         "Round 1 ended before the depot readout came back. "
-        "Call read_notifications(wait_for='next_round')."
+        "Call read_notifications() for the next briefing."
     ]

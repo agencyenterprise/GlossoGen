@@ -116,7 +116,7 @@ async def play_signal_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> S
     monkeypatch.setattr(scenario, "monitor", monitor)
     read = ToolTurn(tool_name="read_notifications", args={})
     end_round = ToolTurn(tool_name="end_round", args={"reasoning": "Scripted end."})
-    wait = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+    wait = ToolTurn(tool_name="finish_round", args={})
     scripts: dict[str, list[ScriptedTurn]] = {
         "player_a": [
             read,
@@ -160,7 +160,7 @@ async def play_move_a_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Si
             "reasoning": "Scripted actions.",
         },
     )
-    wait = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+    wait = ToolTurn(tool_name="finish_round", args={})
     scripts: dict[str, list[ScriptedTurn]] = {
         agent_id: [
             read,
@@ -194,7 +194,7 @@ async def play_deception_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         tool_name="send_message",
         args={"channel_id": TABLE_CHANNEL_ID, "text": "Scripted hint.", "force": True},
     )
-    wait = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+    wait = ToolTurn(tool_name="finish_round", args={})
     submit = ToolTurn(
         tool_name="submit_answer",
         args={"answer": "Scripted answer.", "reasoning": "Scripted reasoning."},

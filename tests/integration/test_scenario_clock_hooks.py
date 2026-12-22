@@ -95,7 +95,9 @@ async def run_recording(
 
 def recording_smoke() -> RecordingSmokeScenario:
     return RecordingSmokeScenario(
-        knobs=SmokeKnobs(round_count=1, max_round_duration_seconds=45, model_overrides={})
+        knobs=SmokeKnobs(
+            wait_protocol="legacy", round_count=1, max_round_duration_seconds=45, model_overrides={}
+        )
     )
 
 
@@ -168,7 +170,9 @@ async def test_waits_measure_their_duration_on_the_scenarios_clock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     scenario = SteppingClockSmokeScenario(
-        knobs=SmokeKnobs(round_count=1, max_round_duration_seconds=45, model_overrides={})
+        knobs=SmokeKnobs(
+            wait_protocol="legacy", round_count=1, max_round_duration_seconds=45, model_overrides={}
+        )
     )
     result = await run_recording(scenario=scenario, tmp_path=tmp_path, monkeypatch=monkeypatch)
     waited = [e.waited_seconds for e in result.of_type(event_type=AgentResumed)]

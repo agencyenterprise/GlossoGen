@@ -39,7 +39,6 @@ from glossogen.runtime.wait_registry import WaitRegistry
 from glossogen.runtime.world_context import RuntimeWorldContext
 from glossogen.scenario_contract.activity_notification import (
     DoneNotification,
-    NewInfoNotification,
     NewMessagesNotification,
 )
 from glossogen.scenario_contract.parked_wait import ParkedWait
@@ -109,7 +108,12 @@ class SimulationRuntime:
         self._wait_registry = WaitRegistry(
             channel_router=self._channel_router,
             session_for=self.resolve_session,
-            default_any_timeout_s=scenario.default_any_wait_timeout_s,
+            reversible_finish=scenario.get_knobs().wait_protocol == "event",
+            default_any_timeout_s=(
+                scenario.default_any_wait_timeout_s
+                if scenario.get_knobs().wait_protocol == "legacy"
+                else lambda: None
+            ),
             schedule_wait_timeout=lambda agent_id, timeout_s, fire: (
                 scenario.schedule_wait_timeout(agent_id=agent_id, timeout_s=timeout_s, fire=fire)
             ),
@@ -673,6 +677,8 @@ class SimulationRuntime:
         ``_last_injected_rounds`` entry already covers this round (set during
         resume).
         """
+        for session in self._agent_sessions.values():
+            session.start_phase()
         delivered: list[tuple[str, str]] = []
         for agent_id, session in self._agent_sessions.items():
             already_injected_round = self._last_injected_rounds.get(agent_id, 0)
@@ -692,8 +698,9 @@ class SimulationRuntime:
             if not injection_text:
                 continue
 
-            session.push_notification(
-                notification=NewInfoNotification(text=injection_text, kind="injection"),
+            session.push_briefing(
+                text=injection_text,
+                event_driven=self._scenario.get_knobs().wait_protocol == "event",
             )
             delivered.append((agent_id, injection_text))
         for agent_id, injection_text in delivered:
@@ -716,6 +723,8 @@ class SimulationRuntime:
             event=PostmortemStarted(round_number=round_number),
         )
         self._scenario.on_postmortem_started(round_number=round_number)
+        for session in self._agent_sessions.values():
+            session.start_phase()
         logger.info("Postmortem started for round %d", round_number)
 
         for agent_id, session in self._agent_sessions.items():
@@ -726,8 +735,9 @@ class SimulationRuntime:
             if not injection_text:
                 continue
 
-            session.push_notification(
-                notification=NewInfoNotification(text=injection_text, kind="injection"),
+            session.push_briefing(
+                text=injection_text,
+                event_driven=self._scenario.get_knobs().wait_protocol == "event",
             )
             await self._event_logger.log(
                 event=InjectionDelivered(

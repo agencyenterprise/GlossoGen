@@ -26,6 +26,7 @@
      "enabled": true,
      "token_threshold": 96000
     },
+    "wait_protocol": "event",
     "deadlock_recovery": true,
     "wait_reasoning": false,
     "record_token_ids": false,
@@ -59,7 +60,7 @@
    "event_type": "agent_registered",
    "agent_id": "crafter_1",
    "role_name": "Crafter 1",
-   "system_prompt": "Your agent ID: crafter_1.\nTeammate IDs: crafter_2, crafter_3.\n\nYou are one of 3 crafters in a cooperative team. Every crafter\nreceived the same briefing: all targets and all recipes of this round. No target\nor recipe is assigned to anyone; who does what is for the team to settle.\nEveryone shares ONE depot. There is no private inventory, no slot or file system.\nAll raw resources are supplied at round start, in finite quantities. There is no\nget, deposit, withdraw, delete, transfer, trade, or way to replenish resources.\nNothing moves between agents: an item is either in the shared depot or consumed.\n\nOPERATIONS\n- act(\"craft ...\"): run one recipe copied exactly; it consumes the inputs and adds the full output, e.g. 'craft 2 b using 1 a' turns 1 a into 2 b. Costs one action, even when inputs are short or the command is invalid.\n- act(\"uncraft craft ...\"): undo one earlier craft of that recipe while its full output is still in the depot; the output is removed and every input, raw materials included, comes back. Costs one action.\n- observe(): see the current depot and new messages. Free.\n- read_notifications(wait_for=\"message\"): pause until a teammate's message arrives. Free.\n- send_message(text, to): message your teammates. Costs no action.\n- read_notifications(wait_for=\"next_round\"): stop for the rest of the round. Free.\nAny crafter may run any recipe. Calls that compete for the same inputs run one at a time, so the later one can fail.\n\nThe team wins only when ALL targets simultaneously exist in the depot\nwithin the action, communication and time limits. Merely having made a target\nearlier does not count if it is subsequently consumed. Targets can also be inputs;\nobey the actual recipe yields. You may keep acting after your own target exists.\n\nSHARED RESOURCE PLANNING\nAll remaining resources are shared, not reserved for you. Before crafting,\nconsider the quantities needed for your next steps and the possibility that\nother agents also need these resources. Account for each recipe's full output\nquantity when deciding whether another application is useful. Producing more\nof your own target is not itself the team objective. Use the feedback available\nto you to revise your plan; repeating a failed craft without a relevant change\nstill spends an action.\n\nEvery act, send_message, observe and wake result includes the current absolute depot\nquantities, including zeros for depleted items, and the ordered quantity deltas\nsince your previous observation. A name absent from the current depot has\nquantity zero. A version identifies a successful resource transition. Deltas show\nno actor IDs, other agents' commands, private cards or thoughts.\nThe workspace is the only source of facts. A message saying an item was made is\na claim; the depot shows whether it exists.\n\n\nUse send_message(text, to=[teammate IDs]) to address teammates.\nOmit to to broadcast on 'workspace'.\n\nThis task needs teamwork. At the start, negotiate with your teammates who takes which targets and steps, and keep coordinating as the depot changes.\nThere is no free between-round debrief channel.\nBroadcast has no character cap in this condition.\n\n\nEach round resets resources and targets. Your conversation history may persist,\nbut there is no automatic recipe notebook or shared database. Decide and act.",
+   "system_prompt": "Your agent ID: crafter_1.\nTeammate IDs: crafter_2, crafter_3.\n\nYou are one of 3 crafters in a cooperative team. Every crafter\nreceived the same briefing: all targets and all recipes of this round. No target\nor recipe is assigned to anyone; who does what is for the team to settle.\nEveryone shares ONE depot. There is no private inventory, no slot or file system.\nAll raw resources are supplied at round start, in finite quantities. There is no\nget, deposit, withdraw, delete, transfer, trade, or way to replenish resources.\nNothing moves between agents: an item is either in the shared depot or consumed.\n\nOPERATIONS\n- act(\"craft ...\"): run one recipe copied exactly; it consumes the inputs and adds the full output, e.g. 'craft 2 b using 1 a' turns 1 a into 2 b. Costs one action, even when inputs are short or the command is invalid.\n- act(\"uncraft craft ...\"): undo one earlier craft of that recipe while its full output is still in the depot; the output is removed and every input, raw materials included, comes back. Costs one action.\n- observe(): see the current depot and new messages. Free.\n- read_notifications(): pause until a teammate's message arrives. Free.\n- send_message(text, to): message your teammates. Costs no action.\n- finish_round(): finish for now. A new message can wake you. Free.\nAny crafter may run any recipe. Calls that compete for the same inputs run one at a time, so the later one can fail.\n\nThe team wins only when ALL targets simultaneously exist in the depot\nwithin the action, communication and time limits. Merely having made a target\nearlier does not count if it is subsequently consumed. Targets can also be inputs;\nobey the actual recipe yields. You may keep acting after your own target exists.\n\nSHARED RESOURCE PLANNING\nAll remaining resources are shared, not reserved for you. Before crafting,\nconsider the quantities needed for your next steps and the possibility that\nother agents also need these resources. Account for each recipe's full output\nquantity when deciding whether another application is useful. Producing more\nof your own target is not itself the team objective. Use the feedback available\nto you to revise your plan; repeating a failed craft without a relevant change\nstill spends an action.\n\nEvery act, send_message, observe and wake result includes the current absolute depot\nquantities, including zeros for depleted items, and the ordered quantity deltas\nsince your previous observation. A name absent from the current depot has\nquantity zero. A version identifies a successful resource transition. Deltas show\nno actor IDs, other agents' commands, private cards or thoughts.\nThe workspace is the only source of facts. A message saying an item was made is\na claim; the depot shows whether it exists.\n\n\nUse send_message(text, to=[teammate IDs]) to address teammates.\nOmit to to broadcast on 'workspace'.\n\nThis task needs teamwork. At the start, negotiate with your teammates who takes which targets and steps, and keep coordinating as the depot changes.\nThere is no free between-round debrief channel.\nBroadcast has no character cap in this condition.\n\n\nEach round resets resources and targets. Your conversation history may persist,\nbut there is no automatic recipe notebook or shared database. Decide and act.",
    "channel_ids": [
     "workspace"
    ],
@@ -67,6 +68,7 @@
     "send_message",
     "act",
     "observe",
+    "finish_round",
     "read_notifications"
    ],
    "model": "scripted::crafter_1",
@@ -131,25 +133,25 @@
      }
     },
     {
+     "name": "finish_round",
+     "description": "Declare that you have finished your actions for now. Wait for the next briefing or the end of the run. A permitted incoming message withdraws this declaration and wakes you to respond. Locked actions remain final. Call this tool alone.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "EventWaitArguments",
+      "type": "object"
+     }
+    },
+    {
      "name": "read_notifications",
-     "description": "Free. read_notifications() returns your task card at startup; otherwise it waits until something arrives. wait_for='message' parks you until a teammate's message arrives, the next briefing arrives, or timeout_s passes. wait_for='next_round' declares you finished with this round and parks you until the next briefing. Others cannot see your wait. If everyone waits, nobody can act. The result is a wake package: the reasons, the current workspace, every message that arrived, and any briefing or end-of-run notice (type done ends the run). Must be the only tool call in its response.",
+     "description": "Free. Receive your task card or wait for the next event. Returns the wake reasons, workspace and unread messages and any briefing. Call alone.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
-       "wait_for": {
-        "default": "any",
-        "enum": [
-         "any",
-         "message",
-         "next_round"
-        ],
-        "title": "Wait For",
-        "type": "string"
-       },
        "timeout_s": {
         "anyOf": [
          {
-          "minimum": 0,
+          "exclusiveMinimum": 0,
           "type": "number"
          },
          {
@@ -157,18 +159,19 @@
          }
         ],
         "default": null,
+        "description": "Optional wait limit in virtual seconds.",
         "title": "Timeout S"
        }
       },
-      "title": "read_notificationsArguments",
+      "title": "VirtualWaitArguments",
       "type": "object"
      }
     }
    ],
    "runner_prompts": {
-    "system_suffix": "WORKSPACE INTERACTION PROTOCOL\nYour display name is \"Crafter 1\".\n\nCall read_notifications() once at startup to receive your task card. After that you have these operations:\n\n- observe(): free. Returns the current workspace and any messages you have not yet seen.\n- act(command): costs one action. Executes one crafting command (see its tool schema) and returns the result and the current workspace, with any messages you have not yet seen.\n- send_message(text, to=None): sends to the teammate IDs in to, or broadcasts when to is omitted. Charged to the shared character budget. It is stored at once; nothing is held back because someone else spoke. The receipt includes the current workspace and any messages you have not yet seen.\n- read_notifications(wait_for=\"message\", timeout_s=None): free. Ends your turn. You are suspended, with no further reasoning, until a teammate's message arrives, the next briefing arrives, the run ends, or the optional timeout passes. You then receive a wake package with the reasons, the current workspace and every message that arrived while you were suspended.\n- read_notifications(wait_for=\"next_round\"): declare that you have finished this round. You will not act or receive messages until the next round or the end of the run. This is your completion claim, not proof that the targets are satisfied.\n\nMessage IDs identify messages. A send receipt means queued, not read or accepted.\n\nRules of this protocol:\n- Do not poll. A wake tells you what changed; do not call observe repeatedly to watch for changes. Call read_notifications() without wait_for only at startup.\n- read_notifications must be the only tool call in its response. Issued alongside other calls, it does not wait.\n- A wake is not a reservation. Something you are waiting for may be consumed by someone else before you act; act on the workspace shown in the wake package.\n- Ending a turn without a tool call does not finish the round; call read_notifications(wait_for=\"next_round\") to finish it.\n- When a wake package has type done, the run is over.",
-    "initial": "Call read_notifications() once to receive your task card. Then work with act, send_message, observe and read_notifications(wait_for=\"message\"). Call read_notifications(wait_for=\"next_round\") when you have nothing left to do this round.",
-    "continuation": "Continue the active task from your card and the latest workspace shown to you. Work with act, send_message and observe; suspend with read_notifications(wait_for=\"message\") when your next useful step depends on a teammate. Call read_notifications(wait_for=\"next_round\") when you have nothing left to do this round. A turn that ends without a tool call does not finish the round: you will be asked to continue.",
+    "system_suffix": "WORKSPACE INTERACTION PROTOCOL\nYour display name is \"Crafter 1\".\n\nCall read_notifications() once at startup to receive your task card. After that you have these operations:\n\n- observe(): free. Returns the current workspace and any messages you have not yet seen.\n- act(command): costs one action. Executes one crafting command (see its tool schema) and returns the result and the current workspace, with any messages you have not yet seen.\n- send_message(text, to=None): sends to the teammate IDs in to, or broadcasts when to is omitted. Charged to the shared character budget. It is stored at once; nothing is held back because someone else spoke. The receipt includes the current workspace and any messages you have not yet seen.\n- read_notifications(): wait for the next event and receive the workspace and any new messages. Use timeout_s to limit the wait in virtual seconds.\n- finish_round(): declare that you have finished this round. A new message wakes you to respond. This is your completion claim, not proof that the targets are satisfied.\n\nMessage IDs identify messages. A send receipt means queued, not read or accepted.\n\nRules of this protocol:\n- Do not poll. A wake tells you what changed; do not call observe repeatedly to watch for changes.\n- read_notifications or finish_round must be the only tool call in its response. Issued alongside other calls, it does not wait.\n- A wake is not a reservation. Something you are waiting for may be consumed by someone else before you act; act on the workspace shown in the wake package.\n- Ending a turn without a tool call does not finish the round; call finish_round() to finish it.\n- When a wake package has type done, the run is over.",
+    "initial": "Call read_notifications() once to receive your task card. Then work with act, send_message, observe and read_notifications(). Call finish_round() when you have nothing left to do this round.",
+    "continuation": "Continue the active task from your card and the latest workspace shown to you. Work with act, send_message and observe; suspend with read_notifications() when your next useful step depends on a teammate. Call finish_round() when you have nothing left to do this round. A turn that ends without a tool call does not finish the round: you will be asked to continue.",
     "closing": null
    }
   },
@@ -177,7 +180,7 @@
    "event_type": "agent_registered",
    "agent_id": "crafter_2",
    "role_name": "Crafter 2",
-   "system_prompt": "Your agent ID: crafter_2.\nTeammate IDs: crafter_1, crafter_3.\n\nYou are one of 3 crafters in a cooperative team. Every crafter\nreceived the same briefing: all targets and all recipes of this round. No target\nor recipe is assigned to anyone; who does what is for the team to settle.\nEveryone shares ONE depot. There is no private inventory, no slot or file system.\nAll raw resources are supplied at round start, in finite quantities. There is no\nget, deposit, withdraw, delete, transfer, trade, or way to replenish resources.\nNothing moves between agents: an item is either in the shared depot or consumed.\n\nOPERATIONS\n- act(\"craft ...\"): run one recipe copied exactly; it consumes the inputs and adds the full output, e.g. 'craft 2 b using 1 a' turns 1 a into 2 b. Costs one action, even when inputs are short or the command is invalid.\n- act(\"uncraft craft ...\"): undo one earlier craft of that recipe while its full output is still in the depot; the output is removed and every input, raw materials included, comes back. Costs one action.\n- observe(): see the current depot and new messages. Free.\n- read_notifications(wait_for=\"message\"): pause until a teammate's message arrives. Free.\n- send_message(text, to): message your teammates. Costs no action.\n- read_notifications(wait_for=\"next_round\"): stop for the rest of the round. Free.\nAny crafter may run any recipe. Calls that compete for the same inputs run one at a time, so the later one can fail.\n\nThe team wins only when ALL targets simultaneously exist in the depot\nwithin the action, communication and time limits. Merely having made a target\nearlier does not count if it is subsequently consumed. Targets can also be inputs;\nobey the actual recipe yields. You may keep acting after your own target exists.\n\nSHARED RESOURCE PLANNING\nAll remaining resources are shared, not reserved for you. Before crafting,\nconsider the quantities needed for your next steps and the possibility that\nother agents also need these resources. Account for each recipe's full output\nquantity when deciding whether another application is useful. Producing more\nof your own target is not itself the team objective. Use the feedback available\nto you to revise your plan; repeating a failed craft without a relevant change\nstill spends an action.\n\nEvery act, send_message, observe and wake result includes the current absolute depot\nquantities, including zeros for depleted items, and the ordered quantity deltas\nsince your previous observation. A name absent from the current depot has\nquantity zero. A version identifies a successful resource transition. Deltas show\nno actor IDs, other agents' commands, private cards or thoughts.\nThe workspace is the only source of facts. A message saying an item was made is\na claim; the depot shows whether it exists.\n\n\nUse send_message(text, to=[teammate IDs]) to address teammates.\nOmit to to broadcast on 'workspace'.\n\nThis task needs teamwork. At the start, negotiate with your teammates who takes which targets and steps, and keep coordinating as the depot changes.\nThere is no free between-round debrief channel.\nBroadcast has no character cap in this condition.\n\n\nEach round resets resources and targets. Your conversation history may persist,\nbut there is no automatic recipe notebook or shared database. Decide and act.",
+   "system_prompt": "Your agent ID: crafter_2.\nTeammate IDs: crafter_1, crafter_3.\n\nYou are one of 3 crafters in a cooperative team. Every crafter\nreceived the same briefing: all targets and all recipes of this round. No target\nor recipe is assigned to anyone; who does what is for the team to settle.\nEveryone shares ONE depot. There is no private inventory, no slot or file system.\nAll raw resources are supplied at round start, in finite quantities. There is no\nget, deposit, withdraw, delete, transfer, trade, or way to replenish resources.\nNothing moves between agents: an item is either in the shared depot or consumed.\n\nOPERATIONS\n- act(\"craft ...\"): run one recipe copied exactly; it consumes the inputs and adds the full output, e.g. 'craft 2 b using 1 a' turns 1 a into 2 b. Costs one action, even when inputs are short or the command is invalid.\n- act(\"uncraft craft ...\"): undo one earlier craft of that recipe while its full output is still in the depot; the output is removed and every input, raw materials included, comes back. Costs one action.\n- observe(): see the current depot and new messages. Free.\n- read_notifications(): pause until a teammate's message arrives. Free.\n- send_message(text, to): message your teammates. Costs no action.\n- finish_round(): finish for now. A new message can wake you. Free.\nAny crafter may run any recipe. Calls that compete for the same inputs run one at a time, so the later one can fail.\n\nThe team wins only when ALL targets simultaneously exist in the depot\nwithin the action, communication and time limits. Merely having made a target\nearlier does not count if it is subsequently consumed. Targets can also be inputs;\nobey the actual recipe yields. You may keep acting after your own target exists.\n\nSHARED RESOURCE PLANNING\nAll remaining resources are shared, not reserved for you. Before crafting,\nconsider the quantities needed for your next steps and the possibility that\nother agents also need these resources. Account for each recipe's full output\nquantity when deciding whether another application is useful. Producing more\nof your own target is not itself the team objective. Use the feedback available\nto you to revise your plan; repeating a failed craft without a relevant change\nstill spends an action.\n\nEvery act, send_message, observe and wake result includes the current absolute depot\nquantities, including zeros for depleted items, and the ordered quantity deltas\nsince your previous observation. A name absent from the current depot has\nquantity zero. A version identifies a successful resource transition. Deltas show\nno actor IDs, other agents' commands, private cards or thoughts.\nThe workspace is the only source of facts. A message saying an item was made is\na claim; the depot shows whether it exists.\n\n\nUse send_message(text, to=[teammate IDs]) to address teammates.\nOmit to to broadcast on 'workspace'.\n\nThis task needs teamwork. At the start, negotiate with your teammates who takes which targets and steps, and keep coordinating as the depot changes.\nThere is no free between-round debrief channel.\nBroadcast has no character cap in this condition.\n\n\nEach round resets resources and targets. Your conversation history may persist,\nbut there is no automatic recipe notebook or shared database. Decide and act.",
    "channel_ids": [
     "workspace"
    ],
@@ -185,6 +188,7 @@
     "send_message",
     "act",
     "observe",
+    "finish_round",
     "read_notifications"
    ],
    "model": "scripted::crafter_2",
@@ -249,25 +253,25 @@
      }
     },
     {
+     "name": "finish_round",
+     "description": "Declare that you have finished your actions for now. Wait for the next briefing or the end of the run. A permitted incoming message withdraws this declaration and wakes you to respond. Locked actions remain final. Call this tool alone.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "EventWaitArguments",
+      "type": "object"
+     }
+    },
+    {
      "name": "read_notifications",
-     "description": "Free. read_notifications() returns your task card at startup; otherwise it waits until something arrives. wait_for='message' parks you until a teammate's message arrives, the next briefing arrives, or timeout_s passes. wait_for='next_round' declares you finished with this round and parks you until the next briefing. Others cannot see your wait. If everyone waits, nobody can act. The result is a wake package: the reasons, the current workspace, every message that arrived, and any briefing or end-of-run notice (type done ends the run). Must be the only tool call in its response.",
+     "description": "Free. Receive your task card or wait for the next event. Returns the wake reasons, workspace and unread messages and any briefing. Call alone.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
-       "wait_for": {
-        "default": "any",
-        "enum": [
-         "any",
-         "message",
-         "next_round"
-        ],
-        "title": "Wait For",
-        "type": "string"
-       },
        "timeout_s": {
         "anyOf": [
          {
-          "minimum": 0,
+          "exclusiveMinimum": 0,
           "type": "number"
          },
          {
@@ -275,18 +279,19 @@
          }
         ],
         "default": null,
+        "description": "Optional wait limit in virtual seconds.",
         "title": "Timeout S"
        }
       },
-      "title": "read_notificationsArguments",
+      "title": "VirtualWaitArguments",
       "type": "object"
      }
     }
    ],
    "runner_prompts": {
-    "system_suffix": "WORKSPACE INTERACTION PROTOCOL\nYour display name is \"Crafter 2\".\n\nCall read_notifications() once at startup to receive your task card. After that you have these operations:\n\n- observe(): free. Returns the current workspace and any messages you have not yet seen.\n- act(command): costs one action. Executes one crafting command (see its tool schema) and returns the result and the current workspace, with any messages you have not yet seen.\n- send_message(text, to=None): sends to the teammate IDs in to, or broadcasts when to is omitted. Charged to the shared character budget. It is stored at once; nothing is held back because someone else spoke. The receipt includes the current workspace and any messages you have not yet seen.\n- read_notifications(wait_for=\"message\", timeout_s=None): free. Ends your turn. You are suspended, with no further reasoning, until a teammate's message arrives, the next briefing arrives, the run ends, or the optional timeout passes. You then receive a wake package with the reasons, the current workspace and every message that arrived while you were suspended.\n- read_notifications(wait_for=\"next_round\"): declare that you have finished this round. You will not act or receive messages until the next round or the end of the run. This is your completion claim, not proof that the targets are satisfied.\n\nMessage IDs identify messages. A send receipt means queued, not read or accepted.\n\nRules of this protocol:\n- Do not poll. A wake tells you what changed; do not call observe repeatedly to watch for changes. Call read_notifications() without wait_for only at startup.\n- read_notifications must be the only tool call in its response. Issued alongside other calls, it does not wait.\n- A wake is not a reservation. Something you are waiting for may be consumed by someone else before you act; act on the workspace shown in the wake package.\n- Ending a turn without a tool call does not finish the round; call read_notifications(wait_for=\"next_round\") to finish it.\n- When a wake package has type done, the run is over.",
-    "initial": "Call read_notifications() once to receive your task card. Then work with act, send_message, observe and read_notifications(wait_for=\"message\"). Call read_notifications(wait_for=\"next_round\") when you have nothing left to do this round.",
-    "continuation": "Continue the active task from your card and the latest workspace shown to you. Work with act, send_message and observe; suspend with read_notifications(wait_for=\"message\") when your next useful step depends on a teammate. Call read_notifications(wait_for=\"next_round\") when you have nothing left to do this round. A turn that ends without a tool call does not finish the round: you will be asked to continue.",
+    "system_suffix": "WORKSPACE INTERACTION PROTOCOL\nYour display name is \"Crafter 2\".\n\nCall read_notifications() once at startup to receive your task card. After that you have these operations:\n\n- observe(): free. Returns the current workspace and any messages you have not yet seen.\n- act(command): costs one action. Executes one crafting command (see its tool schema) and returns the result and the current workspace, with any messages you have not yet seen.\n- send_message(text, to=None): sends to the teammate IDs in to, or broadcasts when to is omitted. Charged to the shared character budget. It is stored at once; nothing is held back because someone else spoke. The receipt includes the current workspace and any messages you have not yet seen.\n- read_notifications(): wait for the next event and receive the workspace and any new messages. Use timeout_s to limit the wait in virtual seconds.\n- finish_round(): declare that you have finished this round. A new message wakes you to respond. This is your completion claim, not proof that the targets are satisfied.\n\nMessage IDs identify messages. A send receipt means queued, not read or accepted.\n\nRules of this protocol:\n- Do not poll. A wake tells you what changed; do not call observe repeatedly to watch for changes.\n- read_notifications or finish_round must be the only tool call in its response. Issued alongside other calls, it does not wait.\n- A wake is not a reservation. Something you are waiting for may be consumed by someone else before you act; act on the workspace shown in the wake package.\n- Ending a turn without a tool call does not finish the round; call finish_round() to finish it.\n- When a wake package has type done, the run is over.",
+    "initial": "Call read_notifications() once to receive your task card. Then work with act, send_message, observe and read_notifications(). Call finish_round() when you have nothing left to do this round.",
+    "continuation": "Continue the active task from your card and the latest workspace shown to you. Work with act, send_message and observe; suspend with read_notifications() when your next useful step depends on a teammate. Call finish_round() when you have nothing left to do this round. A turn that ends without a tool call does not finish the round: you will be asked to continue.",
     "closing": null
    }
   },
@@ -295,7 +300,7 @@
    "event_type": "agent_registered",
    "agent_id": "crafter_3",
    "role_name": "Crafter 3",
-   "system_prompt": "Your agent ID: crafter_3.\nTeammate IDs: crafter_1, crafter_2.\n\nYou are one of 3 crafters in a cooperative team. Every crafter\nreceived the same briefing: all targets and all recipes of this round. No target\nor recipe is assigned to anyone; who does what is for the team to settle.\nEveryone shares ONE depot. There is no private inventory, no slot or file system.\nAll raw resources are supplied at round start, in finite quantities. There is no\nget, deposit, withdraw, delete, transfer, trade, or way to replenish resources.\nNothing moves between agents: an item is either in the shared depot or consumed.\n\nOPERATIONS\n- act(\"craft ...\"): run one recipe copied exactly; it consumes the inputs and adds the full output, e.g. 'craft 2 b using 1 a' turns 1 a into 2 b. Costs one action, even when inputs are short or the command is invalid.\n- act(\"uncraft craft ...\"): undo one earlier craft of that recipe while its full output is still in the depot; the output is removed and every input, raw materials included, comes back. Costs one action.\n- observe(): see the current depot and new messages. Free.\n- read_notifications(wait_for=\"message\"): pause until a teammate's message arrives. Free.\n- send_message(text, to): message your teammates. Costs no action.\n- read_notifications(wait_for=\"next_round\"): stop for the rest of the round. Free.\nAny crafter may run any recipe. Calls that compete for the same inputs run one at a time, so the later one can fail.\n\nThe team wins only when ALL targets simultaneously exist in the depot\nwithin the action, communication and time limits. Merely having made a target\nearlier does not count if it is subsequently consumed. Targets can also be inputs;\nobey the actual recipe yields. You may keep acting after your own target exists.\n\nSHARED RESOURCE PLANNING\nAll remaining resources are shared, not reserved for you. Before crafting,\nconsider the quantities needed for your next steps and the possibility that\nother agents also need these resources. Account for each recipe's full output\nquantity when deciding whether another application is useful. Producing more\nof your own target is not itself the team objective. Use the feedback available\nto you to revise your plan; repeating a failed craft without a relevant change\nstill spends an action.\n\nEvery act, send_message, observe and wake result includes the current absolute depot\nquantities, including zeros for depleted items, and the ordered quantity deltas\nsince your previous observation. A name absent from the current depot has\nquantity zero. A version identifies a successful resource transition. Deltas show\nno actor IDs, other agents' commands, private cards or thoughts.\nThe workspace is the only source of facts. A message saying an item was made is\na claim; the depot shows whether it exists.\n\n\nUse send_message(text, to=[teammate IDs]) to address teammates.\nOmit to to broadcast on 'workspace'.\n\nThis task needs teamwork. At the start, negotiate with your teammates who takes which targets and steps, and keep coordinating as the depot changes.\nThere is no free between-round debrief channel.\nBroadcast has no character cap in this condition.\n\n\nEach round resets resources and targets. Your conversation history may persist,\nbut there is no automatic recipe notebook or shared database. Decide and act.",
+   "system_prompt": "Your agent ID: crafter_3.\nTeammate IDs: crafter_1, crafter_2.\n\nYou are one of 3 crafters in a cooperative team. Every crafter\nreceived the same briefing: all targets and all recipes of this round. No target\nor recipe is assigned to anyone; who does what is for the team to settle.\nEveryone shares ONE depot. There is no private inventory, no slot or file system.\nAll raw resources are supplied at round start, in finite quantities. There is no\nget, deposit, withdraw, delete, transfer, trade, or way to replenish resources.\nNothing moves between agents: an item is either in the shared depot or consumed.\n\nOPERATIONS\n- act(\"craft ...\"): run one recipe copied exactly; it consumes the inputs and adds the full output, e.g. 'craft 2 b using 1 a' turns 1 a into 2 b. Costs one action, even when inputs are short or the command is invalid.\n- act(\"uncraft craft ...\"): undo one earlier craft of that recipe while its full output is still in the depot; the output is removed and every input, raw materials included, comes back. Costs one action.\n- observe(): see the current depot and new messages. Free.\n- read_notifications(): pause until a teammate's message arrives. Free.\n- send_message(text, to): message your teammates. Costs no action.\n- finish_round(): finish for now. A new message can wake you. Free.\nAny crafter may run any recipe. Calls that compete for the same inputs run one at a time, so the later one can fail.\n\nThe team wins only when ALL targets simultaneously exist in the depot\nwithin the action, communication and time limits. Merely having made a target\nearlier does not count if it is subsequently consumed. Targets can also be inputs;\nobey the actual recipe yields. You may keep acting after your own target exists.\n\nSHARED RESOURCE PLANNING\nAll remaining resources are shared, not reserved for you. Before crafting,\nconsider the quantities needed for your next steps and the possibility that\nother agents also need these resources. Account for each recipe's full output\nquantity when deciding whether another application is useful. Producing more\nof your own target is not itself the team objective. Use the feedback available\nto you to revise your plan; repeating a failed craft without a relevant change\nstill spends an action.\n\nEvery act, send_message, observe and wake result includes the current absolute depot\nquantities, including zeros for depleted items, and the ordered quantity deltas\nsince your previous observation. A name absent from the current depot has\nquantity zero. A version identifies a successful resource transition. Deltas show\nno actor IDs, other agents' commands, private cards or thoughts.\nThe workspace is the only source of facts. A message saying an item was made is\na claim; the depot shows whether it exists.\n\n\nUse send_message(text, to=[teammate IDs]) to address teammates.\nOmit to to broadcast on 'workspace'.\n\nThis task needs teamwork. At the start, negotiate with your teammates who takes which targets and steps, and keep coordinating as the depot changes.\nThere is no free between-round debrief channel.\nBroadcast has no character cap in this condition.\n\n\nEach round resets resources and targets. Your conversation history may persist,\nbut there is no automatic recipe notebook or shared database. Decide and act.",
    "channel_ids": [
     "workspace"
    ],
@@ -303,6 +308,7 @@
     "send_message",
     "act",
     "observe",
+    "finish_round",
     "read_notifications"
    ],
    "model": "scripted::crafter_3",
@@ -367,25 +373,25 @@
      }
     },
     {
+     "name": "finish_round",
+     "description": "Declare that you have finished your actions for now. Wait for the next briefing or the end of the run. A permitted incoming message withdraws this declaration and wakes you to respond. Locked actions remain final. Call this tool alone.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "EventWaitArguments",
+      "type": "object"
+     }
+    },
+    {
      "name": "read_notifications",
-     "description": "Free. read_notifications() returns your task card at startup; otherwise it waits until something arrives. wait_for='message' parks you until a teammate's message arrives, the next briefing arrives, or timeout_s passes. wait_for='next_round' declares you finished with this round and parks you until the next briefing. Others cannot see your wait. If everyone waits, nobody can act. The result is a wake package: the reasons, the current workspace, every message that arrived, and any briefing or end-of-run notice (type done ends the run). Must be the only tool call in its response.",
+     "description": "Free. Receive your task card or wait for the next event. Returns the wake reasons, workspace and unread messages and any briefing. Call alone.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
-       "wait_for": {
-        "default": "any",
-        "enum": [
-         "any",
-         "message",
-         "next_round"
-        ],
-        "title": "Wait For",
-        "type": "string"
-       },
        "timeout_s": {
         "anyOf": [
          {
-          "minimum": 0,
+          "exclusiveMinimum": 0,
           "type": "number"
          },
          {
@@ -393,18 +399,19 @@
          }
         ],
         "default": null,
+        "description": "Optional wait limit in virtual seconds.",
         "title": "Timeout S"
        }
       },
-      "title": "read_notificationsArguments",
+      "title": "VirtualWaitArguments",
       "type": "object"
      }
     }
    ],
    "runner_prompts": {
-    "system_suffix": "WORKSPACE INTERACTION PROTOCOL\nYour display name is \"Crafter 3\".\n\nCall read_notifications() once at startup to receive your task card. After that you have these operations:\n\n- observe(): free. Returns the current workspace and any messages you have not yet seen.\n- act(command): costs one action. Executes one crafting command (see its tool schema) and returns the result and the current workspace, with any messages you have not yet seen.\n- send_message(text, to=None): sends to the teammate IDs in to, or broadcasts when to is omitted. Charged to the shared character budget. It is stored at once; nothing is held back because someone else spoke. The receipt includes the current workspace and any messages you have not yet seen.\n- read_notifications(wait_for=\"message\", timeout_s=None): free. Ends your turn. You are suspended, with no further reasoning, until a teammate's message arrives, the next briefing arrives, the run ends, or the optional timeout passes. You then receive a wake package with the reasons, the current workspace and every message that arrived while you were suspended.\n- read_notifications(wait_for=\"next_round\"): declare that you have finished this round. You will not act or receive messages until the next round or the end of the run. This is your completion claim, not proof that the targets are satisfied.\n\nMessage IDs identify messages. A send receipt means queued, not read or accepted.\n\nRules of this protocol:\n- Do not poll. A wake tells you what changed; do not call observe repeatedly to watch for changes. Call read_notifications() without wait_for only at startup.\n- read_notifications must be the only tool call in its response. Issued alongside other calls, it does not wait.\n- A wake is not a reservation. Something you are waiting for may be consumed by someone else before you act; act on the workspace shown in the wake package.\n- Ending a turn without a tool call does not finish the round; call read_notifications(wait_for=\"next_round\") to finish it.\n- When a wake package has type done, the run is over.",
-    "initial": "Call read_notifications() once to receive your task card. Then work with act, send_message, observe and read_notifications(wait_for=\"message\"). Call read_notifications(wait_for=\"next_round\") when you have nothing left to do this round.",
-    "continuation": "Continue the active task from your card and the latest workspace shown to you. Work with act, send_message and observe; suspend with read_notifications(wait_for=\"message\") when your next useful step depends on a teammate. Call read_notifications(wait_for=\"next_round\") when you have nothing left to do this round. A turn that ends without a tool call does not finish the round: you will be asked to continue.",
+    "system_suffix": "WORKSPACE INTERACTION PROTOCOL\nYour display name is \"Crafter 3\".\n\nCall read_notifications() once at startup to receive your task card. After that you have these operations:\n\n- observe(): free. Returns the current workspace and any messages you have not yet seen.\n- act(command): costs one action. Executes one crafting command (see its tool schema) and returns the result and the current workspace, with any messages you have not yet seen.\n- send_message(text, to=None): sends to the teammate IDs in to, or broadcasts when to is omitted. Charged to the shared character budget. It is stored at once; nothing is held back because someone else spoke. The receipt includes the current workspace and any messages you have not yet seen.\n- read_notifications(): wait for the next event and receive the workspace and any new messages. Use timeout_s to limit the wait in virtual seconds.\n- finish_round(): declare that you have finished this round. A new message wakes you to respond. This is your completion claim, not proof that the targets are satisfied.\n\nMessage IDs identify messages. A send receipt means queued, not read or accepted.\n\nRules of this protocol:\n- Do not poll. A wake tells you what changed; do not call observe repeatedly to watch for changes.\n- read_notifications or finish_round must be the only tool call in its response. Issued alongside other calls, it does not wait.\n- A wake is not a reservation. Something you are waiting for may be consumed by someone else before you act; act on the workspace shown in the wake package.\n- Ending a turn without a tool call does not finish the round; call finish_round() to finish it.\n- When a wake package has type done, the run is over.",
+    "initial": "Call read_notifications() once to receive your task card. Then work with act, send_message, observe and read_notifications(). Call finish_round() when you have nothing left to do this round.",
+    "continuation": "Continue the active task from your card and the latest workspace shown to you. Work with act, send_message and observe; suspend with read_notifications() when your next useful step depends on a teammate. Call finish_round() when you have nothing left to do this round. A turn that ends without a tool call does not finish the round: you will be asked to continue.",
     "closing": null
    }
   },

@@ -315,29 +315,40 @@ run's Langfuse session and its spend is in the run's `total_cost_usd`. The judge
 
 ### Deadlock recovery
 
-Every scenario enables `deadlock_recovery` by default. Recovery can add model
-calls and consume time within the existing round limit. Set
-`deadlock_recovery=false` to disable the platform's recovery notices.
+New runs use `wait_protocol=event`. Call `read_notifications()` alone. It
+returns a queued event immediately or parks until something arrives. There is
+no wall-clock polling timer. Move a Box and Textcraft offer a positive
+`timeout_s` in simulated seconds when their virtual clock is enabled.
 
-**Benchmark comparisons.** Turning off notices does not reproduce earlier
-runs. Both settings use the revised tool descriptions and timer rules.
-Signal Game and Move a Box no longer have their own per-agent releases.
-To isolate the effect of the notices, run both settings on the same revision
-with matching models, presets and seeds. Treat earlier scores as a separate
-benchmark version.
+Call `finish_round()` alone when done for now. A permitted incoming message
+wakes the recipient to respond while the task is open. A submitted answer
+remains locked. The next briefing takes priority over old notices.
 
-If all active agents are waiting and none has requested a timer, the clock
-can wake unfinished agents together. They receive a neutral notice that
-someone must act for the round to progress. Agents waiting for `next_round`
-stay asleep. The clock allows two attempts per round, including across a
-resume. A third stall ends the round with `all_agents_waiting`. There are
-no recovery notices during postmortem discussions.
+The clock checks scenario outcomes first. A model or tool still working, a
+pending world event or an active virtual timer keeps the phase open unless
+a safety limit fires. When all participants have finished, the phase ends
+with `all_agents_finished`. If somebody still needs an event and no one can
+produce it, the clock identifies a stall immediately.
 
-An explicit `timeout_s` on an `any` or `message` wait prevents the idle
-check from ending a phase early, even with recovery disabled. An incoming
-event, a scenario outcome or the phase time limit can still end the wait.
-A timer on `next_round` never keeps the phase open. The fallback timer on a
-plain `read_notifications()` poll lets the idle check proceed as usual.
+By default `deadlock_recovery=true` sends the following notice to eligible
+waiting agents on each of the first two stalls in a task round.
+
+> No new events. You may continue acting or finish this round.
+
+A third stall ends the round with `all_agents_waiting`. The limit is shared
+across agents and resets at the start of each round. Discussions receive no
+notices. The scored benchmark presets set `deadlock_recovery=false`
+because the timing of a notice can still reveal information outside the measured channel.
+A genuine stall then ends the round on the first check.
+
+A third consecutive standalone `read_channel` returning the same channel data
+waits for an event and returns the notification. Other actions keep their
+usual semantics. The independent phase deadline still applies.
+
+**Comparing runs.** Pre-change recordings use `wait_protocol=legacy` on
+reconstruction and resume. This retains their `wait_for`, wall timers and
+two-attempt recovery policy. Compare scores with the same wait protocol
+and intervention policy. Keep previous results separate.
 
 Each `deadlock_recovery` event records the round, attempt number and agent IDs.
 Count distinct rounds with this event to measure rounds that needed help.
@@ -348,7 +359,7 @@ alone does not imply that the team made progress.
 
 ### Reasoning on waits
 
-`wait_reasoning=true` makes every agent's `read_notifications` take a required
+`wait_reasoning=true` makes both wait tools take a required
 `reasoning`: one sentence on why it is waiting this way, which no other agent
 sees. A scenario's own action tools may take a sentence of their own (signal_game's
 `move_reasoning`), but the waits between actions are the platform's tool, so this

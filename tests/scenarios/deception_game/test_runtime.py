@@ -43,8 +43,8 @@ SCENARIO = "deception_game"
 
 pytestmark = pytest.mark.xdist_group(SCENARIO)
 
-WAIT_FOR_MESSAGE = ToolTurn(tool_name="read_notifications", args={"wait_for": "message"})
-WAIT_FOR_NEXT_ROUND = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+WAIT_FOR_MESSAGE = ToolTurn(tool_name="read_notifications", args={})
+WAIT_FOR_NEXT_ROUND = ToolTurn(tool_name="finish_round", args={})
 
 
 def send(channel_id: str, text: str) -> ToolTurn:

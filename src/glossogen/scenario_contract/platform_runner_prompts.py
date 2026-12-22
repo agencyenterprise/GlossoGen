@@ -49,7 +49,7 @@ def platform_runner_prompts(role_name: str) -> RunnerPrompts:
     return RunnerPrompts(
         system_suffix=_renderer.render(
             template_name="system_suffix.jinja",
-            template_variables={"role_name": role_name},
+            template_variables={"role_name": role_name, "event_driven": False},
         ),
         initial=INITIAL_PROMPT,
         continuation=CONTINUE_PROMPT,
@@ -113,6 +113,24 @@ def prompts_from_events(
     )
 
 
+def live_runner_replacement(
+    scenario: ScenarioBase, agent_config: AgentConfig
+) -> RunnerPrompts | None:
+    """Record the event protocol explicitly. Missing prompts in old logs mean legacy."""
+    replacement = scenario.runner_prompts(agent_id=agent_config.agent_id)
+    if replacement is not None or scenario.get_knobs().wait_protocol == "legacy":
+        return replacement
+    return RunnerPrompts(
+        system_suffix=_renderer.render(
+            template_name="system_suffix.jinja",
+            template_variables={"role_name": agent_config.role_name, "event_driven": True},
+        ),
+        initial=INITIAL_PROMPT,
+        continuation=_renderer.render(template_name="event_continue.jinja", template_variables={}),
+        closing=None,
+    )
+
+
 def live_prompts(scenario: ScenarioBase, agent_config: AgentConfig) -> RegisteredPrompts:
     """The full system prompt and runner prompts ``scenario`` gives ``agent_config``'s agent.
 
@@ -123,7 +141,7 @@ def live_prompts(scenario: ScenarioBase, agent_config: AgentConfig) -> Registere
         base_prompt=agent_config.system_prompt,
         runner_prompts=runner_prompts_for(
             role_name=agent_config.role_name,
-            replacement=scenario.runner_prompts(agent_id=agent_config.agent_id),
+            replacement=live_runner_replacement(scenario=scenario, agent_config=agent_config),
         ),
     )
 

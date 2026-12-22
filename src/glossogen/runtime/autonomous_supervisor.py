@@ -36,6 +36,7 @@ from glossogen.runtime.scheduler import RoundBoundaryScheduler
 from glossogen.runtime.simulation_state import SimulationRuntime
 from glossogen.runtime.world_context import RuntimeWorldContext
 from glossogen.scenario_contract.activity_notification import NewMessagesNotification
+from glossogen.scenario_contract.platform_runner_prompts import live_runner_replacement
 from glossogen.scenario_contract.protocol import SimulationScenario
 
 logger = logging.getLogger(__name__)
@@ -383,6 +384,10 @@ class AutonomousSupervisor:
                                 channel_id=ch_id,
                             ),
                         )
+            runtime.wait_registry.continue_ids(count=self._resume_state.wait_count)
+            for timer in self._resume_state.pending_timers:
+                if timer.agent_id not in replaced_ids and timer.agent_id in agent_sessions:
+                    agent_sessions[timer.agent_id].restored_timer = timer
             start_round = self._resume_state.round_number
             if self._resume_state.enter_round_by_advancing:
                 start_round += 1
@@ -452,7 +457,9 @@ class AutonomousSupervisor:
                     model=config.model,
                     provider=config.provider,
                     model_settings=config.model_settings,
-                    runner_prompts=self._scenario.runner_prompts(agent_id=config.agent_id),
+                    runner_prompts=live_runner_replacement(
+                        scenario=self._scenario, agent_config=config
+                    ),
                     tool_definitions=tool_definitions,
                     round_number=0,
                 )
