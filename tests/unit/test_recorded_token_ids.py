@@ -118,6 +118,7 @@ async def log_responses(log_path: Path, runs: list[list[ServedResponse | None]],
                 stop_reason=StopReason.END_TURN,
                 round_number=1,
                 usage=_usage(),
+                usage_checkpoint=False,
             )
             await asyncio.gather(*state.background_tasks)
     await event_logger.close()

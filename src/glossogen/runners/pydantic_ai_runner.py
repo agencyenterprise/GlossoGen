@@ -412,7 +412,7 @@ async def _run_agent_call(
     record_usage: Callable[[RunUsage], None],
     non_streaming_model_requests: bool,
     state: _StreamingState,
-    before_model_request: Callable[[], Awaitable[bool]],
+    before_model_request: Callable[[RunUsage], Awaitable[bool]],
     gate_model_response: Callable[[ModelResponse], Awaitable[None]],
 ) -> PydanticAIAgentRunResult[str] | None:
     """Drive ``agent.iter`` so cumulative usage is captured even on cancellation.
@@ -465,7 +465,7 @@ async def _run_agent_call(
                     last_gated_response = node.model_response
                     await gate_model_response(node.model_response)
                 if Agent.is_model_request_node(node):
-                    if not await before_model_request():
+                    if not await before_model_request(agent_run.usage):
                         return None
                     checkpoint.save_pending_request(
                         history=agent_run.all_messages(),
@@ -681,6 +681,7 @@ class PydanticAIRunner(AgentRunner):
                         )
 
                 last_recorded_usage = RunUsage()
+                logged_usage = RunUsage()
 
                 def _record_usage(snapshot: RunUsage) -> None:
                     """Add one attempt's usage to the cycle's.
@@ -701,23 +702,31 @@ class PydanticAIRunner(AgentRunner):
                     checkpoint.prompt,
                 )
 
-                async def _before_model_request() -> bool:
-                    # A phase hold may outlive a history cut or a crash. Log the
-                    # completed response before parking. On termination _close_cycle
-                    # keeps the last tool call together with the final usage.
+                async def _before_model_request(attempt_usage: RunUsage) -> bool:
+                    nonlocal logged_usage
+                    # A phase hold can end in a swap, a crash or termination.
+                    # Log the completed response and usage before blocking.
                     defer_to_close = (
                         knobs.wait_protocol == "event"
                         and session.terminated
                         and runner_prompts.closing is None
                     )
                     if captured_state.accumulated_tool_calls and not defer_to_close:
+                        checkpoint_usage = None
+                        if knobs.wait_protocol == "event" and session.phase_closed:
+                            accrued = last_recorded_usage + attempt_usage
+                            checkpoint_usage = simulation_token_usage(
+                                run_usage=accrued - logged_usage
+                            )
+                            logged_usage = accrued
                         self._flush_response_block(
                             agent_id=agent_id,
                             state=captured_state,
                             event_logger=event_logger,
                             stop_reason=StopReason.TOOL_USE,
                             round_number=runtime.current_round,
-                            usage=None,
+                            usage=checkpoint_usage,
+                            usage_checkpoint=checkpoint_usage is not None,
                         )
                     if knobs.wait_protocol == "event":
                         await session.wait_for_phase()
@@ -766,9 +775,8 @@ class PydanticAIRunner(AgentRunner):
                     # logged, and the cycle's logging tasks are awaited before the
                     # runner returns.
                     cycle_usage = last_recorded_usage
-                    # Priced at the rates in effect as the cycle ends. Its usage is
-                    # logged just after, on its last LLMResponseReceived, and the run
-                    # views price it at that event's timestamp.
+                    # Price the full cycle once. Only the usage since its last
+                    # phase hold remains to be logged on the final response.
                     cumulative_cost = self._add_usage_cost(
                         agent_config=agent_config,
                         usage=cycle_usage,
@@ -780,7 +788,7 @@ class PydanticAIRunner(AgentRunner):
                         state=state,
                         event_logger=event_logger,
                         round_number=runtime.current_round,
-                        usage=simulation_token_usage(run_usage=cycle_usage),
+                        usage=simulation_token_usage(run_usage=cycle_usage - logged_usage),
                         cycle_succeeded=cycle_succeeded,
                     )
                     all_background_tasks.extend(state.background_tasks)
@@ -1085,6 +1093,7 @@ class PydanticAIRunner(AgentRunner):
                 stop_reason=StopReason.TOOL_USE,
                 round_number=round_number,
                 usage=usage,
+                usage_checkpoint=False,
             )
             return
         # A compaction block normally closes when the response part after it
@@ -1100,6 +1109,7 @@ class PydanticAIRunner(AgentRunner):
                 stop_reason=trailing_stop_reason,
                 round_number=round_number,
                 usage=usage,
+                usage_checkpoint=False,
             )
         self._flush_compaction_summary(agent_id=agent_id, event_logger=event_logger, state=state)
         self._flush_response_block(
@@ -1109,6 +1119,7 @@ class PydanticAIRunner(AgentRunner):
             stop_reason=StopReason.END_TURN,
             round_number=round_number,
             usage=usage,
+            usage_checkpoint=False,
         )
 
     def _flush_response_block(
@@ -1119,6 +1130,7 @@ class PydanticAIRunner(AgentRunner):
         stop_reason: StopReason,
         round_number: int,
         usage: TokenUsage | None,
+        usage_checkpoint: bool,
     ) -> None:
         """Log accumulated thinking + text + tool calls as one LLMResponseReceived event.
 
@@ -1169,6 +1181,7 @@ class PydanticAIRunner(AgentRunner):
             tool_calls=tool_calls,
             stop_reason=stop_reason,
             usage=usage,
+            usage_checkpoint=usage_checkpoint,
             round_number=event_round,
             timestamp=event_time,
         )
@@ -1234,6 +1247,7 @@ class PydanticAIRunner(AgentRunner):
                         stop_reason=StopReason.TOOL_USE,
                         round_number=round_number,
                         usage=None,
+                        usage_checkpoint=False,
                     )
                 # The compaction belongs before the response now starting, not
                 # before the prior response's tool calls.
@@ -1295,6 +1309,7 @@ class PydanticAIRunner(AgentRunner):
                     stop_reason=StopReason.TOOL_USE,
                     round_number=round_number,
                     usage=None,
+                    usage_checkpoint=False,
                 )
             self._flush_compaction_summary(
                 agent_id=agent_id, event_logger=event_logger, state=state

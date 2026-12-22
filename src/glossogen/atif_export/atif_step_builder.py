@@ -229,9 +229,8 @@ def failed_cycle_records(failures: list[AgentRunCycleFailed]) -> list[dict[str, 
 def build_step_metrics(usage: TokenUsage, cost_usd: float | None) -> AtifMetrics | None:
     """ATIF metrics from the token usage logged on one response, or ``None`` when it logged none.
 
-    The runner records usage once per agent cycle, on the cycle's last response, and
-    zeros on the others. A step's metrics therefore cover every LLM call of the cycle
-    it closes; the step's ``llm_call_count`` says how many. ``cost_usd`` is that
+    A step's metrics cover every LLM call since the previous usage report.
+    The step's ``llm_call_count`` says how many. ``cost_usd`` is that
     usage's cost, ``None`` for an unpriced model.
     """
     if (

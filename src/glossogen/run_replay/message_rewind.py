@@ -50,6 +50,7 @@ from glossogen.models.event import (
     ToolResultReceived,
     WaitRegistered,
 )
+from glossogen.models.event_base import InlineMessageDelivery
 from glossogen.models.message import SimulationMessage
 from glossogen.models.read_notifications_schema import (
     FINISH_ROUND_TOOL_NAME,
@@ -143,8 +144,37 @@ def _result_contains_text(result: str, text: str) -> bool:
     return contains(payload)
 
 
+def _restore_inline_reads(
+    result: ToolResultReceived,
+    deliveries: list[InlineMessageDelivery],
+    messages_by_channel: dict[str, list[SimulationMessage]],
+    positions: dict[str, int],
+) -> None:
+    """Match older inline deliveries to completed results, including parallel calls."""
+    for delivery in list(deliveries):
+        last_id = delivery.last_message_in_result(result=result.result)
+        if last_id is None:
+            continue
+        deliveries.remove(delivery)
+        channel = delivery.channel_id
+        messages = messages_by_channel.get(channel, [])
+        # A teammate may have sent another message while the result was
+        # being logged. Advance through the last ID actually delivered.
+        for index in range(len(messages) - 1, positions.get(channel, 0) - 1, -1):
+            if messages[index].message_id == last_id:
+                seen = index + 1
+                # Inline inboxes omit the reader's own sends.
+                while seen < len(messages) and messages[seen].sender_agent_id == result.agent_id:
+                    seen += 1
+                positions[channel] = seen
+                break
+
+
 def _restore_read_positions(
-    result: ToolResultReceived, counts: dict[str, int], positions: dict[str, int]
+    result: ToolResultReceived,
+    positions: dict[str, int],
+    deliveries: list[InlineMessageDelivery],
+    messages_by_channel: dict[str, list[SimulationMessage]],
 ) -> None:
     """Restore only observations the agent actually received.
 
@@ -152,9 +182,17 @@ def _restore_read_positions(
     new-messages notice acknowledges the messages logged up to that point.
     """
     if result.channel_read_counts is not None:
+        deliveries.clear()
         positions.clear()
         positions.update(result.channel_read_counts)
         return
+    if deliveries:
+        _restore_inline_reads(
+            result=result,
+            deliveries=deliveries,
+            messages_by_channel=messages_by_channel,
+            positions=positions,
+        )
     if result.tool_name not in (
         READ_CHANNEL_TOOL_NAME,
         READ_NOTIFICATIONS_TOOL_NAME,
@@ -171,11 +209,11 @@ def _restore_read_positions(
     if data.get("type") == "new_messages" and isinstance(data.get("channels"), list):
         for channel in cast(list[object], data["channels"]):
             if isinstance(channel, str):
-                positions[channel] = counts.get(channel, 0)
+                positions[channel] = len(messages_by_channel.get(channel, []))
     elif result.tool_name == READ_CHANNEL_TOOL_NAME and isinstance(data.get("messages"), list):
         channel = result.arguments.get("channel_id")
         if isinstance(channel, str):
-            positions[channel] = counts.get(channel, 0)
+            positions[channel] = len(messages_by_channel.get(channel, []))
 
 
 class PendingTimer(NamedTuple):
@@ -338,6 +376,7 @@ def _build_rewind_state_at_timestamp(
     channel_count_at_round_start: dict[int, dict[str, int]] = {}
     running_channel_counts: dict[str, int] = {}
     channel_read_counts: dict[str, dict[str, int]] = {}
+    inline_deliveries: dict[str, list[InlineMessageDelivery]] = {}
     completed_scheduler_event_count_by_round: dict[int, int] = {}
     created_channels: list[Channel] = []
 
@@ -383,11 +422,15 @@ def _build_rewind_state_at_timestamp(
             for positions in channel_read_counts.values():
                 positions.pop(event.channel_id, None)
 
+        elif isinstance(event, InlineMessageDelivery):
+            inline_deliveries.setdefault(event.agent_id, []).append(event)
+
         elif isinstance(event, ToolResultReceived):
             _restore_read_positions(
                 result=event,
-                counts=running_channel_counts,
                 positions=channel_read_counts.setdefault(event.agent_id, {}),
+                deliveries=inline_deliveries.get(event.agent_id, []),
+                messages_by_channel=messages_by_channel,
             )
             if event.tool_name in (
                 READ_NOTIFICATIONS_TOOL_NAME,

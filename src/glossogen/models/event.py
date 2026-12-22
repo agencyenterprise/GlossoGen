@@ -177,6 +177,8 @@ class LLMResponseReceived(EventBase):
     tool_calls: list[ToolCallRequest]
     stop_reason: StopReason
     usage: TokenUsage
+    usage_checkpoint: bool = Field(default=False, exclude_if=lambda value: not value)
+    """Usage recorded before a phase hold, which need not end the runner's cycle."""
     token_ids_index: int | None = Field(default=None, exclude_if=_is_unset)
     prompt_prefix_tokens: int | None = Field(default=None, exclude_if=_is_unset)
     prompt_tail_ids: list[int] | None = Field(default=None, exclude_if=_is_unset)

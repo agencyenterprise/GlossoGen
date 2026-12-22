@@ -46,6 +46,11 @@ class AgentSession:
         """Hold requests triggered by a result announcement until the next briefing."""
         self._phase_ready.clear()
 
+    @property
+    def phase_closed(self) -> bool:
+        """Whether the next model request will have to wait for a phase to open."""
+        return not self._phase_ready.is_set()
+
     async def wait_for_phase(self) -> None:
         """Wait for an open phase or termination before calling the model."""
         await self._phase_ready.wait()
@@ -54,7 +59,7 @@ class AgentSession:
         """Release runners held at the phase boundary and reset channel observations."""
         # Supersede the previous briefing only. The registry and inbox check
         # channel read positions when they decide which messages are still new.
-        if not self._phase_ready.is_set():
+        if self.phase_closed:
             self.discard_notifications(
                 discard=lambda n: isinstance(n, NewInfoNotification) and n.kind == "injection"
             )

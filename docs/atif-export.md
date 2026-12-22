@@ -141,12 +141,15 @@ carries `metrics`, so its `final_metrics` holds only `total_steps`.
 
 ## Token usage is per cycle
 
-The runner logs token usage once per agent cycle, on that cycle's last response.
-Only those steps carry `metrics`, and their `llm_call_count` is the number of
-logged responses in the cycle that they close. `llm_call_count` does not count
-a [call with no logged response](#calls-with-no-logged-response). A cycle can span many rounds: in the run
-above, the stabilization engineer's 109 steps hold one with metrics, closing a
-cycle of 107 responses:
+The runner normally logs token usage on the last response of an agent cycle.
+When a response reaches a closed phase, the runner also records usage before
+waiting, since the agent may terminate there. If the cycle continues, the next
+report includes only the additional tokens. Each step with `metrics` has an
+`llm_call_count` giving the number of logged responses since the previous report.
+It excludes [calls with no logged response](#calls-with-no-logged-response).
+
+A cycle can span many rounds. In the run above, one of the stabilization
+engineer's 109 steps carries metrics for a cycle of 107 responses.
 
 ```json
 {

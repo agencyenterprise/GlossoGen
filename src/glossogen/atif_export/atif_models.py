@@ -43,7 +43,7 @@ class AtifObservation(BaseModel):
 
 
 class AtifMetrics(BaseModel):
-    """Token usage and cost of the agent cycle one agent step closes.
+    """Token usage and cost reported by an agent step.
 
     ``prompt_tokens`` includes cached tokens, as ATIF defines it.
     ``cost_usd`` is ``None`` when the model has no pricing entry.

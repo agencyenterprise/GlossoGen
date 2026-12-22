@@ -244,9 +244,9 @@ def _build_steps(context: AtifRunContext, generation: _Generation) -> _BuiltStep
 
     Injections and world events are not steps of their own: they reach the model
     as the result of its ``read_notifications`` calls, where they already appear.
-    A cycle's logged responses are counted so the step that closes it, the one
-    carrying the cycle's usage, says how many LLM calls its metrics cover. A tool
-    call no logged response issued becomes an unlogged-response step of its own.
+    Each step with usage says how many LLM calls its metrics cover, counting
+    from the previous usage report. A tool call with no logged response
+    becomes an unlogged-response step of its own.
     """
     copied_ids = context.copied_context.copied_event_ids
     issued_call_ids = _issued_call_ids(events=context.events)
@@ -261,7 +261,7 @@ def _build_steps(context: AtifRunContext, generation: _Generation) -> _BuiltStep
     steps = _opening_steps(generation=generation, copied=generation.opening_event_id in copied_ids)
     next_prompt: RunnerPromptKind | None = _first_prompt(generation=generation)
     failed_cycles: list[AgentRunCycleFailed] = []
-    cycle_response_count = 0
+    responses_since_usage = 0
     for event in sorted(
         generation.events, key=lambda item: _turn_time(event=item, invoked_at=invoked_at)
     ):
@@ -294,8 +294,7 @@ def _build_steps(context: AtifRunContext, generation: _Generation) -> _BuiltStep
             _append_runner_prompt(
                 steps=steps, kind=next_prompt, generation=generation, copied=copied
             )
-            cycle_response_count += 1
-            # Usage is logged on a cycle's last response, so the next response opens a new cycle.
+            responses_since_usage += 1
             cost_usd = usage_cost_usd(
                 model=generation.model,
                 provider=generation.provider,
@@ -305,10 +304,10 @@ def _build_steps(context: AtifRunContext, generation: _Generation) -> _BuiltStep
                 cache_read_tokens=event.usage.cache_read_input_tokens,
                 cache_write_tokens=event.usage.cache_creation_input_tokens,
             )
-            closes_cycle = build_step_metrics(usage=event.usage, cost_usd=cost_usd) is not None
+            has_usage = build_step_metrics(usage=event.usage, cost_usd=cost_usd) is not None
             llm_call_count: int | None = None
-            if closes_cycle:
-                llm_call_count = cycle_response_count
+            if has_usage:
+                llm_call_count = responses_since_usage
             steps.append(
                 build_agent_step(
                     step_id=len(steps) + 1,
@@ -324,9 +323,10 @@ def _build_steps(context: AtifRunContext, generation: _Generation) -> _BuiltStep
             )
             failed_cycles = []
             next_prompt = None
-            if closes_cycle:
-                next_prompt = RunnerPromptKind.CONTINUE
-                cycle_response_count = 0
+            if has_usage:
+                responses_since_usage = 0
+                if not event.usage_checkpoint:
+                    next_prompt = RunnerPromptKind.CONTINUE
     return _BuiltSteps(steps=steps, trailing_failed_cycles=failed_cycles)
 
 

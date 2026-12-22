@@ -817,6 +817,28 @@ def test_a_cycle_closed_by_usage_opens_the_next_with_the_continue_prompt() -> No
     ]
 
 
+def test_a_usage_checkpoint_counts_calls_without_inventing_a_runner_prompt() -> None:
+    agent = "field_observer"
+    events: list[SimulationEvent] = [
+        _started(),
+        _registered(agent_id=agent, model="claude-sonnet-4-6", seconds=1),
+        _response(agent_id=agent, round_number=1, seconds=2, call_id="a", usage=ZERO_USAGE),
+        _response(
+            agent_id=agent, round_number=1, seconds=3, call_id="b", usage=CYCLE_USAGE
+        ).model_copy(update={"usage_checkpoint": True}),
+        _response(agent_id=agent, round_number=2, seconds=4, call_id="c", usage=CYCLE_USAGE),
+    ]
+    trajectory = _only(_build(events=events, cutoff_round=None))
+    assert [s.message for s in trajectory.steps if s.source == AtifStepSource.USER] == [
+        INITIAL_PROMPT
+    ]
+    assert [s.llm_call_count for s in trajectory.steps if s.source == AtifStepSource.AGENT] == [
+        None,
+        2,
+        1,
+    ]
+
+
 def test_the_step_closing_a_cycle_counts_the_responses_it_aggregates() -> None:
     events: list[SimulationEvent] = [
         _started(),

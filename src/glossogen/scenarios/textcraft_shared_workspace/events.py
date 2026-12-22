@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from glossogen.models.event_base import EventBase
+from glossogen.models.event_base import EventBase, InlineMessageDelivery
 from glossogen.scenarios.textcraft_shared_workspace.round_vocabulary import DeliveryCarrier
 from glossogen.scenarios.textcraft_shared_workspace.tasks import WorkspaceTask
 
@@ -62,17 +62,24 @@ class WorkspaceCraftCompleted(EventBase):
     virtual_time_s: float
 
 
-class WorkspaceMessageContextDelivered(EventBase):
+class WorkspaceMessageContextDelivered(InlineMessageDelivery):
     """Public message bodies included in one agent-facing tool result."""
 
     event_type: Literal["workspace_message_context_delivered"] = (
         "workspace_message_context_delivered"
     )
     round_number: int
-    agent_id: str
-    channel_id: str
     delivery_carrier: DeliveryCarrier
     message_ids: list[str]
+
+    def last_message_in_result(self, result: str) -> str | None:
+        """Match the message ID in the public inbox on any delivery carrier."""
+        if not self.message_ids:
+            return None
+        last = self.message_ids[-1]
+        if f"id={last};" in result:
+            return last
+        return None
 
 
 class WorkspaceRoundResolved(EventBase):

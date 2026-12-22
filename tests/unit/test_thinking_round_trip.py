@@ -225,6 +225,7 @@ async def test_stream_records_each_part_with_the_identifiers_it_receives(tmp_pat
         stop_reason=StopReason.END_TURN,
         round_number=1,
         usage=None,
+        usage_checkpoint=False,
     )
     await asyncio.gather(*state.background_tasks)
     await event_logger.close()

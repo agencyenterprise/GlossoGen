@@ -7,6 +7,7 @@ JSONL parser dispatches correctly. Declaring it on the base would force
 every override to fight pyright's invariant-override check.
 """
 
+from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -43,3 +44,18 @@ class EventBase(BaseModel):
     event_id: str = Field(default_factory=lambda: str(uuid4()))
     timestamp: datetime = Field(default_factory=lambda: datetime.now(tz=UTC))
     round_number: int
+
+
+class InlineMessageDelivery(EventBase, ABC):
+    """A scenario event describing messages rendered inside a tool result.
+
+    In logs predating read-position snapshots the scenario can identify
+    which messages a completed result added to the agent's history.
+    """
+
+    agent_id: str
+    channel_id: str
+
+    @abstractmethod
+    def last_message_in_result(self, result: str) -> str | None:
+        """Return the last delivered message ID if this result carries the delivery."""

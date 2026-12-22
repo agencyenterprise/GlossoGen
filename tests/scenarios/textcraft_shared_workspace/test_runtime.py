@@ -13,11 +13,15 @@ from glossogen.models.event import (
     AgentResumed,
     DeadlockRecovery,
     LLMResponseReceived,
+    MessageSent,
     RoundAdvanced,
     ToolResultReceived,
     WaitRegistered,
 )
-from glossogen.run_replay.message_rewind import build_rewind_state_from_log_end
+from glossogen.run_replay.message_rewind import (
+    build_rewind_state_at_event,
+    build_rewind_state_from_log_end,
+)
 from glossogen.runtime.agent_session import AgentSession
 from glossogen.scenario_contract.notification_delivery import Wake
 from glossogen.scenario_contract.platform_runner_prompts import DEADLOCK_NOTICE
@@ -417,6 +421,90 @@ def test_a_resumed_run_carries_virtual_time_on_from_its_latest_release() -> None
     ]
     scenario.restore_state_from_events(events=releases)
     assert scenario.clock_now_s() == 42.0
+
+
+@pytest.mark.parametrize("carrier", ["act", "send", "observe", "wake"])
+async def test_resume_of_older_run_keeps_only_undelivered_inline_messages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, carrier: str
+) -> None:
+    """Cut a pre-snapshot log after a second message, before the teammate reads it."""
+    scenario = build(preset_name="knobs_default", overrides={})
+    receive = {
+        "act": act(command=witness(scenario=scenario)[0]),
+        "send": send(text="On it"),
+        "observe": ToolTurn(tool_name="observe", args={}),
+        "wake": read(),
+    }[carrier]
+    sent = EventGate(
+        matches=lambda event: event["event_type"] == "message_sent",
+        description="first message sent",
+    )
+    first = "Use the blue lever"
+    second = "Then use the red one"
+    seen = EventGate(
+        matches=lambda event: event["event_type"] == "tool_result_received"
+        and event["agent_id"] == "crafter_2"
+        and first in str(event["result"]),
+        description="first message delivered inline",
+    )
+    played = await run(
+        scenario=scenario,
+        scripts={
+            "crafter_1": [
+                read(),
+                once_waiting_for_a_message(agent_id="crafter_2"),
+                send(text=first),
+                seen,
+                send(text=second),
+                finish(),
+            ],
+            "crafter_2": [read(), sent, receive, read(), finish()],
+        },
+        tmp_path=tmp_path / "original",
+        monkeypatch=monkeypatch,
+    )
+    last = played.of_type(event_type=MessageSent)[-1]
+    assert last.message.text == second
+    resumed_dir = tmp_path / "resumed"
+    resumed_dir.mkdir()
+    records: list[str] = []
+    for line in played.log_path.read_text().splitlines():
+        record = json.loads(line)
+        record.pop("channel_read_counts", None)
+        records.append(json.dumps(record))
+        if record["event_id"] == last.event_id:
+            break
+    (resumed_dir / f"{scenario.name()}.jsonl").write_text("\n".join(records) + "\n")
+    result = await resume_simulation(
+        scenario=build(preset_name="knobs_default", overrides={}),
+        scripts={
+            "crafter_1": [finish()],
+            "crafter_2": [ToolTurn(tool_name="observe", args={}), finish()],
+        },
+        run_dir=resumed_dir,
+        monkeypatch=monkeypatch,
+        phase_timed_out=never_times_out,
+    )
+    assert_no_agent_crashed(result=result)
+    prefix = result.events[: len(records)]
+    [delivery] = [
+        event
+        for event in prefix
+        if isinstance(event, WorkspaceMessageContextDelivered) and event.agent_id == "crafter_2"
+    ]
+    assert delivery.delivery_carrier == carrier
+    # A cut before the tool returns leaves the first message unread.
+    before = build_rewind_state_at_event(
+        events=prefix, target_event_id=delivery.event_id, cutoff_round=None, agent_filters={}
+    )
+    assert before.channel_read_counts.get("crafter_2", {}).get("workspace", 0) == 0
+    [observation] = [
+        event.result
+        for event in result.events[len(records) :]
+        if isinstance(event, ToolResultReceived) and event.tool_name == "observe"
+    ]
+    assert second in observation
+    assert first not in observation
 
 
 async def test_resume_continues_a_virtual_wait_without_an_extra_model_turn(
