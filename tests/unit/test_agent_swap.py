@@ -34,6 +34,7 @@ from glossogen.runtime.agent_swap import AgentSwapResources, execute_agent_swap
 from glossogen.runtime.event_bus import EventBus
 from glossogen.runtime.event_logger import EventLogger
 from glossogen.runtime.simulation_state import SimulationRuntime
+from glossogen.runtime.virtual_clock import VirtualClock, VirtualClockConfig
 from glossogen.runtime.world_context import RuntimeWorldContext
 from glossogen.scenario_contract.activity_notification import (
     DoneNotification,
@@ -43,6 +44,7 @@ from glossogen.scenario_contract.event_types import loggable_event_types
 from glossogen.testing.smoke_scenario import (
     FIRST_AGENT_ID,
     LINK_CHANNEL_ID,
+    SECOND_AGENT_ID,
     SmokeKnobs,
     SmokeScenario,
 )
@@ -340,3 +342,45 @@ async def test_a_swap_prompt_replaces_the_registered_one(tmp_path: Path) -> None
     assert successor.system_prompt.startswith(new_prompt)
     assert rig.predecessor.system_prompt not in successor.system_prompt
     assert swapped[0].system_prompt == new_prompt
+
+
+async def test_a_swap_drains_a_virtual_response_while_a_peer_is_held_at_the_boundary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = await build_rig(tmp_path=tmp_path)
+    clock = VirtualClock(
+        config=VirtualClockConfig(base_latency_s=1, output_tokens_per_second=10),
+        agent_ids=[FIRST_AGENT_ID, SECOND_AGENT_ID],
+    )
+    retired: list[str] = []
+
+    def retire(agent_id: str) -> None:
+        retired.append(agent_id)
+        clock.retire(agent_id=agent_id)
+
+    monkeypatch.setattr(rig.runtime.scenario, "on_agent_retired", retire)
+    monkeypatch.setattr(rig.runtime.scenario, "on_agent_enlisted", clock.enlist)
+    # The peer owns the execution slot and cannot start another request until
+    # the boundary hook finishes. The outgoing response is already pending.
+    await clock.complete_inference(agent_id=SECOND_AGENT_ID, output_tokens=0)
+    rig.runtime.agent_sessions[SECOND_AGENT_ID].close_phase()
+    pending = asyncio.Event()
+    released = asyncio.Event()
+
+    async def outgoing() -> None:
+        pending.set()
+        await clock.complete_inference(agent_id=FIRST_AGENT_ID, output_tokens=10)
+        released.set()
+        await rig.predecessor_task
+        rig.runtime.retire_agent(agent_id=FIRST_AGENT_ID)
+
+    task = asyncio.create_task(outgoing())
+    rig.resources.runner_tasks[FIRST_AGENT_ID] = task
+    await pending.wait()
+    assert not released.is_set()
+    await execute_agent_swap(spec=swap_spec(system_prompt=None), resources=rig.resources)
+    await finish(rig=rig)
+    assert released.is_set() and not task.cancelled()
+    assert retired == [FIRST_AGENT_ID]
+    rig.runtime.retire_agent(agent_id=FIRST_AGENT_ID)
+    assert retired == [FIRST_AGENT_ID, FIRST_AGENT_ID]

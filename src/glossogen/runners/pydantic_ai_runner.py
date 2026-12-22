@@ -852,7 +852,7 @@ class PydanticAIRunner(AgentRunner):
             logger.exception("Agent %s Pydantic AI run failed", agent_id)
             raise
         finally:
-            runtime.scenario.on_agent_retired(agent_id=agent_id)
+            runtime.retire_agent(agent_id=agent_id)
             # Wait for all background logging tasks to finish so no events are lost.
             pending = [t for t in all_background_tasks if not t.done()]
             if pending:

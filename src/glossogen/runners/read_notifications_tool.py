@@ -151,7 +151,7 @@ def build_wait_tool(
             agent_id=agent_id,
             arguments=parsed,
             termination=termination,
-            restored_id=None,
+            restored_timer=None,
         )
 
     return Tool.from_schema(
@@ -168,7 +168,7 @@ async def park_and_render(
     agent_id: str,
     arguments: ReadNotificationsArguments,
     termination: RunTermination,
-    restored_id: str | None,
+    restored_timer: WaitRegistered | None,
 ) -> str:
     """Park the agent, wait for its wake, and return the scenario's rendering of it."""
     registry = runtime.wait_registry
@@ -176,10 +176,10 @@ async def park_and_render(
         agent_id=agent_id,
         wait_for=arguments.wait_kind,
         deadline_s=arguments.timeout_s,
-        restored_id=restored_id,
+        restored_timer=restored_timer,
     )
     try:
-        if restored_id is None:
+        if restored_timer is None:
             virtual_deadline_s = None
             if wait.deadline_s is not None and runtime.scenario.supports_virtual_waits():
                 virtual_deadline_s = wait.registered_at + wait.deadline_s
@@ -235,15 +235,12 @@ async def resume_timer(
     Older logs store relative seconds only. New virtual clocks store an
     absolute deadline against the scenario's restored clock.
     """
-    delay = timer.deadline_s
-    if timer.virtual_deadline_s is not None:
-        delay = max(0.0, timer.virtual_deadline_s - runtime.scenario.clock_now_s())
     return await park_and_render(
         runtime=runtime,
         agent_id=timer.agent_id,
         termination=termination,
         arguments=ReadNotificationsArguments.model_validate(
-            {"wait_for": timer.wait_for.value, "timeout_s": delay}
+            {"wait_for": timer.wait_for.value, "timeout_s": timer.deadline_s}
         ),
-        restored_id=timer.wait_id,
+        restored_timer=timer,
     )

@@ -463,3 +463,26 @@ async def test_an_import_from_a_run_of_another_scenario_is_refused(
             knobs=None,
         )
     assert not (tmp_path / "runs").exists()
+
+
+async def test_import_rejects_a_legacy_seat_in_an_event_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sim_a, sim_b = await make_sources(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    log = sim_b / "smoke.jsonl"
+    header, rest = log.read_bytes().split(b"\n", 1)
+    started = orjson.loads(header)
+    del started["scenario_config"]["wait_protocol"]
+    log.write_bytes(orjson.dumps(started) + b"\n" + rest)
+    with pytest.raises(ValueError, match="same wait_protocol"):
+        await prepare_import(
+            sim_a=sim_a,
+            sim_b=sim_b,
+            tmp_path=tmp_path,
+            monkeypatch=monkeypatch,
+            after_round=1,
+            source_b_round_end=1,
+            provider=IMPORTED_PROVIDER,
+            knobs=None,
+        )
+    assert not (tmp_path / "runs").exists()

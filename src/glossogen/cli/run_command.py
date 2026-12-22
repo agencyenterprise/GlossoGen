@@ -258,7 +258,7 @@ def _build_run_config(
         if config[key] != value:
             raise SystemExit(
                 f"--resume requires the recorded {key}={value!r}, got {config[key]!r}. "
-                "Remove the override or fork the run to change wait settings."
+                "Remove the override or start a new run to change wait settings."
             )
 
     split = split_agent_overrides(config=config)

@@ -39,6 +39,7 @@ from glossogen.runtime.wait_registry import WaitRegistry
 from glossogen.runtime.world_context import RuntimeWorldContext
 from glossogen.scenario_contract.activity_notification import (
     DoneNotification,
+    NewInfoNotification,
     NewMessagesNotification,
 )
 from glossogen.scenario_contract.parked_wait import ParkedWait
@@ -91,6 +92,7 @@ class SimulationRuntime:
         self._channel_router = ChannelRouter(channels=channels)
         self._event_logger = event_logger
         self._agent_sessions = agent_sessions
+        self._retired_agents: set[str] = set()
         self._agent_tool_allowlists = agent_tool_allowlists
         self._world_context = world_context
         self._current_round = 1
@@ -173,6 +175,16 @@ class SimulationRuntime:
     def wait_registry(self) -> WaitRegistry:
         """The registry of parked agents, read by the game clock and the runner."""
         return self._wait_registry
+
+    def has_read_round_briefing(self, agent_id: str) -> bool:
+        """Check that this seat received and consumed the current round's briefing."""
+        if self._last_injected_rounds.get(agent_id) != self.current_round:
+            return False
+        session = self.resolve_session(agent_id=agent_id)
+        return not any(
+            isinstance(n, NewInfoNotification) and n.kind == "injection"
+            for n in session.pending_notifications()
+        )
 
     def parked_waits(self) -> dict[str, ParkedWait]:
         """Every parked agent's wait, by agent id."""
@@ -262,8 +274,16 @@ class SimulationRuntime:
         self._agent_configs_by_id[agent_id] = config
         self._token_counters.pop(agent_id, None)
 
+    def retire_agent(self, agent_id: str) -> None:
+        """Remove a runner from scheduling once, even when a swap starts its shutdown."""
+        if agent_id not in self._retired_agents:
+            self._retired_agents.add(agent_id)
+            self._scenario.on_agent_retired(agent_id=agent_id)
+
     def replace_agent_session(self, agent_id: str, session: AgentSession) -> None:
         """Swap the active ``AgentSession`` for an agent (used by mid-run swaps)."""
+        self._retired_agents.discard(agent_id)
+        self._last_injected_rounds.pop(agent_id, None)
         self._agent_sessions[agent_id] = session
 
     def get_agent_config(self, agent_id: str) -> AgentConfig:
@@ -677,8 +697,7 @@ class SimulationRuntime:
         Every agent is notified before any delivery is logged, so the briefings
         reach the agents at one point of the event loop and a scenario clock sees
         every agent woken at the same instant. Skips agents whose
-        ``_last_injected_rounds`` entry already covers this round (set during
-        resume).
+        briefing was already queued or restored from the recorded history.
         """
         for session in self._agent_sessions.values():
             session.start_phase()
@@ -687,7 +706,7 @@ class SimulationRuntime:
             already_injected_round = self._last_injected_rounds.get(agent_id, 0)
             if round_number <= already_injected_round:
                 logger.debug(
-                    "Skipping injection for %s round %d (already read up to round %d)",
+                    "Skipping injection for %s round %d (already injected up to round %d)",
                     agent_id,
                     round_number,
                     already_injected_round,
@@ -705,6 +724,7 @@ class SimulationRuntime:
                 text=injection_text,
                 event_driven=self._scenario.get_knobs().wait_protocol == "event",
             )
+            self._last_injected_rounds[agent_id] = round_number
             delivered.append((agent_id, injection_text))
         for agent_id, injection_text in delivered:
             await self._event_logger.log(

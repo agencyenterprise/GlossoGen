@@ -37,6 +37,8 @@ class NewInfoNotification(BaseModel):
     type: NotificationType = NotificationType.NEW_INFO
     text: str
     kind: Literal["injection", "world"] = Field(exclude=True)
+    source_round: int | None = Field(default=None, exclude=True)
+    """The round of a world update, which may still be queued after a new briefing."""
 
 
 class DoneNotification(BaseModel):

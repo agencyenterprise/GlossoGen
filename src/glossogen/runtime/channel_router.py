@@ -75,6 +75,13 @@ class ChannelRouter:
         start = channel.member_join_index.get(agent_id, 0)
         return list(full[start:])
 
+    def has_unread_messages(self, channel_id: str, agent_id: str, seen_count: int) -> bool:
+        """Check a queued alert against current membership and history visibility."""
+        if not self.validate_membership(agent_id=agent_id, channel_id=channel_id):
+            return False
+        joined = self._channels[channel_id].member_join_index.get(agent_id, 0)
+        return self.get_message_count(channel_id=channel_id) > max(joined, seen_count)
+
     def get_message_count(self, channel_id: str) -> int:
         """Return the number of messages in the given channel."""
         return len(self._messages[channel_id])

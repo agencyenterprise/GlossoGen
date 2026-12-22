@@ -18,6 +18,7 @@ from glossogen.models.event import (
 )
 from glossogen.run_storage.run_archive import recorded_wait_settings
 from glossogen.scenario_contract.recorded_scenario_rebuild import build_recorded_scenario
+from glossogen.scenario_contract.scenario_world import WorldContext
 from glossogen.scenarios.veyru.stabilization_judge import StabilizationJudgment
 from glossogen.testing.scenario_runtime import assert_no_agent_crashed, build_scenario
 from glossogen.testing.scripted_agent import EventGate, GatedTurn, ToolTurn
@@ -248,3 +249,49 @@ def test_old_recordings_keep_their_wait_contract_on_replay_and_resume(tmp_path: 
     restored = build_recorded_scenario(scenario_cls=type(scenario), scenario_config=config)
     assert restored.get_knobs().wait_protocol == "legacy"
     assert "timeout_s" in restored.read_notifications_description()
+
+
+async def test_a_finished_agent_gets_old_world_notices_marked_with_their_round(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = SmokeScenario(
+        knobs=SmokeKnobs(round_count=2, max_round_duration_seconds=45, model_overrides={})
+    )
+    world = scenario.get_world()
+    bind = world.bind_context
+    contexts: list[WorldContext] = []
+
+    def bind_context(context: WorldContext) -> None:
+        bind(context=context)
+        contexts.append(context)
+
+    async def announce(round_number: int, trigger: str) -> None:
+        _ = trigger
+        if round_number == 1:
+            await contexts[0].send_update_to_channel(channel_id="link", text="VEHICLE LOST")
+            await contexts[0].send_update_to_agent(agent_id=FIRST_AGENT_ID, text="Case closed")
+
+    monkeypatch.setattr(world, "bind_context", bind_context)
+    monkeypatch.setattr(scenario, "on_round_ended", announce)
+    result = await run_simulation(
+        scenario=scenario,
+        scripts={
+            FIRST_AGENT_ID: [READ, FINISH, READ, READ, FINISH],
+            SECOND_AGENT_ID: [READ, FINISH, FINISH],
+        },
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+        phase_timed_out=never_times_out,
+    )
+    assert_no_agent_crashed(result=result)
+    results = [
+        json.loads(event.result)
+        for event in result.of_type(event_type=ToolResultReceived)
+        if event.agent_id == FIRST_AGENT_ID
+    ]
+    assert "Round 2" in results[1]["text"]
+    assert [event["text"] for event in results[2:4]] == [
+        "Earlier update from round 1: VEHICLE LOST",
+        "Earlier update from round 1: Case closed",
+    ]
+    assert all(event["current_round"] == 2 for event in results[1:4])

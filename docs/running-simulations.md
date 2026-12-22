@@ -322,7 +322,9 @@ no wall-clock polling timer. Move a Box and Textcraft offer a positive
 
 Call `finish_round()` alone when done for now. A permitted incoming message
 wakes the recipient to respond while the task is open. A submitted answer
-remains locked. The next briefing takes priority over old notices.
+remains locked. The next briefing takes priority over old notices. Unread
+message alerts survive a phase change while their channels remain readable.
+World updates from earlier rounds identify their original round.
 
 The clock checks scenario outcomes first. A model or tool still working, a
 pending world event or an active virtual timer keeps the phase open unless

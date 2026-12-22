@@ -142,6 +142,8 @@ class ScenarioRuntimeHandle(Protocol):
 
     def drain_unread_channel_messages(self, agent_id: str) -> list[UnreadChannelMessages]: ...
 
+    def has_read_round_briefing(self, agent_id: str) -> bool: ...
+
     def parked_waits(self) -> dict[str, ParkedWait]: ...
 
     def running_agent_ids(self) -> frozenset[str]: ...
@@ -706,7 +708,11 @@ class ScenarioBase(ABC):
         ``wake.terminated`` is true the runner stops the agent after this result.
         """
         _ = agent_id
-        return render_default_notification(wake=wake, current_round=self.runtime.current_round)
+        return render_default_notification(
+            wake=wake,
+            current_round=self.runtime.current_round,
+            event_driven=self.get_knobs().wait_protocol == "event",
+        )
 
     def on_model_request_started(self, agent_id: str) -> None:
         """The runner is about to issue a model request for ``agent_id``. Default: nothing."""

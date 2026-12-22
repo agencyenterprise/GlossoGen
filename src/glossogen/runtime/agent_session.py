@@ -16,7 +16,6 @@ from glossogen.scenario_contract.activity_notification import (
     ActivityNotification,
     DoneNotification,
     NewInfoNotification,
-    NewMessagesNotification,
 )
 
 logger = logging.getLogger(__name__)
@@ -53,12 +52,11 @@ class AgentSession:
 
     def start_phase(self) -> None:
         """Release runners held at the phase boundary and reset channel observations."""
-        # Only a session that closed the previous phase has stale alerts.
-        # A new successor already has a notice for its readable channel history.
+        # Supersede the previous briefing only. The registry and inbox check
+        # channel read positions when they decide which messages are still new.
         if not self._phase_ready.is_set():
             self.discard_notifications(
-                discard=lambda n: isinstance(n, NewMessagesNotification)
-                or (isinstance(n, NewInfoNotification) and n.kind == "injection")
+                discard=lambda n: isinstance(n, NewInfoNotification) and n.kind == "injection"
             )
         self._phase_ready.set()
         self.begin_response(single_read=False)

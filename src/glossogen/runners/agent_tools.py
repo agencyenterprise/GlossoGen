@@ -182,7 +182,7 @@ def _bind(
                 runtime=runtime,
                 agent_id=agent_id,
                 arguments=ReadNotificationsArguments(),
-                restored_id=None,
+                restored_timer=None,
                 termination=termination,
             )
         return _model_content(result=result)

@@ -14,6 +14,7 @@ from glossogen.models.event import (
     ToolResultReceived,
     WaitRegistered,
 )
+from glossogen.scenario_contract.notification_delivery import Wake
 from glossogen.scenario_contract.platform_runner_prompts import DEADLOCK_NOTICE
 from glossogen.scenario_contract.scenario_tool import SCENARIO_TOOL_TIMEOUT_SECONDS
 from glossogen.scenarios.textcraft_shared_workspace.events import (
@@ -289,11 +290,12 @@ async def test_effects_follow_simulated_latency_not_arrival_order(
     # time; crafter_2 crafts at once. The scripted model answers both instantly.
     scripts: dict[str, list[ScriptedTurn]] = {
         "crafter_1": [
+            read(),
             send(text=long_message),
             act(command=second),
             finish(),
         ],
-        "crafter_2": [act(command=first), finish()],
+        "crafter_2": [read(), act(command=first), finish()],
     }
     result = await run(
         scenario=scenario, scripts=scripts, tmp_path=tmp_path, monkeypatch=monkeypatch
@@ -301,8 +303,9 @@ async def test_effects_follow_simulated_latency_not_arrival_order(
     releases = [
         e for e in result.of_type(event_type=WorkspaceRequestReleased) if e.agent_id == "crafter_1"
     ]
-    message_release, craft_release = releases[:2]
-    assert message_release.started_at_s == 0.0 and message_release.completed_at_s > 20.0
+    briefing_release, message_release, craft_release = releases[:3]
+    assert message_release.started_at_s == briefing_release.completed_at_s
+    assert message_release.completed_at_s > 20.0
     assert craft_release.started_at_s == message_release.completed_at_s
     actions = result.of_type(event_type=WorkspaceActionExecuted)
     assert [action.agent_id for action in actions] == ["crafter_2", "crafter_1"]
@@ -324,12 +327,12 @@ async def test_timed_crafts_overlap_across_agents_and_queue_within_one(
     scenario = build(preset_name="knobs_default", overrides=overrides)
     first, second = witness(scenario=scenario)
     scripts: dict[str, list[ScriptedTurn]] = {
-        "crafter_1": [act(command=first), act(command=second), finish()]
+        "crafter_1": [read(), act(command=first), act(command=second), finish()]
     }
     if split:
         scripts = {
-            "crafter_1": [act(command=first), finish()],
-            "crafter_2": [act(command=second), finish()],
+            "crafter_1": [read(), act(command=first), finish()],
+            "crafter_2": [read(), act(command=second), finish()],
         }
     result = await run(
         scenario=scenario, scripts=scripts, tmp_path=tmp_path, monkeypatch=monkeypatch
@@ -440,5 +443,57 @@ async def test_resume_continues_a_virtual_wait_without_an_extra_model_turn(
         phase_timed_out=never_times_out,
     )
     assert_no_agent_crashed(result=result)
-    assert resume_of(result=result, wait=timer).wake_reasons == ["timeout"]
+    resumed = resume_of(result=result, wait=timer)
+    assert resumed.wake_reasons == ["timeout"]
+    assert resumed.waited_seconds == pytest.approx(5.0)
     assert sum(w.wait_id == timer.wait_id for w in result.of_type(event_type=WaitRegistered)) == 1
+
+
+async def test_act_cannot_spend_the_next_task_pool_before_reading_the_card(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = build(preset_name="knobs_default", overrides={"round_count": 2})
+    next_task = scenario._tasks[1]  # pyright: ignore[reportPrivateUsage]
+    command = next_task.witness[0][1]
+    boundary = asyncio.Event()
+    original_read = scenario.read_notifications
+    original_end = scenario.on_round_ended
+
+    async def delayed_read(agent_id: str, wake: Wake) -> str:
+        result = await original_read(agent_id=agent_id, wake=wake)
+        if agent_id == "crafter_1":
+            await boundary.wait()
+        return result
+
+    async def close_round(round_number: int, trigger: str) -> None:
+        boundary.set()
+        await original_end(round_number=round_number, trigger=trigger)
+
+    monkeypatch.setattr(scenario, "read_notifications", delayed_read)
+    monkeypatch.setattr(scenario, "on_round_ended", close_round)
+    result = await run(
+        scenario=scenario,
+        scripts={
+            "crafter_1": [read(), act(command=command), read(), act(command=command), finish()],
+            "crafter_2": [
+                read(),
+                *[act(command=c) for c in witness(scenario=scenario)],
+                finish(),
+                finish(),
+            ],
+        },
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+    )
+    actions = [
+        event
+        for event in result.of_type(event_type=WorkspaceActionExecuted)
+        if event.round_number == 2
+    ]
+    assert len(actions) == 1 and actions[0].agent_id == "crafter_1"
+    replies = [
+        e.result
+        for e in result.of_type(event_type=ToolResultReceived)
+        if e.agent_id == "crafter_1" and e.tool_name == "act"
+    ]
+    assert "read_notifications()" in replies[0]

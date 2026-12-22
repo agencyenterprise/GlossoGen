@@ -739,6 +739,10 @@ class TextcraftSharedWorkspaceScenario(SimulationScenario):
         async with self._lock:
             if requested_round != runtime.current_round:
                 return "Round changed; use your new briefing."
+            if self._knobs.wait_protocol == "event" and not runtime.has_read_round_briefing(
+                agent_id=agent
+            ):
+                return "Call read_notifications() to read your current task before acting."
             record, observation = self.world.execute(agent=agent, command=command, timed=timed)
             self._note_virtual_terminal(round_number=requested_round)
             clock = self._clock

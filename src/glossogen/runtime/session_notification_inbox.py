@@ -34,8 +34,11 @@ class SessionNotificationInbox(NotificationInbox):
             fresh = [
                 channel_id
                 for channel_id in notification.channels
-                if self._channel_router.get_message_count(channel_id=channel_id)
-                > self._session.get_last_seen_count(channel_id=channel_id)
+                if self._channel_router.has_unread_messages(
+                    channel_id=channel_id,
+                    agent_id=self._session.agent_id,
+                    seen_count=self._session.get_last_seen_count(channel_id=channel_id),
+                )
             ]
             if not fresh:
                 continue

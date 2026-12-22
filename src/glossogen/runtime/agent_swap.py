@@ -86,6 +86,9 @@ async def execute_agent_swap(
         raise ValueError(f"No active session for agent_id={agent_id!r}")
     old_config = runtime.get_agent_config(agent_id=agent_id)
 
+    # Another runner may be held at the closed phase boundary. Retiring this
+    # seat releases its virtual response gate before we wait for it to exit.
+    runtime.retire_agent(agent_id=agent_id)
     await _drain_old_runner(agent_id=agent_id, old_session=old_session, old_task=old_task)
 
     # Channels the world has globally disabled (e.g. veyru postmortem after a

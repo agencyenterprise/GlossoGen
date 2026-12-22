@@ -49,18 +49,21 @@ class RuntimeWorldContext(WorldContext):
         ``WorldEventDelivered`` event is logged per delivered agent.
         """
         router = self.channel_router
+        round_number = self.get_current_round()
         member_ids = router.get_channel_member_ids(channel_id=channel_id)
         for agent_id in member_ids:
             session = self._agent_sessions.get(agent_id)
             if session is None:
                 continue
             session.push_notification(
-                notification=NewInfoNotification(text=text, kind="world"),
+                notification=NewInfoNotification(
+                    text=text, kind="world", source_round=round_number
+                ),
             )
             await self._event_logger.log(
                 event=WorldEventDelivered(
                     agent_id=agent_id,
-                    round_number=self.get_current_round(),
+                    round_number=round_number,
                     text=text,
                 )
             )
@@ -80,11 +83,14 @@ class RuntimeWorldContext(WorldContext):
         session = self._agent_sessions.get(agent_id)
         if session is None:
             return
-        session.push_notification(notification=NewInfoNotification(text=text, kind="world"))
+        round_number = self.get_current_round()
+        session.push_notification(
+            notification=NewInfoNotification(text=text, kind="world", source_round=round_number)
+        )
         await self._event_logger.log(
             event=WorldEventDelivered(
                 agent_id=agent_id,
-                round_number=self.get_current_round(),
+                round_number=round_number,
                 text=text,
             )
         )

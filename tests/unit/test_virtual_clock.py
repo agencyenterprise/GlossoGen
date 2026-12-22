@@ -210,7 +210,7 @@ async def test_registry_deadlines_and_waited_time_are_virtual():
     await settle()
     assert first.done() and not long_think.done()
     wait = registry.register(
-        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=30.0, restored_id=None
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=30.0, restored_timer=None
     )
     signal = await wait.future
     assert signal.reasons == [WakeReason.TIMEOUT]

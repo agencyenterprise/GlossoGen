@@ -606,3 +606,28 @@ async def test_a_fork_keeps_the_token_ids_its_source_recorded_before_the_boundar
         assert recorded_token_ids(events=merged_events, agent_id=agent_id) == recorded_token_ids(
             events=clone_events, agent_id=agent_id
         )
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_fork_cannot_change_the_recorded_wait_protocol(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, legacy: bool
+) -> None:
+    source = await make_source_run(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    requested = "legacy"
+    if legacy:
+        log = source / "smoke.jsonl"
+        header, rest = log.read_bytes().split(b"\n", 1)
+        started = orjson.loads(header)
+        del started["scenario_config"]["wait_protocol"]
+        log.write_bytes(orjson.dumps(started) + b"\n" + rest)
+        requested = "event"
+    with pytest.raises(ValueError, match="must retain the source wait_protocol"):
+        await prepare_fork(
+            source_dir=source,
+            tmp_path=tmp_path,
+            monkeypatch=monkeypatch,
+            after_round=1,
+            rounds_after=None,
+            knobs={"wait_protocol": requested},
+        )
+    assert not (tmp_path / "runs").exists()

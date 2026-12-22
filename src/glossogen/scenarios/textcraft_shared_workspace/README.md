@@ -67,6 +67,10 @@ the same total.
 | `read_notifications()` | free | Receive a briefing or wait for an event. An optional `timeout_s` uses virtual seconds when the virtual clock is enabled. |
 | `finish_round()` | free | Finish for now. An addressed message can wake a crafter before the next briefing. |
 
+In event mode a crafter must receive the current task card before calling
+`act`. A premature command leaves the depot and shared action pool untouched.
+A card received through `finish_round` also counts.
+
 A message reaches each recipient at most once, inside the next result that
 recipient receives, under a `NEW PUBLIC MESSAGES` header. Nobody polls a channel.
 

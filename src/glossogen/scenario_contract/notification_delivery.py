@@ -17,6 +17,7 @@ from glossogen.models.wait_for import WaitFor
 from glossogen.scenario_contract.activity_notification import (
     ActivityNotification,
     DoneNotification,
+    NewInfoNotification,
     NoActivityNotification,
     NotificationType,
 )
@@ -143,7 +144,7 @@ def _render_delivered(delivered: DeliveredNotification) -> str:
     return json.dumps(delivered.model_dump(mode="json"))
 
 
-def render_default_notification(wake: Wake, current_round: int) -> str:
+def render_default_notification(wake: Wake, current_round: int, event_driven: bool) -> str:
     """The platform's rendering: the oldest queued notification, as JSON.
 
     A release returns ``no_activity`` with the reason and leaves the queue
@@ -163,6 +164,14 @@ def render_default_notification(wake: Wake, current_round: int) -> str:
                 notification = DoneNotification(reason=wake.done_reason)
             else:
                 notification = NoActivityNotification(detail=NO_ACTIVITY_DETAIL)
+    if (
+        event_driven
+        and isinstance(notification, NewInfoNotification)
+        and notification.source_round is not None
+        and notification.source_round < current_round
+    ):
+        label = f"Earlier update from round {notification.source_round}"
+        notification = notification.model_copy(update={"text": f"{label}: {notification.text}"})
     return _render_delivered(
         delivered=delivered_notification(
             notification=notification,

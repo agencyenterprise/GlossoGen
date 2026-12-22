@@ -797,6 +797,14 @@ def build_fork_run_config(
     )
     if knobs is not None:
         merged_scenario_config.update(knobs)
+    # Reconstructed histories include the original system prompt. Its wait
+    # instructions must still match the tools offered by the resumed runner.
+    protocol = source_scenario_config.get("wait_protocol", "legacy")
+    if merged_scenario_config.get("wait_protocol", "legacy") != protocol:
+        raise ValueError(
+            f"A fork must retain the source wait_protocol={protocol!r}. "
+            "Start a new run to change the wait protocol."
+        )
     rounds_after_swap = resolve_rounds_after(
         after_round=after_round,
         rounds_after=rounds_after,

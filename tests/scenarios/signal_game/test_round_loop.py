@@ -1006,3 +1006,26 @@ def test_the_word_preset_fits_any_spelled_word_in_one_move_call() -> None:
 
     walk_to_a_corner = 2 * (knobs.grid_size - 1)
     assert max(spelled(word) for word in WORDS) + walk_to_a_corner <= knobs.max_moves_per_call
+
+
+@pytest.mark.parametrize("protocol", ["legacy", "event"])
+async def test_end_round_directs_players_to_the_closing_wait(
+    protocol: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = build(
+        preset_name="knobs_default", overrides={**ONE_ROUND, "wait_protocol": protocol}
+    )
+    wait = wait_for_next_round()
+    instruction = "finish_round()"
+    if protocol == "legacy":
+        wait = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
+        instruction = "read_notifications(wait_for='next_round')"
+    result = await play(
+        scenario=scenario,
+        scripts={agent: [read(), end_round(), wait] for agent in (PLAYER_A, PLAYER_B)},
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+    )
+    for agent in (PLAYER_A, PLAYER_B):
+        [receipt] = results_for(result=result, agent_id=agent, tool_name="end_round")
+        assert f"Call {instruction} for the next briefing." in receipt

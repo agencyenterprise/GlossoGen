@@ -161,6 +161,14 @@ async def prepare_cross_run_replace_agent_run(
             f"source runs are {source_a_first_event.scenario_name!r}"
         )
 
+    protocol_a = source_a_first_event.scenario_config.get("wait_protocol", "legacy")
+    protocol_b = source_b_first_event.scenario_config.get("wait_protocol", "legacy")
+    if protocol_a != protocol_b:
+        raise ValueError(
+            f"Cross-run replacement requires the same wait_protocol in both sources. "
+            f"Source A uses {protocol_a!r} and source B uses {protocol_b!r}."
+        )
+
     boundary = resolve_fork_boundary(
         events=source_a_events,
         after_round=request.after_round,

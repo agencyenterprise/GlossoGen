@@ -6,6 +6,11 @@ imported from another run, or the same team under different knobs. One more
 flow starts a new run in which chosen agents begin with histories from an earlier
 run. The earlier run can be a run of another scenario.
 
+Forks retain the source run’s `wait_protocol` because the agents keep their
+original system prompts. Cross-run replacement requires both sources to use
+the same protocol. Runs recorded before this setting existed use `legacy`.
+Start a new run to change protocols.
+
 Every fork cuts at the *end* of a round: `--after-round N` keeps rounds 1..N
 complete, verdict and postmortem included, and the new run plays round N+1
 onward.

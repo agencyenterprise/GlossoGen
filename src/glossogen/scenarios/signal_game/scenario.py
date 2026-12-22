@@ -789,11 +789,14 @@ class SignalGameScenario(SimulationScenario):
                         reasoning=reasoning,
                     )
                 )
+                closing_wait = "finish_round()"
+                if self._knobs.wait_protocol == "legacy":
+                    closing_wait = "read_notifications(wait_for='next_round')"
                 view = self._board_view(
                     agent_id=agent_id,
                     result=(
                         f"You finished round {round_number} (#{entry.sequence}). Call "
-                        "read_notifications() for the next briefing."
+                        f"{closing_wait} for the next briefing."
                     ),
                 )
             self._wake_partner_of(agent_id=agent_id)

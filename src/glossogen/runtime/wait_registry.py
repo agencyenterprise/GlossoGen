@@ -24,6 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import NamedTuple
 
+from glossogen.models.event import WaitRegistered
 from glossogen.models.wait_for import WaitFor
 from glossogen.runtime.agent_session import AgentSession
 from glossogen.runtime.channel_router import ChannelRouter
@@ -86,12 +87,15 @@ def is_stale_message_notice(
     session: AgentSession,
     channel_router: ChannelRouter,
 ) -> bool:
-    """True for a new-messages notice whose every channel the agent has already read."""
+    """True when no channel in this notice has unread history the agent can access."""
     if not isinstance(notification, NewMessagesNotification):
         return False
-    return all(
-        channel_router.get_message_count(channel_id=channel_id)
-        <= session.get_last_seen_count(channel_id=channel_id)
+    return not any(
+        channel_router.has_unread_messages(
+            channel_id=channel_id,
+            agent_id=session.agent_id,
+            seen_count=session.get_last_seen_count(channel_id=channel_id),
+        )
         for channel_id in notification.channels
     )
 
@@ -150,7 +154,7 @@ class WaitRegistry:
         agent_id: str,
         wait_for: WaitFor,
         deadline_s: float | None,
-        restored_id: str | None,
+        restored_timer: WaitRegistered | None,
     ) -> RegisteredWait:
         """Park ``agent_id`` until a condition of ``wait_for`` holds or ``deadline_s`` passes.
 
@@ -171,13 +175,28 @@ class WaitRegistry:
             timeout_s=deadline_s,
             default_any_timeout_s=self._default_any_timeout_s(),
         )
+        now = self._clock()
+        registered_at = now
+        timer_delay = deadline_s
+        if restored_timer is None:
+            wait_id = f"wait-{next(self._wait_ids)}"
+        else:
+            wait_id = restored_timer.wait_id
+            if (
+                restored_timer.virtual_deadline_s is not None
+                and restored_timer.deadline_s is not None
+            ):
+                # Keep the original start for the logged duration and the
+                # scenario's wake, but arm only the unelapsed part of the wait.
+                registered_at = restored_timer.virtual_deadline_s - restored_timer.deadline_s
+                timer_delay = max(0.0, restored_timer.virtual_deadline_s - now)
         wait = RegisteredWait(
             explicit_timeout=explicit_timeout,
-            wait_id=restored_id or f"wait-{next(self._wait_ids)}",
+            wait_id=wait_id,
             agent_id=agent_id,
             wait_for=wait_for,
             deadline_s=deadline_s,
-            registered_at=self._clock(),
+            registered_at=registered_at,
             future=asyncio.get_running_loop().create_future(),
             cancel_timer=None,
             parked=False,
@@ -194,10 +213,10 @@ class WaitRegistry:
         # clock may advance once an agent parks, and the deadline has to be on
         # the clock before that. A clock that fires the timer from inside the
         # arming call resumes the wait at once, and then nothing parked.
-        if deadline_s is not None:
+        if timer_delay is not None:
             cancel_timer = self._schedule_wait_timeout(
                 agent_id,
-                deadline_s,
+                timer_delay,
                 lambda: self._resume(wait=wait, reasons=[WakeReason.TIMEOUT], release_detail=""),
             )
             if wait.future.done():
