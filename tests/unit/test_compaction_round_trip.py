@@ -25,6 +25,7 @@ from glossogen.runners.pydantic_ai_runner import (
     PydanticAIRunner,
 )
 from glossogen.runners.token_id_log import TokenIdLog
+from glossogen.runtime.agent_session import AgentSession
 from glossogen.runtime.event_bus import EventBus
 from glossogen.runtime.event_logger import EventLogger
 from glossogen.scenario_contract.platform_runner_prompts import platform_runner_prompts
@@ -154,7 +155,7 @@ async def test_stream_logging_records_compaction_identifiers_and_details(tmp_pat
         PartStartEvent(index=1, part=TextPart(content="continued")),
     ]:
         runner._process_stream_event(  # pyright: ignore[reportPrivateUsage]
-            agent_id=_AGENT,
+            session=AgentSession(agent_id=_AGENT),
             event=event,
             state=state,
             event_logger=event_logger,
@@ -206,7 +207,7 @@ async def test_compaction_is_logged_after_the_response_that_preceded_it(
         PartStartEvent(index=1, part=TextPart(content="continued")),
     ]:
         runner._process_stream_event(  # pyright: ignore[reportPrivateUsage]
-            agent_id=_AGENT,
+            session=AgentSession(agent_id=_AGENT),
             event=event,
             state=state,
             event_logger=event_logger,

@@ -18,7 +18,7 @@ from pydantic import BaseModel, ValidationError
 from pydantic_ai import RunContext, Tool
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 
-from glossogen.models.event import AgentResumed, RunStatus, WaitRegistered
+from glossogen.models.event import AgentResumed, RunStatus, ToolResultReceived, WaitRegistered
 from glossogen.models.read_notifications_schema import (
     FINISH_DESCRIPTION,
     FINISH_ROUND_TOOL_NAME,
@@ -31,6 +31,7 @@ from glossogen.models.read_notifications_schema import (
     read_notifications_tool_definition,
 )
 from glossogen.models.tool_definition import RecordedToolDefinition
+from glossogen.run_replay.message_rewind import PendingTimer
 from glossogen.runtime.session_notification_inbox import SessionNotificationInbox
 from glossogen.runtime.simulation_state import SimulationRuntime
 from glossogen.scenario_contract.notification_delivery import Wake, render_parallel_rejection
@@ -168,15 +169,18 @@ async def park_and_render(
     agent_id: str,
     arguments: ReadNotificationsArguments,
     termination: RunTermination,
-    restored_timer: WaitRegistered | None,
+    restored_timer: PendingTimer | None,
 ) -> str:
     """Park the agent, wait for its wake, and return the scenario's rendering of it."""
     registry = runtime.wait_registry
+    registration = None
+    if restored_timer is not None:
+        registration = restored_timer.wait
     wait = registry.register(
         agent_id=agent_id,
         wait_for=arguments.wait_kind,
         deadline_s=arguments.timeout_s,
-        restored_timer=restored_timer,
+        restored_timer=registration,
     )
     try:
         if restored_timer is None:
@@ -212,6 +216,21 @@ async def park_and_render(
         release_detail=signal.release_detail,
     )
     rendered = await runtime.scenario.read_notifications(agent_id=agent_id, wake=wake)
+    if restored_timer is not None:
+        # No live pydantic-ai tool invocation remains to log this return.
+        # Persist it before closing the wait so a second resume can replay it.
+        call = restored_timer.call
+        await runtime.event_logger.log(
+            event=ToolResultReceived(
+                agent_id=agent_id,
+                round_number=runtime.current_round,
+                call_id=call.call_id,
+                tool_name=call.tool_name,
+                arguments=call.arguments,
+                result=rendered,
+                channel_read_counts=session.channel_read_counts(),
+            )
+        )
     await runtime.event_logger.log(
         event=AgentResumed(
             agent_id=agent_id,
@@ -228,7 +247,7 @@ async def park_and_render(
 
 
 async def resume_timer(
-    runtime: SimulationRuntime, timer: WaitRegistered, termination: RunTermination
+    runtime: SimulationRuntime, timer: PendingTimer, termination: RunTermination
 ) -> str:
     """Continue an interrupted timer before the runner makes its next request.
 
@@ -237,10 +256,10 @@ async def resume_timer(
     """
     return await park_and_render(
         runtime=runtime,
-        agent_id=timer.agent_id,
+        agent_id=timer.wait.agent_id,
         termination=termination,
         arguments=ReadNotificationsArguments.model_validate(
-            {"wait_for": timer.wait_for.value, "timeout_s": timer.deadline_s}
+            {"wait_for": timer.wait.wait_for.value, "timeout_s": timer.wait.deadline_s}
         ),
         restored_timer=timer,
     )

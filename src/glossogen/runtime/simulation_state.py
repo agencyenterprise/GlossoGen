@@ -726,6 +726,10 @@ class SimulationRuntime:
             )
             self._last_injected_rounds[agent_id] = round_number
             delivered.append((agent_id, injection_text))
+        await self._log_injections(round_number=round_number, delivered=delivered)
+
+    async def _log_injections(self, round_number: int, delivered: list[tuple[str, str]]) -> None:
+        """Write deliveries only after every session has its briefing queued."""
         for agent_id, injection_text in delivered:
             await self._event_logger.log(
                 event=InjectionDelivered(
@@ -748,6 +752,7 @@ class SimulationRuntime:
         self._scenario.on_postmortem_started(round_number=round_number)
         for session in self._agent_sessions.values():
             session.start_phase()
+        delivered: list[tuple[str, str]] = []
         logger.info("Postmortem started for round %d", round_number)
 
         for agent_id, session in self._agent_sessions.items():
@@ -762,15 +767,5 @@ class SimulationRuntime:
                 text=injection_text,
                 event_driven=self._scenario.get_knobs().wait_protocol == "event",
             )
-            await self._event_logger.log(
-                event=InjectionDelivered(
-                    agent_id=agent_id,
-                    round_number=round_number,
-                    text=injection_text,
-                ),
-            )
-            logger.debug(
-                "Postmortem injection delivered to %s for round %d",
-                agent_id,
-                round_number,
-            )
+            delivered.append((agent_id, injection_text))
+        await self._log_injections(round_number=round_number, delivered=delivered)

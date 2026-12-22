@@ -7,11 +7,12 @@ from typing import Any
 import pytest
 
 from glossogen.llm.token_counter import TokenCounter
+from glossogen.models.event import InjectionDelivered, SimulationEvent
 from glossogen.models.mcp_responses import SendStatus
 from glossogen.runtime.agent_session import AgentSession
 from glossogen.runtime.simulation_state import SimulationRuntime
 from glossogen.runtime.world_context import RuntimeWorldContext
-from glossogen.scenario_contract.activity_notification import DoneNotification
+from glossogen.scenario_contract.activity_notification import DoneNotification, NewInfoNotification
 from glossogen.testing.scenario_runtime import build_scenario
 
 
@@ -75,6 +76,35 @@ async def _runtime(
     scenario.bind_runtime(runtime=runtime)
     await scenario.on_round_advanced(round_number=1)
     return runtime
+
+
+@pytest.mark.asyncio
+async def test_postmortem_queues_all_briefings_before_logging_the_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runtime = await _runtime(monkeypatch=monkeypatch, counter=BlockingCounter())
+    sessions = runtime.agent_sessions
+    assert len(sessions) > 1
+    for session in sessions.values():
+        session.close_phase()
+    delivered: list[str] = []
+
+    async def check_delivery(event: SimulationEvent) -> None:
+        if isinstance(event, InjectionDelivered):
+            delivered.append(event.agent_id)
+            for agent_id, session in sessions.items():
+                assert any(
+                    isinstance(n, NewInfoNotification) and n.text == f"1 {agent_id}"
+                    for n in session.pending_notifications()
+                )
+
+    def briefing(round_number: int, agent_id: str) -> str:
+        return f"{round_number} {agent_id}"
+
+    monkeypatch.setattr(runtime.event_logger, "log", check_delivery)
+    monkeypatch.setattr(runtime.scenario, "get_postmortem_injection", briefing)
+    await runtime.deliver_postmortem_injections(round_number=1)
+    assert set(delivered) == set(sessions)
 
 
 @pytest.mark.asyncio

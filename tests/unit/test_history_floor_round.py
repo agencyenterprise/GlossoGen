@@ -14,6 +14,7 @@ import orjson
 import pytest
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 
+from glossogen.models.channel_visibility import ChannelVisibilityFromRound
 from glossogen.models.event import (
     LLMResponseReceived,
     SimulationEvent,
@@ -114,6 +115,73 @@ def _surviving_call_ids(history_floor_round: int | None) -> set[str]:
         for part in message.parts
         if isinstance(part, ToolCallPart)
     }
+
+
+@pytest.mark.parametrize("orphan", [False, True])
+def test_a_parked_read_of_a_visible_channel_still_windows_the_briefing(orphan: bool) -> None:
+    start = datetime(2026, 10, 1, tzinfo=UTC)
+    events: list[SimulationEvent] = [
+        SimulationStarted(
+            round_number=0,
+            timestamp=start,
+            run_id="smoke/1",
+            scenario_name="smoke",
+            scenario_description="",
+            channel_ids=["a", "b"],
+            scenario_config={},
+            provider="anthropic",
+        )
+    ]
+    args = {"channel_id": "a", "last_n": 10}
+    for call_id, result in [
+        ("read", '{"messages": [], "current_round": 2}'),
+        ("park", '{"type":"new_info","text":"round two briefing","current_round":2}'),
+    ]:
+        call = ToolCallRequest(call_id=call_id, tool_name="read_channel", arguments=args)
+        events.extend(
+            [
+                ToolCallInvoked(agent_id=_AGENT, round_number=2, **call.model_dump()),
+                ToolResultReceived(
+                    agent_id=_AGENT, round_number=2, result=result, **call.model_dump()
+                ),
+            ]
+        )
+        if not orphan:
+            events.append(
+                LLMResponseReceived(
+                    agent_id=_AGENT,
+                    round_number=2,
+                    text="",
+                    tool_calls=[call],
+                    stop_reason=StopReason.TOOL_USE,
+                    usage=TokenUsage(
+                        input_tokens=1,
+                        output_tokens=1,
+                        cache_read_input_tokens=0,
+                        cache_creation_input_tokens=0,
+                    ),
+                )
+            )
+    history = build_message_history(
+        events=events,
+        agent_id=_AGENT,
+        system_prompt="play",
+        runner_prompts=platform_runner_prompts(role_name="player"),
+        target_timestamp=events[-1].timestamp,
+        cutoff_round=None,
+        tool_calls_only=True,
+        channel_visibility={"b": ChannelVisibilityFromRound(round_floor=3)},
+        history_floor_round=None,
+        filter_below_round=None,
+        split_parallel_tool_calls=False,
+    )
+    assert [
+        part.tool_call_id
+        for message in history
+        if isinstance(message, ModelResponse)
+        for part in message.parts
+        if isinstance(part, ToolCallPart)
+    ] == ["read"]
 
 
 def test_a_seat_with_no_channels_keeps_only_calls_from_the_floor_round_on() -> None:

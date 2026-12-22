@@ -95,6 +95,7 @@ async def plan_seat(*, source_run_dir: Path, source_round_end: int | None) -> Hi
             source_round_end=source_round_end,
         ),
         seat_ids=[FIRST_AGENT_ID, SECOND_AGENT_ID],
+        wait_protocol="event",
     )
 
 
@@ -452,6 +453,30 @@ async def test_a_source_that_was_stopped_keeps_only_rounds_it_completed(
     assert plan.source_round_end == 1
 
 
+async def test_history_transfer_requires_compatible_wait_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = await make_source(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    path = event_log_path(run_dir=source, scenario_name=SCENARIO_NAME)
+    lines = path.read_bytes().splitlines()
+    header = orjson.loads(lines[0])
+    del header["scenario_config"]["wait_protocol"]
+    lines[0] = orjson.dumps(header)
+    path.write_bytes(b"\n".join(lines) + b"\n")
+    with pytest.raises(ValueError, match="wait_protocol.*legacy.*event"):
+        await plan_seat(source_run_dir=source, source_round_end=1)
+    await plan_history_transfer(
+        request=HistoryTransferRequest(
+            source_run_dir=source,
+            source_scenario_name=SCENARIO_NAME,
+            seat_sources={SEAT_ID: SOURCE_AGENT_ID},
+            source_round_end=1,
+        ),
+        seat_ids=[SEAT_ID],
+        wait_protocol="legacy",
+    )
+
+
 async def test_a_cut_before_the_last_round_leaves_out_the_next_rounds_results(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -531,6 +556,7 @@ async def test_a_transfer_the_source_cannot_support_is_refused(
                 source_round_end=source_round_end,
             ),
             seat_ids=[FIRST_AGENT_ID, SECOND_AGENT_ID],
+            wait_protocol="event",
         )
 
 
@@ -551,4 +577,5 @@ async def test_a_source_of_another_scenario_than_named_is_refused(
                 source_round_end=1,
             ),
             seat_ids=[FIRST_AGENT_ID, SECOND_AGENT_ID],
+            wait_protocol="event",
         )

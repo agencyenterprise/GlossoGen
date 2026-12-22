@@ -369,25 +369,21 @@ class AutonomousSupervisor:
             for agent_id, session in agent_sessions.items():
                 has_history = bool(self._resume_state.agent_message_histories.get(agent_id))
                 was_replaced = agent_id in replaced_ids
-                # Mark channels as seen for agents that either had prior
-                # conversation history (plain --resume) or whose channel view
-                # was just wiped (replace-agent). Agents in neither bucket —
-                # e.g. all agents on a fork — should see restored messages as
-                # new so they don't silently skip them on resume.
-                if has_history or was_replaced:
-                    for ch_id in runtime.channel_router.get_agent_channel_ids(
-                        agent_id=agent_id,
-                    ):
-                        session.set_last_seen_count(
-                            channel_id=ch_id,
-                            count=runtime.channel_router.get_message_count(
-                                channel_id=ch_id,
-                            ),
-                        )
+                # Replacements start at the end of their new channel view.
+                # Other returning agents still need alerts for unread messages.
+                if not has_history and not was_replaced:
+                    continue
+                positions = self._resume_state.channel_read_counts.get(agent_id, {})
+                for ch_id in runtime.channel_router.get_agent_channel_ids(agent_id=agent_id):
+                    count = runtime.channel_router.get_message_count(channel_id=ch_id)
+                    if not was_replaced:
+                        count = min(count, positions.get(ch_id, 0))
+                    session.set_last_seen_count(channel_id=ch_id, count=count)
             runtime.wait_registry.continue_ids(count=self._resume_state.wait_count)
             for timer in self._resume_state.pending_timers:
-                if timer.agent_id not in replaced_ids and timer.agent_id in agent_sessions:
-                    agent_sessions[timer.agent_id].restored_timer = timer
+                agent_id = timer.wait.agent_id
+                if agent_id not in replaced_ids and agent_id in agent_sessions:
+                    agent_sessions[agent_id].restored_timer = timer
             start_round = self._resume_state.round_number
             if self._resume_state.enter_round_by_advancing:
                 start_round += 1

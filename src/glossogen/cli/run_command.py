@@ -365,6 +365,7 @@ async def _run_simulation(
         try:
             history_transfer_plan = await plan_history_transfer(
                 request=history_transfer,
+                wait_protocol=scenario.get_knobs().wait_protocol,
                 seat_ids=[
                     role.agent_id
                     for role in scenario.get_agent_roles(knobs=scenario.get_scenario_config())

@@ -7,13 +7,18 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic_ai.messages import ModelRequest, ToolReturnPart
 
 from glossogen.models.event import (
     AgentResumed,
     DeadlockRecovery,
+    LLMResponseReceived,
+    RoundAdvanced,
     ToolResultReceived,
     WaitRegistered,
 )
+from glossogen.run_replay.message_rewind import build_rewind_state_from_log_end
+from glossogen.runtime.agent_session import AgentSession
 from glossogen.scenario_contract.notification_delivery import Wake
 from glossogen.scenario_contract.platform_runner_prompts import DEADLOCK_NOTICE
 from glossogen.scenario_contract.scenario_tool import SCENARIO_TOOL_TIMEOUT_SECONDS
@@ -446,6 +451,31 @@ async def test_resume_continues_a_virtual_wait_without_an_extra_model_turn(
     resumed = resume_of(result=result, wait=timer)
     assert resumed.wake_reasons == ["timeout"]
     assert resumed.waited_seconds == pytest.approx(5.0)
+    call = next(
+        c
+        for c in result.tool_calls(tool_name="read_notifications")
+        if c.arguments.get("timeout_s") == 5
+    )
+    returns = [
+        e for e in result.of_type(event_type=ToolResultReceived) if e.call_id == call.call_id
+    ]
+    assert len(returns) == 1
+    wake = json.loads(returns[0].result)
+    assert wake["wake_reasons"] == ["timeout"]
+    assert wake["workspace"]
+    # Even a second interruption immediately after the tool result must
+    # preserve that wake and must not start the same timer again.
+    state = build_rewind_state_from_log_end(
+        events=result.events[: result.events.index(returns[0]) + 1], agent_filters={}
+    )
+    assert not state.pending_timers
+    assert [
+        part.content
+        for message in state.agent_message_histories[call.agent_id]
+        if isinstance(message, ModelRequest)
+        for part in message.parts
+        if isinstance(part, ToolReturnPart) and part.tool_call_id == call.call_id
+    ] == [returns[0].result]
     assert sum(w.wait_id == timer.wait_id for w in result.of_type(event_type=WaitRegistered)) == 1
 
 
@@ -456,6 +486,15 @@ async def test_act_cannot_spend_the_next_task_pool_before_reading_the_card(
     next_task = scenario._tasks[1]  # pyright: ignore[reportPrivateUsage]
     command = next_task.witness[0][1]
     boundary = asyncio.Event()
+    held = asyncio.Event()
+    original_wait = AgentSession.wait_for_phase
+
+    async def wait_for_phase(self: AgentSession) -> None:
+        if self.agent_id == "crafter_1" and boundary.is_set():
+            held.set()
+        await original_wait(self)
+
+    monkeypatch.setattr(AgentSession, "wait_for_phase", wait_for_phase)
     original_read = scenario.read_notifications
     original_end = scenario.on_round_ended
 
@@ -467,6 +506,7 @@ async def test_act_cannot_spend_the_next_task_pool_before_reading_the_card(
 
     async def close_round(round_number: int, trigger: str) -> None:
         boundary.set()
+        await held.wait()
         await original_end(round_number=round_number, trigger=trigger)
 
     monkeypatch.setattr(scenario, "read_notifications", delayed_read)
@@ -497,3 +537,12 @@ async def test_act_cannot_spend_the_next_task_pool_before_reading_the_card(
         if e.agent_id == "crafter_1" and e.tool_name == "act"
     ]
     assert "read_notifications()" in replies[0]
+    response = next(
+        event
+        for event in result.of_type(event_type=LLMResponseReceived)
+        if event.agent_id == "crafter_1"
+    )
+    assert response.tool_calls[0].tool_name == "read_notifications"
+    assert result.events.index(response) < result.first_index(
+        event_type=RoundAdvanced, round_number=2
+    )

@@ -210,6 +210,8 @@ class ToolResultReceived(EventBase):
     call_id: str
     arguments: dict[str, Any]
     result: str
+    channel_read_counts: dict[str, int] | None = Field(default=None, exclude_if=_is_unset)
+    """Read positions at delivery, including channels a scenario rendered inline."""
     images: list[ToolResultImage] = Field(
         default_factory=list[ToolResultImage], exclude_if=lambda images: not images
     )

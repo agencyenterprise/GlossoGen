@@ -42,6 +42,7 @@ from glossogen.runners.pydantic_ai_runner import (
     PydanticAIRunner,
 )
 from glossogen.runners.token_id_log import TokenIdLog
+from glossogen.runtime.agent_session import AgentSession
 from glossogen.runtime.event_bus import EventBus
 from glossogen.runtime.event_logger import EventLogger
 from glossogen.scenario_contract.platform_runner_prompts import platform_runner_prompts
@@ -211,7 +212,7 @@ async def test_stream_records_each_part_with_the_identifiers_it_receives(tmp_pat
     ]
     for event in stream:
         runner._process_stream_event(  # pyright: ignore[reportPrivateUsage]
-            agent_id=_AGENT,
+            session=AgentSession(agent_id=_AGENT),
             event=event,
             state=state,
             event_logger=event_logger,

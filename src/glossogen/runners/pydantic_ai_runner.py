@@ -78,6 +78,7 @@ from glossogen.runners.read_notifications_tool import RunTermination, resume_tim
 from glossogen.runners.token_id_log import TokenIdLog
 from glossogen.runtime.agent_run_result import AgentRunResult
 from glossogen.runtime.agent_runner import AgentRunner
+from glossogen.runtime.agent_session import AgentSession
 from glossogen.runtime.event_bus import EventBus
 from glossogen.runtime.event_logger import EventLogger
 from glossogen.runtime.simulation_state import SimulationRuntime
@@ -411,7 +412,6 @@ async def _run_agent_call(
     record_usage: Callable[[RunUsage], None],
     non_streaming_model_requests: bool,
     state: _StreamingState,
-    flush_inter_call_response: Callable[[], None],
     before_model_request: Callable[[], Awaitable[bool]],
     gate_model_response: Callable[[ModelResponse], Awaitable[None]],
 ) -> PydanticAIAgentRunResult[str] | None:
@@ -444,7 +444,7 @@ async def _run_agent_call(
     ``before_model_request`` runs as each model request is issued, and
     ``gate_model_response`` is awaited once per response before anything the
     response asked for runs. A response whose tool calls are still accumulated
-    in ``state`` is logged with ``flush_inter_call_response`` before the next
+    in ``state`` is logged by ``before_model_request`` before the next
     request, so each model response is one ``LLMResponseReceived``, including
     consecutive responses that hold only tool calls.
     """
@@ -466,11 +466,7 @@ async def _run_agent_call(
                     await gate_model_response(node.model_response)
                 if Agent.is_model_request_node(node):
                     if not await before_model_request():
-                        # Leave this response to _close_cycle so the final
-                        # usage and tool call stay together in the log.
                         return None
-                    if state.accumulated_tool_calls:
-                        flush_inter_call_response()
                     checkpoint.save_pending_request(
                         history=agent_run.all_messages(),
                         request=node.request,
@@ -643,16 +639,6 @@ class PydanticAIRunner(AgentRunner):
                 session.restored_timer = None
                 checkpoint = _RunCheckpoint(messages=message_history, prompt=wake)
 
-            async def _before_model_request() -> bool:
-                if knobs.wait_protocol == "event":
-                    await session.wait_for_phase()
-                    if session.terminated:
-                        termination.set(reason=session.done_reason)
-                        if runner_prompts.closing is None:
-                            return False
-                runtime.scenario.on_model_request_started(agent_id=agent_id)
-                return True
-
             async def _gate_model_response(response: ModelResponse) -> None:
                 session.begin_response(
                     single_read=(
@@ -687,7 +673,7 @@ class PydanticAIRunner(AgentRunner):
                     """
                     async for event in event_stream:
                         self._process_stream_event(
-                            agent_id=agent_id,
+                            session=session,
                             event=event,
                             state=captured_state,
                             event_logger=event_logger,
@@ -715,16 +701,32 @@ class PydanticAIRunner(AgentRunner):
                     checkpoint.prompt,
                 )
 
-                def _flush_inter_call_response() -> None:
-                    """Close out a prior tool_use response when the next model request begins."""
-                    self._flush_response_block(
-                        agent_id=agent_id,
-                        state=captured_state,
-                        event_logger=event_logger,
-                        stop_reason=StopReason.TOOL_USE,
-                        round_number=runtime.current_round,
-                        usage=None,
+                async def _before_model_request() -> bool:
+                    # A phase hold may outlive a history cut or a crash. Log the
+                    # completed response before parking. On termination _close_cycle
+                    # keeps the last tool call together with the final usage.
+                    defer_to_close = (
+                        knobs.wait_protocol == "event"
+                        and session.terminated
+                        and runner_prompts.closing is None
                     )
+                    if captured_state.accumulated_tool_calls and not defer_to_close:
+                        self._flush_response_block(
+                            agent_id=agent_id,
+                            state=captured_state,
+                            event_logger=event_logger,
+                            stop_reason=StopReason.TOOL_USE,
+                            round_number=runtime.current_round,
+                            usage=None,
+                        )
+                    if knobs.wait_protocol == "event":
+                        await session.wait_for_phase()
+                        if session.terminated:
+                            termination.set(reason=session.done_reason)
+                            if runner_prompts.closing is None:
+                                return False
+                    runtime.scenario.on_model_request_started(agent_id=agent_id)
+                    return True
 
                 cycle_succeeded = False
                 result: PydanticAIAgentRunResult[str] | None = None
@@ -737,7 +739,6 @@ class PydanticAIRunner(AgentRunner):
                             record_usage=_record_usage,
                             non_streaming_model_requests=non_streaming_model_requests,
                             state=captured_state,
-                            flush_inter_call_response=_flush_inter_call_response,
                             before_model_request=_before_model_request,
                             gate_model_response=_gate_model_response,
                         )
@@ -1193,7 +1194,7 @@ class PydanticAIRunner(AgentRunner):
 
     def _process_stream_event(
         self,
-        agent_id: str,
+        session: AgentSession,
         event: AgentStreamEvent,
         state: _StreamingState,
         event_logger: EventLogger,
@@ -1213,6 +1214,7 @@ class PydanticAIRunner(AgentRunner):
           the run is over for the agent is ``RunTermination``'s, set by the
           ``read_notifications`` tool, not read from the result here.
         """
+        agent_id = session.agent_id
         if isinstance(event, PartStartEvent):
             logger.debug(
                 "Agent %s PartStart index=%d part_type=%s",
@@ -1346,6 +1348,7 @@ class PydanticAIRunner(AgentRunner):
                             arguments=matched.arguments,
                             result=result_content,
                             images=recorded.images,
+                            channel_read_counts=session.channel_read_counts(),
                             round_number=round_number,
                         )
                     )

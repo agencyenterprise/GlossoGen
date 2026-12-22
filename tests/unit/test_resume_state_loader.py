@@ -87,6 +87,7 @@ def _state(round_number: int) -> RewindState:
             "side": [],
         },
         injected_rounds={},
+        channel_read_counts={},
         scenario_name="smoke",
         scenario_config={"round_count": 3},
         agent_registrations=[],

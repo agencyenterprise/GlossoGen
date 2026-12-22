@@ -84,7 +84,7 @@ class HistoryTransferPlan(NamedTuple):
 
 
 async def plan_history_transfer(
-    request: HistoryTransferRequest, seat_ids: list[str]
+    request: HistoryTransferRequest, seat_ids: list[str], wait_protocol: str
 ) -> HistoryTransferPlan:
     """Check ``request`` against the source run and the new run's ``seat_ids``.
 
@@ -112,6 +112,12 @@ async def plan_history_transfer(
         raise ValueError(
             f"the source run is a {started.scenario_name!r} run, "
             f"not {request.source_scenario_name!r}"
+        )
+    source_protocol = started.scenario_config.get("wait_protocol", "legacy")
+    if source_protocol != wait_protocol:
+        raise ValueError(
+            f"history transfer requires matching wait_protocol settings "
+            f"(source {source_protocol!r}, destination {wait_protocol!r})"
         )
     round_end = _resolve_source_round_end(
         events=events, requested_round_end=request.source_round_end

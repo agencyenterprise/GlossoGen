@@ -22,7 +22,7 @@ from glossogen.scenario_contract.scenario_world import WorldContext
 from glossogen.scenarios.veyru.stabilization_judge import StabilizationJudgment
 from glossogen.testing.scenario_runtime import assert_no_agent_crashed, build_scenario
 from glossogen.testing.scripted_agent import EventGate, GatedTurn, ToolTurn
-from glossogen.testing.simulation_harness import never_times_out, run_simulation
+from glossogen.testing.simulation_harness import never_times_out, resume_simulation, run_simulation
 from glossogen.testing.smoke_scenario import (
     FIRST_AGENT_ID,
     SECOND_AGENT_ID,
@@ -188,6 +188,84 @@ async def test_event_waits_offer_no_wall_timers(
         == 2
     )
     assert [e.trigger for e in result.of_type(event_type=RoundEnded)] == ["all_agents_finished"]
+
+
+@pytest.mark.parametrize("snapshots", [True, False])
+async def test_resume_only_wakes_for_messages_after_the_last_observation(
+    snapshots: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Crash before and after a notice and a channel read, with recovery disabled."""
+    knobs = SmokeKnobs(
+        round_count=1,
+        max_round_duration_seconds=45,
+        model_overrides={},
+        deadlock_recovery=False,
+    )
+
+    def after_result(tool: str) -> EventGate:
+        return EventGate(
+            matches=lambda event: event["event_type"] == "tool_result_received"
+            and event["agent_id"] == SECOND_AGENT_ID
+            and event["tool_name"] == tool,
+            description=f"second agent received {tool}",
+        )
+
+    original = await run_simulation(
+        scenario=SmokeScenario(knobs=knobs),
+        scripts={
+            FIRST_AGENT_ID: [
+                READ,
+                after_result("read_notifications"),
+                send("first"),
+                after_result("read_channel"),
+                send("second"),
+                FINISH,
+            ],
+            SECOND_AGENT_ID: [READ, READ, CHANNEL, READ, FINISH],
+        },
+        tmp_path=tmp_path / "original",
+        monkeypatch=monkeypatch,
+        phase_timed_out=never_times_out,
+    )
+    first, second = original.of_type(event_type=MessageSent)
+    results = [
+        event
+        for event in original.of_type(event_type=ToolResultReceived)
+        if event.agent_id == SECOND_AGENT_ID
+    ]
+    notice, read = results[1:3]
+    assert json.loads(notice.result)["type"] == "new_messages"
+    assert read.tool_name == "read_channel"
+    assert notice.channel_read_counts == read.channel_read_counts == {"link": 1}
+    records = [json.loads(line) for line in original.log_path.read_text().splitlines()]
+    if not snapshots:
+        for record in records:
+            record.pop("channel_read_counts", None)
+    for cut, unread in ((first, True), (notice, False), (read, False), (second, True)):
+        run_dir = tmp_path / cut.event_id
+        run_dir.mkdir()
+        end = original.events.index(cut) + 1
+        (run_dir / "smoke.jsonl").write_text(
+            "".join(json.dumps(record) + "\n" for record in records[:end])
+        )
+        resumed = await resume_simulation(
+            scenario=SmokeScenario(knobs=knobs),
+            scripts={FIRST_AGENT_ID: [FINISH], SECOND_AGENT_ID: [READ, FINISH]},
+            run_dir=run_dir,
+            monkeypatch=monkeypatch,
+            phase_timed_out=never_times_out,
+        )
+        assert_no_agent_crashed(result=resumed)
+        alerts = [
+            event.agent_id
+            for event in resumed.events[end:]
+            if isinstance(event, ToolResultReceived)
+            and json.loads(event.result).get("type") == "new_messages"
+        ]
+        if unread:
+            assert alerts == [SECOND_AGENT_ID]
+        else:
+            assert alerts == []
 
 
 class PendingDelivery(SmokeScenario):

@@ -10,8 +10,8 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
-from glossogen.models.event import WaitRegistered
 from glossogen.models.mcp_responses import ReadChannelResult
+from glossogen.run_replay.message_rewind import PendingTimer
 from glossogen.scenario_contract.activity_notification import (
     ActivityNotification,
     DoneNotification,
@@ -35,7 +35,7 @@ class AgentSession:
         self._terminated = False
         self._done_reason = ""
         self._runner_finished = False
-        self.restored_timer: WaitRegistered | None = None
+        self.restored_timer: PendingTimer | None = None
         self._phase_ready = asyncio.Event()
         self._phase_ready.set()
         self._single_read = False
@@ -142,12 +142,12 @@ class AgentSession:
         """Record that this agent has seen all messages up to the given count."""
         self._last_seen_counts[channel_id] = message_count
 
-    def set_last_seen_count(self, channel_id: str, count: int) -> None:
-        """Set the read position for a channel.
+    def channel_read_counts(self) -> dict[str, int]:
+        """Snapshot the positions a completed tool result will commit to the log."""
+        return self._last_seen_counts.copy()
 
-        Used during resume to mark all pre-loaded messages as already seen,
-        preventing the agent from receiving spurious new-message notifications.
-        """
+    def set_last_seen_count(self, channel_id: str, count: int) -> None:
+        """Restore a read position or reset it after a membership or history change."""
         self._last_seen_counts[channel_id] = count
 
     def get_last_seen_count(self, channel_id: str) -> int:

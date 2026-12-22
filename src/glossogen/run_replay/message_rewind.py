@@ -36,6 +36,7 @@ from glossogen.models.event import (
     AgentSwappedMidRun,
     CaseInjectedMidRun,
     ChannelCreated,
+    ChannelHistoryCleared,
     DeadlockRecovery,
     InjectionDelivered,
     MessageSent,
@@ -142,6 +143,48 @@ def _result_contains_text(result: str, text: str) -> bool:
     return contains(payload)
 
 
+def _restore_read_positions(
+    result: ToolResultReceived, counts: dict[str, int], positions: dict[str, int]
+) -> None:
+    """Restore only observations the agent actually received.
+
+    Older logs lack snapshots. A successful channel read or a delivered
+    new-messages notice acknowledges the messages logged up to that point.
+    """
+    if result.channel_read_counts is not None:
+        positions.clear()
+        positions.update(result.channel_read_counts)
+        return
+    if result.tool_name not in (
+        READ_CHANNEL_TOOL_NAME,
+        READ_NOTIFICATIONS_TOOL_NAME,
+        FINISH_ROUND_TOOL_NAME,
+    ):
+        return
+    try:
+        payload = json.loads(result.result)
+    except json.JSONDecodeError:
+        return
+    if not isinstance(payload, dict):
+        return
+    data = cast(dict[str, Any], payload)
+    if data.get("type") == "new_messages" and isinstance(data.get("channels"), list):
+        for channel in cast(list[object], data["channels"]):
+            if isinstance(channel, str):
+                positions[channel] = counts.get(channel, 0)
+    elif result.tool_name == READ_CHANNEL_TOOL_NAME and isinstance(data.get("messages"), list):
+        channel = result.arguments.get("channel_id")
+        if isinstance(channel, str):
+            positions[channel] = counts.get(channel, 0)
+
+
+class PendingTimer(NamedTuple):
+    """A suspended timer and the tool call that will receive its result."""
+
+    wait: WaitRegistered
+    call: ToolCallInvoked
+
+
 class RewindState(NamedTuple):
     """Everything needed to resume a simulation from a specific message.
 
@@ -179,6 +222,9 @@ class RewindState(NamedTuple):
     so a crash between two interventions in the same round does not either
     repeat the first one or skip the second one.
 
+    ``channel_read_counts`` maps each agent to its last observed position
+    per channel, so a message logged after the agent's last read stays unread.
+
     ``injected_rounds`` records the latest round briefing that appeared in each
     agent's completed ``read_notifications`` result. A delivery event without a
     matching result is omitted so a crash cannot discard an unread briefing.
@@ -187,6 +233,7 @@ class RewindState(NamedTuple):
     round_number: int
     messages_by_channel: dict[str, list[SimulationMessage]]
     injected_rounds: dict[str, int]
+    channel_read_counts: dict[str, dict[str, int]]
     scenario_name: str
     scenario_config: dict[str, Any]
     agent_registrations: list[AgentRegistered]
@@ -199,7 +246,7 @@ class RewindState(NamedTuple):
     enter_round_by_advancing: bool
     simulation_start_time: datetime
     created_channels: list[Channel]
-    pending_timers: tuple[WaitRegistered, ...]
+    pending_timers: tuple[PendingTimer, ...]
     wait_count: int
 
 
@@ -290,6 +337,7 @@ def _build_rewind_state_at_timestamp(
     agent_registrations: list[AgentRegistered] = []
     channel_count_at_round_start: dict[int, dict[str, int]] = {}
     running_channel_counts: dict[str, int] = {}
+    channel_read_counts: dict[str, dict[str, int]] = {}
     completed_scheduler_event_count_by_round: dict[int, int] = {}
     created_channels: list[Channel] = []
 
@@ -329,13 +377,25 @@ def _build_rewind_state_at_timestamp(
         elif isinstance(event, InjectionDelivered):
             delivered_injections.append(event)
 
-        elif isinstance(event, ToolResultReceived) and event.tool_name in (
-            READ_NOTIFICATIONS_TOOL_NAME,
-            FINISH_ROUND_TOOL_NAME,
-            READ_CHANNEL_TOOL_NAME,
-        ):
-            key = (event.agent_id, event.round_number)
-            notification_results.setdefault(key, []).append(event.result)
+        elif isinstance(event, ChannelHistoryCleared):
+            messages_by_channel[event.channel_id] = []
+            running_channel_counts[event.channel_id] = 0
+            for positions in channel_read_counts.values():
+                positions.pop(event.channel_id, None)
+
+        elif isinstance(event, ToolResultReceived):
+            _restore_read_positions(
+                result=event,
+                counts=running_channel_counts,
+                positions=channel_read_counts.setdefault(event.agent_id, {}),
+            )
+            if event.tool_name in (
+                READ_NOTIFICATIONS_TOOL_NAME,
+                FINISH_ROUND_TOOL_NAME,
+                READ_CHANNEL_TOOL_NAME,
+            ):
+                key = (event.agent_id, event.round_number)
+                notification_results.setdefault(key, []).append(event.result)
 
         elif isinstance(event, MessageSent):
             msg = event.message
@@ -353,7 +413,13 @@ def _build_rewind_state_at_timestamp(
             if channel_id not in messages_by_channel:
                 messages_by_channel[channel_id] = []
             messages_by_channel[channel_id].append(msg)
-            running_channel_counts[channel_id] = running_channel_counts.get(channel_id, 0) + 1
+            # Match _store_message: a forced send over unread messages
+            # cannot acknowledge those messages on the sender's behalf.
+            count = running_channel_counts.get(channel_id, 0)
+            sender = channel_read_counts.setdefault(msg.sender_agent_id, {})
+            if sender.get(channel_id, 0) == count:
+                sender[channel_id] = count + 1
+            running_channel_counts[channel_id] = count + 1
 
     for injection in delivered_injections:
         results = notification_results.get(
@@ -409,6 +475,7 @@ def _build_rewind_state_at_timestamp(
         round_number=round_number,
         messages_by_channel=messages_by_channel,
         injected_rounds=injected_rounds,
+        channel_read_counts=channel_read_counts,
         scenario_name=scenario_name,
         scenario_config=scenario_config,
         agent_registrations=agent_registrations,
@@ -478,26 +545,34 @@ def build_rewind_state_from_log_end(
     )
     # Only an interrupted run continues a live timer. A fork starts at
     # a new boundary, and a legacy poll's fallback is not an explicit timer.
-    timers: dict[str, WaitRegistered] = {}
-    explicit: set[str] = set()
+    timers: dict[str, PendingTimer] = {}
+    calls: dict[str, ToolCallInvoked] = {}
     count = 0
     for event in events:
         if isinstance(event, (RoundAdvanced, RoundEnded, SimulationEnded)):
             timers.clear()
-            explicit.clear()
+            calls.clear()
         elif isinstance(event, ToolCallInvoked):
-            explicit.discard(event.agent_id)
-            if (
-                event.tool_name == READ_NOTIFICATIONS_TOOL_NAME
-                and event.arguments.get("timeout_s") is not None
-            ):
-                explicit.add(event.agent_id)
+            calls.pop(event.agent_id, None)
+            if event.tool_name == READ_NOTIFICATIONS_TOOL_NAME:
+                calls[event.agent_id] = event
         elif isinstance(event, WaitRegistered):
             count += 1
-            if event.deadline_s is not None and (
-                event.virtual_deadline_s is not None or event.agent_id in explicit
+            call = calls.pop(event.agent_id, None)
+            if (
+                call is not None
+                and event.deadline_s is not None
+                and (
+                    event.virtual_deadline_s is not None
+                    or call.arguments.get("timeout_s") is not None
+                )
             ):
-                timers[event.agent_id] = event
+                timers[event.agent_id] = PendingTimer(wait=event, call=call)
+        elif isinstance(event, ToolResultReceived):
+            # A second crash can fall between the restored result and AgentResumed.
+            timer = timers.get(event.agent_id)
+            if timer is not None and timer.call.call_id == event.call_id:
+                del timers[event.agent_id]
         elif isinstance(event, AgentResumed):
             timers.pop(event.agent_id, None)
     return state._replace(pending_timers=tuple(timers.values()), wait_count=count)

@@ -151,7 +151,11 @@ boundary round against both sources over the same rounds.
 ## Start a run with agents from another run
 
 `glossogen run --history-from-run` gives chosen agents of a new run a copy of the
-history that an agent built in an earlier run. This section uses these terms:
+history that an agent built in an earlier run. Both runs must use the same
+`wait_protocol` so the recorded tool calls still work. Runs recorded before
+this setting was introduced use `legacy`.
+
+This section uses these terms:
 
 - The *source run* is the earlier run whose agent's history is copied. It can be
   a run of another scenario. In the fork sections of this page, "the source"

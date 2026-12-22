@@ -184,19 +184,26 @@ def _derive_nonchannel_round_floor(
 def _nonchannel_call_below_floor(
     tool_call: ToolCallRequest,
     invoked: ToolCallInvoked | None,
+    result: ToolResultReceived | None,
     nonchannel_round_floor: int | None,
 ) -> bool:
     """Return True when a non-channel tool call falls below the round floor.
 
-    Applies to every tool that is not channel-scoped (e.g.
-    ``read_notifications``, ``stabilize_veyru``); channel-scoped tools are
-    windowed by ``_tool_call_filtered_by_visibility`` instead. Returns False
-    when ``nonchannel_round_floor`` is ``None`` (no windowing) or for a
-    channel-scoped tool. A missing ``ToolCallInvoked`` is treated as
-    past-window so the call is dropped. Defensive against malformed logs.
+    Channel content is windowed by ``_tool_call_filtered_by_visibility``.
+    A parked read can return a notification instead, so apply the same
+    floor that protects briefings delivered through the wait tools.
     """
     if nonchannel_round_floor is None:
         return False
+    if tool_call.tool_name == READ_CHANNEL_TOOL_NAME and result is not None:
+        # A repeated standalone read can park and return a notification
+        # instead of channel content. Window the phase it actually revealed.
+        try:
+            payload = json.loads(result.result)
+        except json.JSONDecodeError:
+            return False
+        if isinstance(payload, dict) and "type" in payload:
+            return result.round_number < nonchannel_round_floor
     if tool_call.tool_name in CHANNEL_SCOPED_TOOLS:
         return False
     if invoked is None:
@@ -408,6 +415,7 @@ def _build_orphan_cycle(
         if call_in_window and _nonchannel_call_below_floor(
             tool_call=request,
             invoked=inv,
+            result=tool_results_by_call_id.get(inv.call_id),
             nonchannel_round_floor=nonchannel_round_floor,
         ):
             continue
@@ -715,6 +723,7 @@ def build_message_history(
             if call_in_window and _nonchannel_call_below_floor(
                 tool_call=tc,
                 invoked=invoked_by_id.get(tc.call_id),
+                result=tool_results_by_call_id.get(tc.call_id),
                 nonchannel_round_floor=nonchannel_round_floor,
             ):
                 continue
