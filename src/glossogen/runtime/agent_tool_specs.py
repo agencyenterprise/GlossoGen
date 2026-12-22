@@ -41,18 +41,18 @@ class ToolSpec(NamedTuple):
 
 
 def tool_specs(runtime: SimulationRuntime) -> list[ToolSpec]:
-    """Every tool the runtime offers other than ``read_notifications``, in listing order."""
+    """Every tool the runtime offers except the wait tools, in listing order."""
     scenario = runtime.scenario
+    read_description = READ_CHANNEL_DESCRIPTION
+    if scenario.get_knobs().wait_protocol == "event":
+        read_description += (
+            " A third consecutive identical read waits and returns a notification as "
+            "read_notifications would."
+        )
     specs = [
         ToolSpec(
             name=READ_CHANNEL_TOOL_NAME,
-            description=READ_CHANNEL_DESCRIPTION
-            + (
-                " A third consecutive identical read waits and returns a notification as "
-                "read_notifications would."
-                if scenario.get_knobs().wait_protocol == "event"
-                else ""
-            ),
+            description=read_description,
             executor=build_read_channel(runtime=runtime),
             timeout_s=None,
         ),
@@ -90,7 +90,7 @@ def tool_specs(runtime: SimulationRuntime) -> list[ToolSpec]:
 def offered_tool_specs(runtime: SimulationRuntime, agent_id: str) -> list[ToolSpec]:
     """The specs that ``agent_id`` is offered, in the order of ``tool_specs``.
 
-    ``read_notifications`` is not among them, because the runner builds it. A base
+    The runner builds the wait tools separately. A base
     tool that the scenario hides from the agent is left out. A scenario tool is
     kept only when the agent's ``tool_names`` lists it.
     """

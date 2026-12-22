@@ -158,11 +158,6 @@ def handle_run(
         resume_dir = None
     else:
         resume_dir = Path(args.resume)
-        config.update(
-            recorded_wait_settings(
-                log_path=event_log_path(run_dir=resume_dir, scenario_name=scenario_cls.name())
-            )
-        )
     try:
         validated = validate_run_config(
             scenario_cls=scenario_cls,
@@ -250,9 +245,21 @@ def _build_run_config(
     logger.info("Scenario knobs from %s", resolved.source)
     config: dict[str, object] = dict(resolved.config)
 
-    if remaining:
-        overrides = parse_overrides(raw_args=remaining)
-        config = apply_overrides(config=config, overrides=overrides)
+    recorded: dict[str, object] = {}
+    if args.resume is not None:
+        recorded = recorded_wait_settings(
+            log_path=event_log_path(run_dir=Path(args.resume), scenario_name=scenario_cls.name())
+        )
+        config.update(recorded)
+
+    overrides = parse_overrides(raw_args=remaining)
+    config = apply_overrides(config=config, overrides=overrides)
+    for key, value in recorded.items():
+        if config[key] != value:
+            raise SystemExit(
+                f"--resume requires the recorded {key}={value!r}, got {config[key]!r}. "
+                "Remove the override or fork the run to change wait settings."
+            )
 
     split = split_agent_overrides(config=config)
     if split.agent_overrides:

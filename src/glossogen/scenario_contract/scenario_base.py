@@ -641,7 +641,7 @@ class ScenarioBase(ABC):
         """Base communication tools ``agent_id`` is not offered. Default: none.
 
         A hidden tool is left out of the agent's tool list and refused if called.
-        ``read_notifications`` is executed by the runner and cannot be hidden.
+        The runner supplies the wait tools. Neither can be hidden.
         """
         _ = agent_id
         return frozenset()
@@ -758,7 +758,9 @@ class ScenarioBase(ABC):
         so a team parked on plain calls can end its round with
         ``ends_round_when_all_agents_waiting``.
         """
-        return DEFAULT_ANY_TIMEOUT_SECONDS if self.get_knobs().wait_protocol == "legacy" else None
+        if self.get_knobs().wait_protocol == "legacy":
+            return DEFAULT_ANY_TIMEOUT_SECONDS
+        return None
 
     def scenario_tool_timeout_s(self) -> float:
         """Wall-clock seconds one call to a ``get_tools`` tool may run before it is cancelled.

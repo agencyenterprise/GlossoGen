@@ -6,6 +6,7 @@ cleanup on that return rather than deduplicating on a key full of defaults.
 
 import json
 
+import pytest
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -217,6 +218,25 @@ def test_repeated_identical_messages_on_one_channel_keep_their_multiplicity() ->
     assert isinstance(second_return, ToolReturnPart)
     assert first_return.content == channel_read(["same", "same"])
     assert second_return.content == channel_read(["same"])
+
+
+@pytest.mark.parametrize(
+    "wake",
+    [
+        poll_result(notification=NewInfoNotification(text="Next task", kind="injection")),
+        json.dumps({"type": "wake", "messages": ["new task"]}),
+    ],
+)
+def test_parked_channel_read_keeps_its_notification_without_errors(
+    wake: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    history: list[ModelMessage] = [
+        call(tool_name=READ_CHANNEL_TOOL_NAME, call_id="r1", channel_id="link"),
+        answer(tool_name=READ_CHANNEL_TOOL_NAME, call_id="r1", content=wake),
+        *FINAL,
+    ]
+    assert clean_history(messages=history) == history
+    assert not caplog.records
 
 
 def test_a_read_whose_messages_do_not_validate_is_left_alone() -> None:

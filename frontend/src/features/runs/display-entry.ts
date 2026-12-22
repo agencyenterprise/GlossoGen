@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { components } from "@/types/api.gen";
-import { parseNotificationResult, TOOL_NAME_READ_NOTIFICATIONS } from "./notification-display";
+import { parseNotificationResult } from "./notification-display";
+import { canReturnNotification } from "./tool-visibility";
 import type { ScenarioExtras, ScenarioPlugin } from "./scenario-plugin";
 import { toolCallKey } from "./tool-call-key";
 
@@ -57,7 +58,7 @@ export interface DisplayEntry {
   reasoning_kind: string;
   is_tool_use: boolean;
   /** True when this entry renders the parsed notification response paired
-   *  with a prior read_notifications tool-call entry sharing the same call_key. */
+   *  with a prior tool-call entry sharing the same call_key. */
   is_notification_result: boolean;
   /** True when this entry renders an AgentRunCycleFailed event (content filter
    *  refusal, HTTP error, unexpected model behavior, etc.). */
@@ -74,7 +75,7 @@ export interface DisplayEntry {
   tool_name: string;
   tool_arguments: Record<string, unknown>;
   tool_result: string | null;
-  /** The tool call's ``toolCallKey``, linking a read_notifications call to its
+  /** The tool call's ``toolCallKey``, linking a wait call to its
    *  notification result entry. Empty for entries that are not tool calls. */
   call_key: string;
   /** Paired entry's message_id for click-to-scroll (empty when there is no pair). */
@@ -132,7 +133,7 @@ const EMPTY_ENTRY_DEFAULTS = {
  *  Both are plumbed in by the run-detail page from
  *  ``RunDetailResponse.scenario_extras`` and the live SSE stream.
  *  ``notificationDisplayByCallKey`` carries the plug-in's rendering of each
- *  ``read_notifications`` result it chose to render, from
+ *  notification result it chose to render, from
  *  ``notificationDisplaysByCallKey``. */
 export function mergeEntries(
   messages: ChannelMessage[],
@@ -273,7 +274,7 @@ export function mergeEntries(
   });
 }
 
-/** The scenario plug-in's rendering of each ``read_notifications`` result it
+/** The scenario plug-in's rendering of each notification result it
  *  renders, keyed by ``toolCallKey``. A result that does not parse as a
  *  notification payload, and one the plug-in returns null for, is left out so
  *  the platform chip renders it. */
@@ -283,7 +284,7 @@ export function notificationDisplaysByCallKey(
 ): Record<string, ReactNode> {
   const out: Record<string, ReactNode> = {};
   for (const t of toolUse) {
-    if (t.tool_name !== TOOL_NAME_READ_NOTIFICATIONS) continue;
+    if (!canReturnNotification(t.tool_name)) continue;
     const payload = parseNotificationResult(t.result);
     if (payload === null) continue;
     const node = scenarioPlugin.renderNotification({ payload });
@@ -294,11 +295,11 @@ export function notificationDisplaysByCallKey(
   return out;
 }
 
-/** True when a read_notifications tool entry has a parseable result and a
+/** True when a notification-producing tool entry has a parseable result and a
  *  result_timestamp, so the call pill and the notification chip can be
  *  rendered as two chronologically distinct entries linked by call_key. */
 function shouldSplitNotification(t: ToolUseEntry): boolean {
-  if (t.tool_name !== TOOL_NAME_READ_NOTIFICATIONS) return false;
+  if (!canReturnNotification(t.tool_name)) return false;
   if (t.result_timestamp === null) return false;
   return parseNotificationResult(t.result) !== null;
 }

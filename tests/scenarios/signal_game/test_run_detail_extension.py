@@ -61,7 +61,9 @@ async def played_with_shapes(
         PLAYER_A: [read(), move(directions=["right", "left"]), end_round(), wait_for_next_round()],
         PLAYER_B: [read(), move(directions=["down"]), end_round(), wait_for_next_round()],
     }
-    other = PLAYER_B if first == PLAYER_A else PLAYER_A
+    other = PLAYER_A
+    if first == PLAYER_A:
+        other = PLAYER_B
     scripts[other].insert(2, after_finish(player=first))
     return await play(
         scenario=scenario, scripts=scripts, tmp_path=tmp_path, monkeypatch=monkeypatch
@@ -250,10 +252,10 @@ async def test_with_words_each_square_reaches_the_panel_as_its_word(
 
 
 def reasoned_wait(wait_for: str, reasoning: str) -> ToolTurn:
-    return ToolTurn(
-        tool_name="finish_round" if wait_for == "next_round" else "read_notifications",
-        args={"reasoning": reasoning},
-    )
+    tool_name = "read_notifications"
+    if wait_for == "next_round":
+        tool_name = "finish_round"
+    return ToolTurn(tool_name=tool_name, args={"reasoning": reasoning})
 
 
 async def test_each_wait_reaches_the_panel_after_the_action_it_followed(

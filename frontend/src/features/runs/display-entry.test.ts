@@ -4,6 +4,7 @@ import { DEFAULT_SCENARIO_PLUGIN } from "./default-plugin";
 import { mergeEntries, notificationDisplaysByCallKey } from "./display-entry";
 import type { ScenarioPlugin } from "./scenario-plugin";
 import { toolCallKey } from "./tool-call-key";
+import { isScenarioTool } from "./tool-visibility";
 
 type ToolUseEntry = components["schemas"]["ToolUseEntry"];
 
@@ -31,51 +32,55 @@ function readNotifications(agentId: string, callId: string, result: string): Too
   };
 }
 
-describe("a read_notifications result a scenario rendered itself", () => {
-  it("is split from its call and paired by its call key whatever its type", () => {
-    const entries = mergeEntries(
-      [],
-      [],
-      [readNotifications("crafter_1", "c1", WAKE_RESULT)],
-      [],
-      [],
-      {},
-      {},
-      {}
-    );
-    const call = entries.find(e => e.is_tool_use);
-    const result = entries.find(e => e.is_notification_result);
-    expect(call?.paired_message_id).toBe(result?.message_id);
-    expect(result?.paired_message_id).toBe(call?.message_id);
-    expect(result?.call_key).toBe(toolCallKey("crafter_1", "c1"));
-    expect(result?.notification_display).toBeNull();
-  });
+describe.each(["read_notifications", "finish_round", "read_channel"])(
+  "%s notifications",
+  toolName => {
+    function wake(callId: string, result: string): ToolUseEntry {
+      return { ...readNotifications("crafter_1", callId, result), tool_name: toolName };
+    }
 
-  it("carries the plug-in's rendering when the plug-in renders it", () => {
-    const plugin: ScenarioPlugin = {
-      ...DEFAULT_SCENARIO_PLUGIN,
-      renderNotification: ({ payload }) => (payload.type === "wake" ? "rendered wake" : null),
-    };
-    const toolUse = [
-      readNotifications("crafter_1", "c1", WAKE_RESULT),
-      readNotifications(
-        "crafter_1",
-        "c2",
-        JSON.stringify({ type: "no_activity", detail: "No new messages." })
-      ),
-      readNotifications("crafter_1", "c3", "not json"),
-    ];
-    const displays = notificationDisplaysByCallKey(toolUse, plugin);
-    expect(displays).toEqual({ [toolCallKey("crafter_1", "c1")]: "rendered wake" });
-    const entries = mergeEntries([], [], toolUse, [], [], {}, {}, displays);
-    const rendered = entries.find(
-      e => e.is_notification_result && e.call_key === toolCallKey("crafter_1", "c1")
-    );
-    expect(rendered?.notification_display).toBe("rendered wake");
-    expect(
-      entries.some(e => e.is_notification_result && e.call_key === toolCallKey("crafter_1", "c3"))
-    ).toBe(false);
-  });
+    it("is hidden with the platform tools by default", () => {
+      expect(isScenarioTool(toolName)).toBe(false);
+    });
+    it("is split from its call and paired by its call key whatever its type", () => {
+      const entries = mergeEntries([], [], [wake("c1", WAKE_RESULT)], [], [], {}, {}, {});
+      const call = entries.find(e => e.is_tool_use);
+      const result = entries.find(e => e.is_notification_result);
+      expect(call?.paired_message_id).toBe(result?.message_id);
+      expect(result?.paired_message_id).toBe(call?.message_id);
+      expect(result?.call_key).toBe(toolCallKey("crafter_1", "c1"));
+      expect(result?.notification_display).toBeNull();
+    });
+
+    it("carries the plug-in's rendering when the plug-in renders it", () => {
+      const plugin: ScenarioPlugin = {
+        ...DEFAULT_SCENARIO_PLUGIN,
+        renderNotification: ({ payload }) => (payload.type === "wake" ? "rendered wake" : null),
+      };
+      const toolUse = [
+        wake("c1", WAKE_RESULT),
+        wake("c2", JSON.stringify({ type: "no_activity", detail: "No new messages." })),
+        wake("c3", "not json"),
+      ];
+      const displays = notificationDisplaysByCallKey(toolUse, plugin);
+      expect(displays).toEqual({ [toolCallKey("crafter_1", "c1")]: "rendered wake" });
+      const entries = mergeEntries([], [], toolUse, [], [], {}, {}, displays);
+      const rendered = entries.find(
+        e => e.is_notification_result && e.call_key === toolCallKey("crafter_1", "c1")
+      );
+      expect(rendered?.notification_display).toBe("rendered wake");
+      expect(
+        entries.some(e => e.is_notification_result && e.call_key === toolCallKey("crafter_1", "c3"))
+      ).toBe(false);
+    });
+  }
+);
+
+it("keeps an ordinary channel read and its messages in one entry", () => {
+  const result = JSON.stringify({ current_round: 1, messages: [] });
+  const read = { ...readNotifications("crafter_1", "r1", result), tool_name: "read_channel" };
+  const entries = mergeEntries([], [], [read], [], [], {}, {}, {});
+  expect(entries.map(entry => entry.tool_result)).toEqual([result]);
 });
 
 describe("two agents that log the same call_id", () => {

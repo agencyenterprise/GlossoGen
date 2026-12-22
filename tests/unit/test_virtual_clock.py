@@ -196,6 +196,7 @@ async def test_registry_deadlines_and_waited_time_are_virtual():
     sessions = {agent_id: AgentSession(agent_id=agent_id) for agent_id in ("a", "b")}
     clock = VirtualClock(config=CONFIG, agent_ids=["a", "b"])
     registry = WaitRegistry(
+        reversible_finish=False,
         channel_router=router,
         session_for=lambda agent_id: sessions[agent_id],
         default_any_timeout_s=lambda: None,
@@ -208,7 +209,9 @@ async def test_registry_deadlines_and_waited_time_are_virtual():
     first = respond(clock, "a", tokens=10)  # a acts at 2.0
     await settle()
     assert first.done() and not long_think.done()
-    wait = registry.register(agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=30.0)
+    wait = registry.register(
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=30.0, restored_id=None
+    )
     signal = await wait.future
     assert signal.reasons == [WakeReason.TIMEOUT]
     assert signal.waited_seconds == 30.0

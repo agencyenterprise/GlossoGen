@@ -3,7 +3,7 @@
 import { CheckCircle2, Info, Mail, Moon } from "lucide-react";
 
 /**
- * Notification types returned by the read_notifications tool.
+ * Notification types returned by wait tools.
  * Hand copy of `NotificationType` in `src/glossogen/scenario_contract/activity_notification.py`;
  * the generated API types do not carry it, so update both together.
  */
@@ -13,9 +13,6 @@ export const NOTIFICATION_TYPE = {
   DONE: "done",
   NO_ACTIVITY: "no_activity",
 } as const;
-
-/** The tool name used by all scenarios for reading notifications. */
-export const TOOL_NAME_READ_NOTIFICATIONS = "read_notifications";
 
 /** Parsed notification payload from the tool result JSON.
  *
@@ -54,7 +51,7 @@ interface NotificationDisplayProps {
   result: string | null;
 }
 
-/** Renders a read_notifications result as a compact, type-specific inline display.
+/** Renders a notification result as a compact, type-specific inline display.
  *  Returns null when the result cannot be parsed, so the caller can fall back. */
 export function NotificationDisplay({ result }: NotificationDisplayProps) {
   const payload = parseNotificationResult(result);

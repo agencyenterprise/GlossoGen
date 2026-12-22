@@ -67,7 +67,7 @@ def build_agent_tools(
 ) -> list[Tool[None]]:
     """The tools that ``agent_id`` is offered, in the order that the model receives them.
 
-    They are the specs that ``offered_tool_specs`` keeps, then ``read_notifications``.
+    They are the specs that ``offered_tool_specs`` keeps, then the protocol's wait tools.
     """
     specs = offered_tool_specs(runtime=runtime, agent_id=agent_id)
     tools = [
@@ -105,7 +105,7 @@ def list_tool_definitions(runtime: SimulationRuntime) -> list[RecordedToolDefini
 def _definitions_with_waits(
     runtime: SimulationRuntime, specs: list[ToolSpec]
 ) -> list[RecordedToolDefinition]:
-    """The definitions of ``specs`` in their order, followed by ``read_notifications``."""
+    """The definitions of ``specs`` in their order, followed by the wait tools."""
     definitions = [_definition_of(spec=spec) for spec in specs]
     definitions.extend(
         wait_definitions(
@@ -182,6 +182,7 @@ def _bind(
                 runtime=runtime,
                 agent_id=agent_id,
                 arguments=ReadNotificationsArguments(),
+                restored_id=None,
                 termination=termination,
             )
         return _model_content(result=result)

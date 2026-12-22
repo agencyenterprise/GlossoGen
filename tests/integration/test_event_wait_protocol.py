@@ -61,11 +61,9 @@ async def test_veyru_contact_after_finishing(
             "postmortem_after_swap": False,
         },
     )
-    finished = (
-        FINISH
-        if protocol == "event"
-        else ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
-    )
+    finished = FINISH
+    if protocol == "legacy":
+        finished = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
     parked = EventGate(
         matches=lambda event: event["event_type"] == "wait_registered"
         and event["agent_id"] == "stabilization_engineer"
@@ -104,11 +102,11 @@ async def test_spot_repeated_observations_park(
         overrides={"round_count": 1, "postmortem_enabled": False},
     )
     poll = ToolTurn(tool_name="read_channel", args={"channel_id": "link_a", "last_n": 10})
+    scripts: dict[str, list[GatedTurn]] = {agent: [READ, FINISH] for agent in TEAM_A}
+    scripts[TEAM_A[0]] = [READ, *([poll] * 150)]
     result = await run_simulation(
         scenario=scenario,
-        scripts={
-            agent: [READ, *([poll] * 150 if agent == TEAM_A[0] else [FINISH])] for agent in TEAM_A
-        },
+        scripts=scripts,
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
         phase_timed_out=never_times_out,

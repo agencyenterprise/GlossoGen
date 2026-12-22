@@ -6,6 +6,15 @@ export function cleanToolName(name: string): string {
   return name.replace(/^mcp__comms__/, "");
 }
 
+const WAIT_TOOLS = new Set(["read_notifications", "finish_round"]);
+
+/** A repeated channel read can also park and return a notification. */
+export function canReturnNotification(name: string | undefined): boolean {
+  if (!name) return false;
+  const tool = cleanToolName(name);
+  return WAIT_TOOLS.has(tool) || tool === "read_channel";
+}
+
 /**
  * The platform's own communication tools, hidden by default.
  *
@@ -18,12 +27,12 @@ export function cleanToolName(name: string): string {
  * Every other tool is a scenario's own, so it is shown by default: it carries
  * the actions the run is about.
  *
- * Hand copy of `BASE_TOOL_NAMES` in `src/glossogen/runtime/communication_tools.py`;
+ * Hand copy of `BASE_TOOL_NAMES` in `src/glossogen/models/communication_tool_names.py`;
  * the generated API types do not carry it, so update both together.
  */
 const PLATFORM_COMMUNICATION_TOOLS = new Set([
   "send_message",
-  "read_notifications",
+  ...WAIT_TOOLS,
   "read_channel",
   "list_channels",
   "get_channel_members",

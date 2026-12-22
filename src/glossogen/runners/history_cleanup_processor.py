@@ -220,7 +220,9 @@ def _dedup_channel_return(
     A return that is not a ``ReadChannelResult`` is left as it is.
     """
     parsed = _parse_tool_return_content(content=part.content)
-    if parsed.payload is None:
+    # A repeated read can park and return a platform or scenario notification.
+    # Only channel results contain the message list we can deduplicate.
+    if parsed.payload is None or "messages" not in parsed.payload or "type" in parsed.payload:
         return part
     try:
         result = ReadChannelResult.model_validate(parsed.payload)

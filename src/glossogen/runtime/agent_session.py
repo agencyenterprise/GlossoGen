@@ -53,6 +53,13 @@ class AgentSession:
 
     def start_phase(self) -> None:
         """Release runners held at the phase boundary and reset channel observations."""
+        # Only a session that closed the previous phase has stale alerts.
+        # A new successor already has a notice for its readable channel history.
+        if not self._phase_ready.is_set():
+            self.discard_notifications(
+                discard=lambda n: isinstance(n, NewMessagesNotification)
+                or (isinstance(n, NewInfoNotification) and n.kind == "injection")
+            )
         self._phase_ready.set()
         self.begin_response(single_read=False)
 
@@ -79,15 +86,9 @@ class AgentSession:
         return True
 
     def push_briefing(self, text: str, event_driven: bool) -> None:
-        """Put the current briefing ahead of old world notices while preserving their contents."""
+        """Prioritize the current briefing in event mode and keep legacy delivery FIFO."""
         briefing = NewInfoNotification(text=text, kind="injection")
         if event_driven:
-            # Channel history remains readable. A stale message alert must
-            # never wake a newly finished agent in the next phase.
-            self.discard_notifications(
-                discard=lambda n: isinstance(n, NewMessagesNotification)
-                or (isinstance(n, NewInfoNotification) and n.kind == "injection")
-            )
             self._queue.appendleft(briefing)
             if self._notification_listener is not None:
                 self._notification_listener()

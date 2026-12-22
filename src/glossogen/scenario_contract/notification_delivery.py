@@ -172,9 +172,7 @@ def render_default_notification(wake: Wake, current_round: int) -> str:
     )
 
 
-def render_parallel_rejection(
-    current_round: int, pending_count: int, tool_name: str = "read_notifications"
-) -> str:
+def render_parallel_rejection(current_round: int, pending_count: int, tool_name: str) -> str:
     """The result of a ``read_notifications`` call issued alongside other tool calls."""
     return _render_delivered(
         delivered=delivered_notification(

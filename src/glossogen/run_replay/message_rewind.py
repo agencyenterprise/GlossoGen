@@ -199,8 +199,8 @@ class RewindState(NamedTuple):
     enter_round_by_advancing: bool
     simulation_start_time: datetime
     created_channels: list[Channel]
-    pending_timers: tuple[WaitRegistered, ...] = ()
-    wait_count: int = 0
+    pending_timers: tuple[WaitRegistered, ...]
+    wait_count: int
 
 
 def build_rewind_state(
@@ -419,6 +419,8 @@ def _build_rewind_state_at_timestamp(
         completed_scheduler_event_count_by_round=completed_scheduler_event_count_by_round,
         deadlock_attempts=deadlock_attempts,
         enter_round_by_advancing=False,
+        pending_timers=(),
+        wait_count=0,
         simulation_start_time=find_simulation_start_time(events=events),
         created_channels=created_channels,
     )

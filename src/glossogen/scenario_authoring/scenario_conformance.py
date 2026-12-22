@@ -33,6 +33,10 @@ from glossogen.models.agent_config import AgentConfig
 from glossogen.models.communication_tool_names import BASE_TOOL_NAMES
 from glossogen.models.event import fixed_event_type
 from glossogen.models.event_base import EventBase
+from glossogen.models.read_notifications_schema import (
+    FINISH_ROUND_TOOL_NAME,
+    READ_NOTIFICATIONS_TOOL_NAME,
+)
 from glossogen.run_config.provider_credentials import credential_variable_names
 from glossogen.scenario_contract.primary_channel_resolution import resolve_recorded_primary_channels
 from glossogen.scenario_contract.protocol import SimulationScenario
@@ -333,14 +337,14 @@ def _send_message_parameters_are_typed(built: BuiltScenario) -> str | None:
 def _hidden_base_tools_are_base_tools(built: BuiltScenario) -> str | None:
     """`hidden_base_tools` names only tools the platform registers for every agent.
 
-    The runner offers `read_notifications` to every agent, so naming it would
-    drop it from the recorded tool list while the agent still has it. A name
-    outside `BASE_TOOL_NAMES` hides nothing.
+    The runner supplies the protocol's wait tools regardless of this list.
+    A name outside `BASE_TOOL_NAMES` hides nothing.
     """
     for agent in built.agents:
         hidden = built.scenario.hidden_base_tools(agent_id=agent.agent_id)
-        if "read_notifications" in hidden:
-            return f"{agent.agent_id}: read_notifications cannot be hidden"
+        for name in (READ_NOTIFICATIONS_TOOL_NAME, FINISH_ROUND_TOOL_NAME):
+            if name in hidden:
+                return f"{agent.agent_id}: {name} cannot be hidden"
         unknown = sorted(hidden - BASE_TOOL_NAMES)
         if unknown:
             return f"{agent.agent_id}: hidden_base_tools names non-base tools: {unknown}"

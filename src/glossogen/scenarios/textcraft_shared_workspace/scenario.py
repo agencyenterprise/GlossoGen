@@ -670,7 +670,9 @@ class TextcraftSharedWorkspaceScenario(SimulationScenario):
     def read_notifications_description(self) -> str:
         """Describe the wake package this scenario returns, and only the waits it offers."""
         if self._knobs.wait_protocol == "event":
-            messages = " and unread messages" if self._knobs.comms_enabled else ""
+            messages = ""
+            if self._knobs.comms_enabled:
+                messages = " and unread messages"
             return (
                 "Free. Receive your task card or wait for the next event. Returns the wake "
                 f"reasons, workspace{messages} and any briefing. Call alone."

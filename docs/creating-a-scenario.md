@@ -213,14 +213,13 @@ team independently. The types (`TeamSpec`, `RoleSpec`, `TaskChannel`,
 
 No field has a default, so omitting one is a type error. `tool_names` lists the
 scenario tools that the agent is offered: tools that the scenario's `get_tools()`
-returns. The platform also offers each agent
-six base tools: `read_channel`, `send_message`, `list_channels`,
-`get_channel_members`, `finish_round` and `read_notifications`. A scenario can hide any of the
-first four from an agent through `hidden_base_tools`. Both wait tools remain available. A role may also list a base tool in `tool_names`. That
-entry has no effect: the agent gets each base tool once, and a base tool that
-the scenario hides stays hidden. `tool_names` accepts the names of the five base
-tools and of the tools that `get_tools()` returns. `validate` rejects any other
-name.
+returns. The platform also offers six base tools in event mode. A scenario
+can hide `read_channel`, `send_message`, `list_channels` and `get_channel_members`
+through `hidden_base_tools`. Both `finish_round` and `read_notifications`
+remain available. Legacy runs use `read_notifications` for both actions.
+Listing a base tool in `tool_names` neither duplicates it nor makes a hidden
+tool visible. `validate` rejects names outside the six base tools and the tools
+that `get_tools()` returns.
 
 The two booleans answer different questions. `joins_debrief` is membership:
 whether this role belongs to the team's debrief channel at all, since a team
@@ -453,7 +452,7 @@ as `SendMessageResult` does, so the recorded result carries the `status` and
 description agents read. `hidden_base_tools(agent_id)` withholds base tools from an
 agent: they are left out of its tool list and refused if called, which suits a
 scenario that delivers messages inside tool results and so has no use for
-`read_channel`. `read_notifications` cannot be hidden.
+`read_channel`. Neither `read_notifications` nor `finish_round` can be hidden.
 
 A replacement posts through `self.runtime.publish_message(agent_id, channel_id,
 text, force)`, which applies `validate_outgoing_message` and

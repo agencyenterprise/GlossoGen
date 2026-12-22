@@ -192,8 +192,8 @@ same task is the baseline. `recipe_holders` deals the recipes out so teammates k
 different things.
 
 Judge-free. Messages arrive inside tool results, so agents have no channel browsing
-tools, and an agent waits with `read_notifications(wait_for="message")` or declares
-the round finished with `read_notifications(wait_for="next_round")`. Its
+tools. An agent waits for the next event with `read_notifications()` or declares
+the round finished with `finish_round()`. Its
 `virtual_clock` knob orders agents by simulated API latency rather than by when a
 shared inference server answered, so the simulated makespan does not depend on how
 fast the server was.

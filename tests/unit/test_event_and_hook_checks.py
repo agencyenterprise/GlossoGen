@@ -290,15 +290,16 @@ HIDDEN_READ = "hidden base tools are base tools"
 RUNNER_PROMPTS = "runner prompts render for every agent"
 
 
-def test_hiding_read_notifications_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
-    def hiding_read_notifications(self: SimulationScenario, agent_id: str) -> frozenset[str]:
+@pytest.mark.parametrize("name", ["read_notifications", "finish_round"])
+def test_hiding_a_wait_tool_is_reported(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    def hiding_wait_tool(self: SimulationScenario, agent_id: str) -> frozenset[str]:
         _ = self, agent_id
-        return frozenset({"read_notifications"})
+        return frozenset({name})
 
-    monkeypatch.setattr(
-        get_scenario_class(name=SCENARIO), "hidden_base_tools", hiding_read_notifications
+    monkeypatch.setattr(get_scenario_class(name=SCENARIO), "hidden_base_tools", hiding_wait_tool)
+    assert (
+        f"{name} cannot be hidden" in failed(check_name=HIDDEN_READ, scenario_name=SCENARIO).detail
     )
-    assert "cannot be hidden" in failed(check_name=HIDDEN_READ, scenario_name=SCENARIO).detail
     monkeypatch.undo()
     assert passes(check_name=HIDDEN_READ, scenario_name=SCENARIO)
 

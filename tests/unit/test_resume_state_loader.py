@@ -97,6 +97,8 @@ def _state(round_number: int) -> RewindState:
         completed_scheduler_event_count_by_round={},
         deadlock_attempts=0,
         enter_round_by_advancing=False,
+        pending_timers=(),
+        wait_count=0,
         simulation_start_time=datetime(2026, 8, 1, tzinfo=UTC),
         created_channels=[],
     )

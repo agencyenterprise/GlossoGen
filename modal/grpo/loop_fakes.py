@@ -273,7 +273,7 @@ def player_script(*, seed: int, game: int, player: str, rounds: int) -> list[Scr
                 ToolTurn(tool_name="move", args={"directions": directions, "reasoning": "Try."})
             )
         turns.append(ToolTurn(tool_name="end_round", args={"reasoning": "Done."}))
-        turns.append(ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"}))
+        turns.append(ToolTurn(tool_name="finish_round", args={}))
     return turns
 
 

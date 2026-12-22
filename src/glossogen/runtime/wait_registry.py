@@ -123,7 +123,7 @@ class WaitRegistry:
         clock: Callable[[], float],
         on_park: AgentTransition,
         on_resume: AgentTransition,
-        reversible_finish: bool = False,
+        reversible_finish: bool,
     ) -> None:
         """``session_for`` resolves an agent's current session, which an in-run swap
         replaces. ``on_park`` runs once a wait is installed and nothing satisfies it
@@ -150,7 +150,7 @@ class WaitRegistry:
         agent_id: str,
         wait_for: WaitFor,
         deadline_s: float | None,
-        restored_id: str | None = None,
+        restored_id: str | None,
     ) -> RegisteredWait:
         """Park ``agent_id`` until a condition of ``wait_for`` holds or ``deadline_s`` passes.
 

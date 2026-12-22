@@ -382,9 +382,10 @@ when a model waits, so compare against runs that do the same with it off.
 `glossogen run --resume <run-dir>` continues an interrupted run inside that same
 directory: no new run directory is created, and new events append to the run's
 existing JSONL. Channel messages and scenario state are rebuilt from the log, and
-each agent gets its history back. Pass the `--config`
-the run was launched with: nothing compares it against what the run recorded, and
-a knob changed midway leaves one log produced under two configurations.
+each agent gets its history back. Pass the original `--config`. Resume restores
+the recorded `wait_protocol`, `deadlock_recovery` and `wait_reasoning` over the
+preset and rejects conflicting command-line overrides. Other knobs are not
+checked against the log. Changing them midway mixes configurations in one run.
 
 ```bash
 glossogen run <scenario> \

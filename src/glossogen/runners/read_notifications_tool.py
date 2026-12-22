@@ -84,6 +84,9 @@ def wait_definitions(runtime: SimulationRuntime, messaging: bool) -> list[Record
                 wait_reasoning=knobs.wait_reasoning,
             )
         ]
+    finish_description = SILENT_FINISH_DESCRIPTION
+    if messaging:
+        finish_description = FINISH_DESCRIPTION
     return [
         RecordedToolDefinition(
             name=name,
@@ -95,11 +98,7 @@ def wait_definitions(runtime: SimulationRuntime, messaging: bool) -> list[Record
             ).model_json_schema(),
         )
         for name, description, virtual in (
-            (
-                FINISH_ROUND_TOOL_NAME,
-                FINISH_DESCRIPTION if messaging else SILENT_FINISH_DESCRIPTION,
-                False,
-            ),
+            (FINISH_ROUND_TOOL_NAME, finish_description, False),
             (
                 READ_NOTIFICATIONS_TOOL_NAME,
                 scenario.read_notifications_description(),
@@ -148,7 +147,11 @@ def build_wait_tool(
                 tool_name=definition.name,
             )
         return await park_and_render(
-            runtime=runtime, agent_id=agent_id, arguments=parsed, termination=termination
+            runtime=runtime,
+            agent_id=agent_id,
+            arguments=parsed,
+            termination=termination,
+            restored_id=None,
         )
 
     return Tool.from_schema(
@@ -165,7 +168,7 @@ async def park_and_render(
     agent_id: str,
     arguments: ReadNotificationsArguments,
     termination: RunTermination,
-    restored_id: str | None = None,
+    restored_id: str | None,
 ) -> str:
     """Park the agent, wait for its wake, and return the scenario's rendering of it."""
     registry = runtime.wait_registry
@@ -177,6 +180,9 @@ async def park_and_render(
     )
     try:
         if restored_id is None:
+            virtual_deadline_s = None
+            if wait.deadline_s is not None and runtime.scenario.supports_virtual_waits():
+                virtual_deadline_s = wait.registered_at + wait.deadline_s
             await runtime.event_logger.log(
                 event=WaitRegistered(
                     agent_id=agent_id,
@@ -184,11 +190,7 @@ async def park_and_render(
                     wait_id=wait.wait_id,
                     wait_for=arguments.wait_kind,
                     deadline_s=wait.deadline_s,
-                    virtual_deadline_s=(
-                        wait.registered_at + wait.deadline_s
-                        if wait.deadline_s is not None and runtime.scenario.supports_virtual_waits()
-                        else None
-                    ),
+                    virtual_deadline_s=virtual_deadline_s,
                     reasoning=arguments.stated_reasoning,
                 )
             )

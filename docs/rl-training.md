@@ -7,6 +7,12 @@ of its own grid and moves to another. The two places in a game are its seats, pl
 player_b. A ten-step run took 3.6 to 4.4 hours on Modal, and testing
 it took 1 to 1.5 hours more.
 
+The results here used the legacy wait protocol. New games with
+`signal_game_shapes.json` and `signal_game_shapes_glm.json` use event-driven
+`read_notifications()` and `finish_round()`. Compare adapters trained and
+evaluated under the same protocol. To reproduce the earlier wait behavior,
+set `"wait_protocol": "legacy"` in the game config for both training and evaluation.
+
 The same loop can train a larger model, such as GLM-5.3-Flash, on a Spindle server, as
 [Training on a Spindle server](#training-on-a-spindle-server) describes.
 

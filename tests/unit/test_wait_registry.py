@@ -54,7 +54,7 @@ class ManualTimer:
 class Fixture:
     """One channel, two sessions, and a registry over them with a hand-driven clock."""
 
-    def __init__(self, reversible_finish: bool = False) -> None:
+    def __init__(self, reversible_finish: bool) -> None:
         self.router = ChannelRouter(
             channels=[Channel(channel_id=CHANNEL, name="link", member_agent_ids=["a", "b"])]
         )
@@ -93,19 +93,23 @@ class Fixture:
 
 
 async def test_an_any_wait_resumes_at_once_when_a_notification_is_already_queued() -> None:
-    fixture = Fixture()
+    fixture = Fixture(reversible_finish=False)
     fixture.sessions["a"].push_notification(
         notification=NewInfoNotification(text="briefing", kind="injection")
     )
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.ANY, deadline_s=None)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.ANY, deadline_s=None, restored_id=None
+    )
     signal = await wait.future
     assert signal.reasons == [WakeReason.NEW_NOTIFICATION]
     assert fixture.parked == []
 
 
 async def test_an_any_wait_resumes_on_a_later_notification() -> None:
-    fixture = Fixture()
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.ANY, deadline_s=None)
+    fixture = Fixture(reversible_finish=False)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.ANY, deadline_s=None, restored_id=None
+    )
     assert fixture.registry.pending_wait(agent_id="a") is wait
     fixture.sessions["a"].push_notification(
         notification=NewInfoNotification(text="budget at 75%", kind="world")
@@ -118,8 +122,10 @@ async def test_an_any_wait_resumes_on_a_later_notification() -> None:
 
 
 async def test_a_message_wait_ignores_world_info_and_resumes_on_a_message() -> None:
-    fixture = Fixture()
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None)
+    fixture = Fixture(reversible_finish=False)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None, restored_id=None
+    )
     fixture.sessions["a"].push_notification(
         notification=NewInfoNotification(text="budget at 75%", kind="world")
     )
@@ -130,8 +136,10 @@ async def test_a_message_wait_ignores_world_info_and_resumes_on_a_message() -> N
 
 
 async def test_a_message_wait_resumes_on_the_next_injection() -> None:
-    fixture = Fixture()
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None)
+    fixture = Fixture(reversible_finish=False)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None, restored_id=None
+    )
     fixture.sessions["a"].push_notification(
         notification=NewInfoNotification(text="round 2", kind="injection")
     )
@@ -140,8 +148,10 @@ async def test_a_message_wait_resumes_on_the_next_injection() -> None:
 
 
 async def test_a_next_round_wait_ignores_messages_and_resumes_on_the_next_injection() -> None:
-    fixture = Fixture()
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.NEXT_ROUND, deadline_s=None)
+    fixture = Fixture(reversible_finish=False)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.NEXT_ROUND, deadline_s=None, restored_id=None
+    )
     fixture.post_from_b(text="are you there")
     assert not wait.resumed
     fixture.sessions["a"].push_notification(
@@ -152,26 +162,32 @@ async def test_a_next_round_wait_ignores_messages_and_resumes_on_the_next_inject
 
 
 async def test_a_notice_for_messages_already_read_is_dropped_and_wakes_nothing() -> None:
-    fixture = Fixture()
+    fixture = Fixture(reversible_finish=False)
     fixture.post_from_b(text="hello")
     fixture.sessions["a"].record_channel_read(channel_id=CHANNEL, message_count=1)
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.ANY, deadline_s=None)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.ANY, deadline_s=None, restored_id=None
+    )
     assert not wait.resumed
     assert fixture.sessions["a"].pending_notifications() == []
 
 
 @pytest.mark.parametrize("wait_for", list(WaitFor))
 async def test_done_resumes_every_kind_of_wait(wait_for: WaitFor) -> None:
-    fixture = Fixture()
-    wait = fixture.registry.register(agent_id="a", wait_for=wait_for, deadline_s=None)
+    fixture = Fixture(reversible_finish=False)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=wait_for, deadline_s=None, restored_id=None
+    )
     fixture.sessions["a"].push_notification(notification=DoneNotification(reason="run over"))
     signal = await wait.future
     assert WakeReason.DONE in signal.reasons
 
 
 async def test_a_deadline_resumes_through_the_scenario_timer_and_reports_the_wait() -> None:
-    fixture = Fixture()
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=30.0)
+    fixture = Fixture(reversible_finish=False)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=30.0, restored_id=None
+    )
     assert [(agent, seconds) for agent, seconds, _fire in fixture.timer.scheduled] == [("a", 30.0)]
     fixture.now = 130.0
     fixture.timer.fire_all()
@@ -181,8 +197,10 @@ async def test_a_deadline_resumes_through_the_scenario_timer_and_reports_the_wai
 
 
 async def test_a_wait_resumed_by_a_notification_cancels_its_timer() -> None:
-    fixture = Fixture()
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=30.0)
+    fixture = Fixture(reversible_finish=False)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=30.0, restored_id=None
+    )
     fixture.post_from_b(text="done")
     await wait.future
     assert fixture.timer.cancelled == 1
@@ -191,10 +209,12 @@ async def test_a_wait_resumed_by_a_notification_cancels_its_timer() -> None:
 
 
 async def test_an_agent_holds_one_pending_wait_at_a_time() -> None:
-    fixture = Fixture()
-    fixture.registry.register(agent_id="a", wait_for=WaitFor.ANY, deadline_s=None)
+    fixture = Fixture(reversible_finish=False)
+    fixture.registry.register(agent_id="a", wait_for=WaitFor.ANY, deadline_s=None, restored_id=None)
     with pytest.raises(ValueError, match="already has a pending wait"):
-        fixture.registry.register(agent_id="a", wait_for=WaitFor.ANY, deadline_s=None)
+        fixture.registry.register(
+            agent_id="a", wait_for=WaitFor.ANY, deadline_s=None, restored_id=None
+        )
 
 
 def test_any_takes_the_scenarios_default_and_the_others_have_none() -> None:
@@ -214,8 +234,10 @@ def test_any_takes_the_scenarios_default_and_the_others_have_none() -> None:
 
 
 async def test_cancelling_a_parked_wait_removes_its_timer_and_listener_and_unparks() -> None:
-    fixture = Fixture()
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=30.0)
+    fixture = Fixture(reversible_finish=False)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=30.0, restored_id=None
+    )
     waiter = asyncio.ensure_future(wait.future)
     waiter.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -228,12 +250,12 @@ async def test_cancelling_a_parked_wait_removes_its_timer_and_listener_and_unpar
     fixture.post_from_b(text="too late")
     assert fixture.resumed == ["a"]
     assert fixture.registry.register(
-        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None, restored_id=None
     ).future.done()
 
 
 def test_taking_lifecycle_leaves_message_notices_and_read_positions_alone() -> None:
-    fixture = Fixture()
+    fixture = Fixture(reversible_finish=False)
     fixture.post_from_b(text="unread")
     briefing = NewInfoNotification(text="round 2", kind="injection")
     fixture.sessions["a"].push_notification(notification=briefing)
@@ -246,8 +268,10 @@ def test_taking_lifecycle_leaves_message_notices_and_read_positions_alone() -> N
 
 
 async def test_a_release_resumes_the_wait_with_the_scenarios_reason() -> None:
-    fixture = Fixture()
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None)
+    fixture = Fixture(reversible_finish=False)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None, restored_id=None
+    )
     fixture.now = 130.0
     assert fixture.registry.release(agent_id="a", detail="Nobody is going to write first.")
     signal = await wait.future
@@ -259,7 +283,7 @@ async def test_a_release_resumes_the_wait_with_the_scenarios_reason() -> None:
 
 
 def test_a_recovery_notice_leaves_queued_world_updates_for_the_next_poll() -> None:
-    fixture = Fixture()
+    fixture = Fixture(reversible_finish=False)
     update = NewInfoNotification(text="budget at 75%", kind="world")
     fixture.sessions["a"].push_notification(notification=update)
     inbox = SessionNotificationInbox(session=fixture.sessions["a"], channel_router=fixture.router)
@@ -279,15 +303,19 @@ def test_a_recovery_notice_leaves_queued_world_updates_for_the_next_poll() -> No
 
 
 def test_releasing_an_agent_that_is_not_parked_does_nothing() -> None:
-    fixture = Fixture()
+    fixture = Fixture(reversible_finish=False)
     assert not fixture.registry.release(agent_id="a", detail="unused")
     assert fixture.resumed == []
 
 
 async def test_parked_waits_lists_each_parked_agents_wait() -> None:
-    fixture = Fixture()
-    fixture.registry.register(agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None)
-    fixture.registry.register(agent_id="b", wait_for=WaitFor.ANY, deadline_s=120.0)
+    fixture = Fixture(reversible_finish=False)
+    fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None, restored_id=None
+    )
+    fixture.registry.register(
+        agent_id="b", wait_for=WaitFor.ANY, deadline_s=120.0, restored_id=None
+    )
     assert fixture.registry.parked_waits() == {
         "a": ParkedWait(wait_for=WaitFor.MESSAGE, deadline_s=None),
         "b": ParkedWait(wait_for=WaitFor.ANY, deadline_s=120.0),
@@ -298,7 +326,7 @@ async def test_parked_waits_lists_each_parked_agents_wait() -> None:
 
 async def test_a_release_from_inside_on_park_resumes_the_wait_being_registered() -> None:
     """A scenario that sees the whole team parked releases one of them at once."""
-    fixture = Fixture()
+    fixture = Fixture(reversible_finish=False)
     parked: list[str] = []
 
     def release_when_both_parked(agent_id: str) -> None:
@@ -307,6 +335,7 @@ async def test_a_release_from_inside_on_park_resumes_the_wait_being_registered()
             fixture.registry.release(agent_id=agent_id, detail="deadlock")
 
     registry = WaitRegistry(
+        reversible_finish=False,
         channel_router=fixture.router,
         session_for=lambda agent_id: fixture.sessions[agent_id],
         default_any_timeout_s=lambda: None,
@@ -316,8 +345,12 @@ async def test_a_release_from_inside_on_park_resumes_the_wait_being_registered()
         on_resume=fixture.resumed.append,
     )
     fixture.registry = registry
-    first = registry.register(agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None)
-    second = registry.register(agent_id="b", wait_for=WaitFor.MESSAGE, deadline_s=None)
+    first = registry.register(
+        agent_id="a", wait_for=WaitFor.MESSAGE, deadline_s=None, restored_id=None
+    )
+    second = registry.register(
+        agent_id="b", wait_for=WaitFor.MESSAGE, deadline_s=None, restored_id=None
+    )
     assert not first.resumed
     assert second.resumed
     assert (await second.future).reasons == [WakeReason.RELEASED]
@@ -327,17 +360,22 @@ async def test_a_release_from_inside_on_park_resumes_the_wait_being_registered()
 async def test_finish_with_an_unread_message_resumes_at_registration() -> None:
     fixture = Fixture(reversible_finish=True)
     fixture.post_from_b(text="Please confirm")
-    wait = fixture.registry.register(agent_id="a", wait_for=WaitFor.NEXT_ROUND, deadline_s=None)
+    wait = fixture.registry.register(
+        agent_id="a", wait_for=WaitFor.NEXT_ROUND, deadline_s=None, restored_id=None
+    )
     assert wait.resumed
     assert (await wait.future).reasons == [WakeReason.NEW_MESSAGE]
     assert not fixture.parked
 
 
 def test_a_new_briefing_takes_priority_over_old_notices() -> None:
-    fixture = Fixture()
+    fixture = Fixture(reversible_finish=False)
     agent = fixture.sessions["a"]
     agent.push_notification(notification=NewInfoNotification(text="Result", kind="world"))
+    agent.push_briefing(text="Old task", event_driven=True)
     fixture.post_from_b(text="Old request")
+    agent.close_phase()
+    agent.start_phase()
     agent.push_briefing(text="New task", event_driven=True)
     assert agent.pending_notifications() == [
         NewInfoNotification(text="New task", kind="injection"),

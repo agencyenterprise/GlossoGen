@@ -105,15 +105,18 @@ class SimulationRuntime:
         self._on_message_callbacks: list[Callable[[], None]] = []
         self._channel_message_count_at_round_start: dict[int, dict[str, int]] = {}
         self._last_injected_rounds: dict[str, int] = {}
+        event_driven = scenario.get_knobs().wait_protocol == "event"
+
+        def default_timeout() -> float | None:
+            if event_driven:
+                return None
+            return scenario.default_any_wait_timeout_s()
+
         self._wait_registry = WaitRegistry(
             channel_router=self._channel_router,
             session_for=self.resolve_session,
-            reversible_finish=scenario.get_knobs().wait_protocol == "event",
-            default_any_timeout_s=(
-                scenario.default_any_wait_timeout_s
-                if scenario.get_knobs().wait_protocol == "legacy"
-                else lambda: None
-            ),
+            reversible_finish=event_driven,
+            default_any_timeout_s=default_timeout,
             schedule_wait_timeout=lambda agent_id, timeout_s, fire: (
                 scenario.schedule_wait_timeout(agent_id=agent_id, timeout_s=timeout_s, fire=fire)
             ),

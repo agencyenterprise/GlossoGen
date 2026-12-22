@@ -4,6 +4,7 @@ Each refusal happens while the flags are read, before the run's config is built
 or a run directory is claimed, and argparse reports it with exit status 2.
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -87,3 +88,23 @@ def test_a_resume_with_a_history_source_is_refused(
 
     assert exited.value.code == 2
     assert "--history-from-run starts a new run" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "override", ["wait_protocol=event", "deadlock_recovery=false", "wait_reasoning=true"]
+)
+def test_resume_rejects_changes_to_recorded_wait_settings(
+    override: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Even an old log without an explicit wait protocol preserves its contract."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(SCENARIOS_ENV_VAR, "")
+    header = {"event_type": "simulation_started", "scenario_config": {"deadlock_recovery": True}}
+    (tmp_path / "veyru.jsonl").write_text(json.dumps(header) + "\n")
+    monkeypatch.setattr(
+        "sys.argv",
+        ["glossogen", *RUN_ARGS, "--resume", str(tmp_path), "--config", "knobs_default", override],
+    )
+    key = override.partition("=")[0]
+    with pytest.raises(SystemExit, match=f"--resume requires the recorded {key}="):
+        main()

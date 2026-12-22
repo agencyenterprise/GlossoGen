@@ -149,5 +149,9 @@ class ReasonedVirtualWaitArguments(VirtualWaitArguments, ReasonedWaitArguments):
 def event_wait_model(virtual: bool, reasoning: bool) -> type[EventWaitArguments]:
     """Choose the input contract used for both registration and execution."""
     if virtual:
-        return ReasonedVirtualWaitArguments if reasoning else VirtualWaitArguments
-    return ReasonedWaitArguments if reasoning else EventWaitArguments
+        if reasoning:
+            return ReasonedVirtualWaitArguments
+        return VirtualWaitArguments
+    if reasoning:
+        return ReasonedWaitArguments
+    return EventWaitArguments
