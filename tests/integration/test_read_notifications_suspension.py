@@ -155,7 +155,7 @@ async def test_a_message_wait_is_not_resumed_by_the_agents_own_message(
     assert resume.wake_reasons == ["released"]
     assert not resume.terminated
     assert (
-        "All active agents are waiting"
+        "No new events. You may continue acting"
         in read_results_of(result=result, agent_id=FIRST_AGENT_ID)[1]
     )
 

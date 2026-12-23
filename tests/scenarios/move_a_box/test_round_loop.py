@@ -87,7 +87,7 @@ async def test_waiting_operators_share_the_platform_recovery_limit(
     assert len(result.of_type(event_type=DeadlockRecovery)) == 2
     for player in (OPERATOR_A, OPERATOR_B):
         replies = results_for(result=result, agent_id=player, tool_name="read_notifications")
-        assert sum("All active agents are waiting" in reply for reply in replies) == 2
+        assert sum("No new events. You may continue acting" in reply for reply in replies) == 2
 
 
 async def test_both_crates_on_one_bay_score_the_bonus(
