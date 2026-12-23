@@ -2175,11 +2175,15 @@ To isolate the effect of the notices, run both settings on the same revision
 with matching models, presets and seeds. Treat earlier scores as a separate
 benchmark version.</p>
 <p>If all active agents are waiting and none has requested a timer, the clock
-can wake unfinished agents together. They receive a neutral notice that
-someone must act for the round to progress. Agents waiting for <code>next_round</code>
-stay asleep. The clock allows two attempts per round, including across a
-resume. A third stall ends the round with <code>all_agents_waiting</code>. There are
-no recovery notices during postmortem discussions.</p>
+can wake unfinished agents together. They receive this notice, which does not
+mention the other agents:</p>
+<blockquote>
+<p>No new events. You may continue acting or finish this round.</p>
+</blockquote>
+<p>Agents waiting for <code>next_round</code> stay asleep. The clock allows two attempts
+per round, including across a resume. A third stall ends the round with
+<code>all_agents_waiting</code>. There are no recovery notices during postmortem
+discussions.</p>
 <p>An explicit <code>timeout_s</code> on an <code>any</code> or <code>message</code> wait prevents the idle
 check from ending a phase early, even with recovery disabled. An incoming
 event, a scenario outcome or the phase time limit can still end the wait.
