@@ -229,7 +229,7 @@ async def test_a_team_parked_without_deadlines_ends_the_round(
     notices = [
         event
         for event in result.of_type(event_type=ToolResultReceived)
-        if "All active agents are waiting" in event.result
+        if "No new events. You may continue acting" in event.result
     ]
     assert len(notices) == 4
 

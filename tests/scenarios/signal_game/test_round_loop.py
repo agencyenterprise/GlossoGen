@@ -340,7 +340,7 @@ async def test_two_players_waiting_on_each_other_are_released_then_the_round_end
         text
         for agent_id in (PLAYER_A, PLAYER_B)
         for text in results_for(result=result, agent_id=agent_id, tool_name="read_notifications")
-        if "All active agents are waiting" in text
+        if "No new events. You may continue acting" in text
     ]
     assert len(notices) == 4
     attempts = result.of_type(event_type=DeadlockRecovery)
