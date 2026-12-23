@@ -14,7 +14,11 @@ class RoundEndTrigger(StrEnum):
     """Why the game clock ended a round, a postmortem phase, or opened a round."""
 
     ALL_AGENTS_IDLE = "all_agents_idle"
-    """Every agent went idle and the idle floor elapsed."""
+    """Every agent went idle during a postmortem and the idle floor elapsed.
+
+    Older runs also record it for a main phase, where the clock now records
+    ``ALL_AGENTS_WAITING`` or ``ALL_AGENTS_FINISHED``.
+    """
     ROUND_TIMEOUT = "round_timeout"
     """The round's wall-clock limit passed."""
     POSTMORTEM_TIMEOUT = "postmortem_timeout"

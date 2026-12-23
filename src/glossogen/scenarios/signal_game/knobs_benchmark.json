@@ -7,6 +7,7 @@
   "fill_count": 0,
   "grid_size": 3,
   "max_moves_per_call": 300,
+  "deadlock_recovery": false,
   "max_round_duration_seconds": 1200,
   "model_overrides": {},
   "move_reasoning": true,

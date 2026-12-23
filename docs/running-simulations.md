@@ -317,7 +317,14 @@ run's Langfuse session and its spend is in the run's `total_cost_usd`. The judge
 
 Every scenario enables `deadlock_recovery` by default. Recovery can add model
 calls and consume time within the existing round limit. Set
-`deadlock_recovery=false` to disable the platform's recovery notices.
+`deadlock_recovery=false` to disable the platform's recovery notices. A round
+in which every agent goes quiet then ends at the first stall. Its trigger is
+`all_agents_finished` if every agent was waiting for the next round and
+`all_agents_waiting` if any was not.
+
+The benchmark presets turn it off. A notice tells agents something about the
+round that nobody spent characters on, and a team that stalls is a result the
+benchmark records.
 
 **Benchmark comparisons.** Turning off notices does not reproduce earlier
 runs. Both settings use the revised tool descriptions and timer rules.

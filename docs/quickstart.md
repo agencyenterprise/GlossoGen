@@ -114,8 +114,7 @@ score as it finishes, and the report lands at
 `<run>/warehouse_robot_recovery_report.json`.
 
 Check `round_ended_timeout` before interpreting `mean_chars_per_round`.
-The clock may have cut a conversation short. The `round_ended_idle` metric
-counts only the `all_agents_idle` trigger. Use `round_ended_waiting` to count
+The clock may have cut a conversation short. Use `round_ended_waiting` to count
 rounds that remained stalled after
 [deadlock recovery](running-simulations.md#deadlock-recovery).
 

@@ -28,16 +28,29 @@ MESSAGE = ToolTurn(tool_name="read_notifications", args={"wait_for": "message"})
 FINISHED = ToolTurn(tool_name="read_notifications", args={"wait_for": "next_round"})
 
 
+@pytest.mark.parametrize(
+    ("scenario_name", "preset_name"),
+    [
+        ("signal_game", "knobs_benchmark"),
+        ("spot_the_intersection", "knobs_benchmark"),
+        ("veyru", "knobs_benchmark_budget_150"),
+        ("veyru", "knobs_benchmark_budget_300"),
+    ],
+)
+def test_benchmark_presets_send_no_recovery_notices(scenario_name: str, preset_name: str) -> None:
+    scenario = build_scenario(scenario_name=scenario_name, preset_name=preset_name, overrides={})
+    assert scenario.get_knobs().deadlock_recovery is False
+
+
 @pytest.mark.parametrize("recover", [False, True])
 async def test_intersection_only_wakes_the_two_missing_viewers(
     recover: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Two submit and two wait for messages, as in benchmark run 1797004401."""
-    overrides: dict[str, object] = {"round_count": 1}
-    if not recover:
-        overrides["deadlock_recovery"] = False
     scenario = build_scenario(
-        scenario_name="spot_the_intersection", preset_name="knobs_benchmark", overrides=overrides
+        scenario_name="spot_the_intersection",
+        preset_name="knobs_benchmark",
+        overrides={"round_count": 1, "deadlock_recovery": recover},
     )
     answer = submit(obj=answer_of(scenario=scenario))
     result = await run_simulation(
@@ -80,7 +93,12 @@ async def test_veyru_keeps_the_finished_engineer_asleep_and_resets_the_limit(
     scenario = build_scenario(
         scenario_name="veyru",
         preset_name=f"knobs_benchmark_budget_{budget}",
-        overrides={"round_count": 2, "postmortem_enabled": False, "postmortem_after_swap": False},
+        overrides={
+            "round_count": 2,
+            "postmortem_enabled": False,
+            "postmortem_after_swap": False,
+            "deadlock_recovery": True,
+        },
     )
     judge = stub_the_judge(
         monkeypatch=monkeypatch, verdict=StabilizationJudgment(match=False, explanation="stub")

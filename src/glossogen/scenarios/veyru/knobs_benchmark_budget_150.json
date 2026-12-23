@@ -15,6 +15,7 @@
   "intern_takeover_round": null,
   "judge_model": "claude-haiku-5-5",
   "judge_provider": "anthropic",
+  "deadlock_recovery": false,
   "max_round_duration_seconds": 600,
   "model_overrides": {},
   "postmortem_after_swap": true,

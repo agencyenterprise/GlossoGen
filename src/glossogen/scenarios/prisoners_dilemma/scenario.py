@@ -193,7 +193,7 @@ class PrisonersDilemmaScenario(SimulationScenario):
 
         Normally every round ends via ``ROUND_RESOLVED_TRIGGER`` once the
         ``submit_decision`` tool has resolved it. If a round instead ends via
-        ``all_agents_idle`` or ``round_timeout`` (a player never decided),
+        ``all_agents_waiting`` or ``round_timeout`` (a player never decided),
         this settles the round anyway so ``judge_round_result`` and the next
         round's injection always have an outcome to read.
         """
