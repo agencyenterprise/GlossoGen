@@ -196,9 +196,10 @@ each number means and how to read them together, see [Communication metrics](com
   stalls that persisted after [deadlock recovery](running-simulations.md#deadlock-recovery).
   A round that resumed and ended normally contributes zero. A round that
   stalled twice and then ended waiting counts once.
-- `round_ended_idle` and `round_ended_timeout` still count only `all_agents_idle`
-  and `round_timeout` respectively. A drop in the idle count across versions
-  can reflect the new waiting and finished triggers. Compare stalls on the
+- `round_ended_idle` and `round_ended_timeout` count only `all_agents_idle`
+  and `round_timeout` respectively. The clock ends only postmortems with
+  `all_agents_idle`, so `round_ended_idle` is zero for new runs. Older runs
+  used that trigger for stalled and finished rounds alike. Compare stalls on the
   same revision using `round_ended_waiting`. All three metrics exclude
   `all_agents_finished` when agents finish their actions.
   `per_round` has one entry per round with a `round_ended` event. Its value is

@@ -417,7 +417,8 @@ as soon as every agent is parked with no deadline.
 
 **Recovering from a deadlock.** The platform enables `deadlock_recovery` by
 default. Set it to `false` in a preset if the world can still change on
-its own or if the scenario handles recovery itself. The clock checks at the
+its own, if the scenario handles recovery itself, or if a stall is a result
+you want to measure. The clock checks at the
 point it would normally end the round on idle or waiting. It honors agent
 timeouts, skips agents waiting for the next briefing, and gives the others
 up to two chances per round to act. Override

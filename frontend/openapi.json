@@ -7731,7 +7731,7 @@
           "timestamp"
         ],
         "title": "RoundEnding",
-        "description": "Reason a round's main phase ended.\n\nOne entry per round end, across all scenarios. ``trigger`` matches the\n``RoundEnded.trigger`` field (e.g. ``veyru_stabilized``,\n``all_agents_idle``, ``veyru_collapsed``, ``round_timeout``)."
+        "description": "Reason a round's main phase ended.\n\nOne entry per round end, across all scenarios. ``trigger`` matches the\n``RoundEnded.trigger`` field (e.g. ``veyru_stabilized``,\n``all_agents_waiting``, ``veyru_collapsed``, ``round_timeout``)."
       },
       "RoundInjection": {
         "properties": {

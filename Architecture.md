@@ -313,7 +313,7 @@ A run is read back with the platform's event types plus those its scenario decla
 - `simulation_started` — run ID, scenario name, scenario description, channel IDs, scenario config, and the glossogen version and commit that wrote the log (`glossogen_build`)
 - `agent_registered` — agent ID, role name, system prompt, channel IDs, tool names, model
 - `agent_connected` — agent ID, role name, model (emitted when an autonomous agent connects)
-- `round_advanced` — new round number, trigger reason (`simulation_start`, `all_agents_idle`, `round_timeout`)
+- `round_advanced` — new round number, trigger reason (`simulation_start`, `all_agents_waiting`, `round_timeout`)
 - `injection_delivered` — agent ID, round number, injection text
 - `message_sent` — full SimulationMessage (channel, sender, content, timestamp)
 - `llm_response_received` — agent ID, text (includes thinking blocks), tool calls, stop reason, token usage

@@ -13,7 +13,8 @@ from glossogen.scenario_contract.notification_delivery import NotificationInbox
 class SessionNotificationInbox(NotificationInbox):
     """A parked agent's notification queue, read from its session and the channel router.
 
-    Taking a new-messages notification records its channels as read. A scenario
+    Taking a new-messages notification records that the agent knows of its
+    channels' messages, not that it was shown them. A scenario
     that delivers message bodies itself drains them through the runtime before
     taking notifications, so the notices it then takes are already stale and are
     skipped.
@@ -40,7 +41,7 @@ class SessionNotificationInbox(NotificationInbox):
             if not fresh:
                 continue
             for channel_id in fresh:
-                self._session.record_channel_read(
+                self._session.record_channel_notice(
                     channel_id=channel_id,
                     message_count=self._channel_router.get_message_count(channel_id=channel_id),
                 )

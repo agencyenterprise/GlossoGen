@@ -67,7 +67,7 @@ The spotter and planner cannot name slot numbers in a way the crane can verify (
 1. Round starts — each agent receives a per-role injection. The spotter sees the intake batch (attributes @ intake slot); the planner sees the assignment (attributes → target bay); the crane sees slot occupancy only.
 2. The spotter reports the batch and the planner reports the assignment on the link channel; the crane matches them and calls `move_container(...)` for each container, in any order.
 3. The world tracks cumulative character cost on the link channel; it sends a `CRITICAL` notification at 75% of the window and a `COMMUNICATION BUDGET EXCEEDED` notification at 100% (the latter also marks the round terminally failed).
-4. The round ends early when every container has been placed (`round_completed`) or the world rules the round terminally failed (`round_failed`); otherwise it ends via `all_agents_idle` or `round_timeout`.
+4. The round ends early when every container has been placed (`round_completed`) or the world rules the round terminally failed (`round_failed`); otherwise it ends via `all_agents_waiting`, `all_agents_finished` or `round_timeout`.
 5. At round end the world emits `ROUND SUCCESS` or `ROUND FAILED. <reason>`.
 6. Discussion phase — agents talk freely in the postmortem channel (when enabled); messages here do not cost time.
 7. Next round begins with a fresh batch and a fresh assignment.
@@ -89,7 +89,7 @@ The difficulty is information-theoretic, not incidental. The message the team mu
 
 ## Budget and Failure Mechanics
 
-The world counts characters on the link channel only; postmortem is free. Notifications fire at 75% (`CRITICAL`) and 100% (`COMMUNICATION BUDGET EXCEEDED`, which also fails the round). Terminal-failure paths: a `move_container` naming the wrong source container or wrong bay; the budget being exhausted; or all agents going idle before the batch is placed (`all_agents_idle`, reported as `INCOMPLETE`). A round succeeds only if every container is placed correctly within the window. Structurally impossible moves are soft rejects the crane can retry.
+The world counts characters on the link channel only; postmortem is free. Notifications fire at 75% (`CRITICAL`) and 100% (`COMMUNICATION BUDGET EXCEEDED`, which also fails the round). Terminal-failure paths: a `move_container` naming the wrong source container or wrong bay; the budget being exhausted; or all agents going idle before the batch is placed (`all_agents_waiting` or `all_agents_finished`, reported as `INCOMPLETE`). A round succeeds only if every container is placed correctly within the window. Structurally impossible moves are soft rejects the crane can retry.
 
 ## Evaluation
 

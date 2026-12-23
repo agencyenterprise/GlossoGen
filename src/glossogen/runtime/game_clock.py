@@ -139,9 +139,9 @@ class GameClock:
         )
         if not exact and not self._idle_round_may_end(round_age):
             return None
-        recover = self._scenario.get_knobs().deadlock_recovery
-        if self._in_postmortem or not (exact or recover):
+        if self._in_postmortem:
             return RoundEndTrigger.ALL_AGENTS_IDLE
+        recover = self._scenario.get_knobs().deadlock_recovery
         agents = [
             wait.agent_id
             for wait in waits

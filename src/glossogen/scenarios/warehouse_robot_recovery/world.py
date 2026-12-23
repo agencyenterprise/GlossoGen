@@ -259,7 +259,7 @@ class WarehouseWorld(RoundWorld):
         """Emit a terminal failure notification if the round did not recover.
 
         Called by the scenario at round-end so rounds ending via
-        ``all_agents_idle`` or ``round_timeout`` still produce a terminal
+        ``all_agents_waiting`` or ``round_timeout`` still produce a terminal
         world event.
         """
         if self._round_recovered:

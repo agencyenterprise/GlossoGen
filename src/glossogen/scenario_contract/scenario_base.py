@@ -601,7 +601,7 @@ class ScenarioBase(ABC):
         ``RoundEnded`` event with that trigger and advances (entering a
         postmortem phase if one is defined for the round). This lets a
         scenario end a round as soon as the world reaches a terminal outcome,
-        instead of waiting for ``all_agents_idle`` or ``round_timeout``.
+        instead of waiting for ``all_agents_waiting`` or ``round_timeout``.
 
         The value is the scenario's own (``"veyru_stabilized"``,
         ``"veyru_collapsed"``) and must not spell a ``RoundEndTrigger``: the
