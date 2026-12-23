@@ -99,7 +99,7 @@
    "tool_definitions": [
     {
      "name": "read_channel",
-     "description": "Read the last N messages from a channel. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
+     "description": "Read the last N messages from a channel. Messages you have not read yet are always included, even when there are more than N of them. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -262,7 +262,7 @@
    "tool_definitions": [
     {
      "name": "read_channel",
-     "description": "Read the last N messages from a channel. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
+     "description": "Read the last N messages from a channel. Messages you have not read yet are always included, even when there are more than N of them. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -425,7 +425,7 @@
    "tool_definitions": [
     {
      "name": "read_channel",
-     "description": "Read the last N messages from a channel. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
+     "description": "Read the last N messages from a channel. Messages you have not read yet are always included, even when there are more than N of them. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -588,7 +588,7 @@
    "tool_definitions": [
     {
      "name": "read_channel",
-     "description": "Read the last N messages from a channel. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
+     "description": "Read the last N messages from a channel. Messages you have not read yet are always included, even when there are more than N of them. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
      "input_schema": {
       "additionalProperties": false,
       "properties": {
