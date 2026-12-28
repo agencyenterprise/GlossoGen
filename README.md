@@ -435,7 +435,7 @@
 | src/glossogen/scenarios/move\_a\_box/knobs.py                                                          |      136 |        6 |       88 |        6 |     95% |233, 235, 285, 287, 291, 297 |
 | src/glossogen/scenarios/move\_a\_box/planned\_action.py                                                |       30 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/move\_a\_box/run\_detail\_extension.py                                         |      115 |        2 |       46 |        6 |     95% |206-\>205, 208, 290-\>293, 319, 365-\>367, 386-\>389 |
-| src/glossogen/scenarios/move\_a\_box/scenario.py                                                       |      749 |       43 |      270 |       25 |     93% |188, 195, 211, 456, 549-550, 671, 677, 732, 758-759, 1010, 1011-\>1014, 1039, 1175, 1180, 1183, 1186, 1209, 1218, 1221, 1224, 1240-1250, 1291, 1297, 1315-1318, 1328-\>1337, 1339, 1375, 1436, 1477, 1516, 1553, 1573, 1731, 1754, 1792-1793, 1802, 1997, 2049, 2057 |
+| src/glossogen/scenarios/move\_a\_box/scenario.py                                                       |      749 |       41 |      270 |       24 |     93% |188, 195, 456, 549-550, 671, 677, 732, 758-759, 1010, 1011-\>1014, 1039, 1175, 1180, 1183, 1186, 1209, 1218, 1221, 1224, 1240-1250, 1291, 1297, 1315-1318, 1328-\>1337, 1339, 1375, 1436, 1477, 1516, 1553, 1573, 1731, 1754, 1792-1793, 1802, 1997, 2057 |
 | src/glossogen/scenarios/move\_a\_box/wake\_package.py                                                  |        3 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/scenarios/move\_a\_box/world.py                                                          |      209 |       14 |       60 |       14 |     90% |151, 185, 239, 246, 275, 284, 299, 323, 339, 380, 386, 401, 408, 450 |
 | src/glossogen/scenarios/orbital\_anomaly/\_\_init\_\_.py                                               |        0 |        0 |        0 |        0 |    100% |           |
@@ -671,7 +671,7 @@
 | src/glossogen/server/scenarios/filterable\_knobs.py                                                    |       72 |        2 |       30 |        3 |     95% |61, 141-\>144, 147 |
 | src/glossogen/server/scenarios/models.py                                                               |        8 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/server/scenarios/router.py                                                               |       39 |       12 |        6 |        0 |     69% |     80-98 |
-| src/glossogen/server/server\_runtime\_config.py                                                        |       17 |        0 |        4 |        0 |    100% |           |
+| src/glossogen/server/server\_runtime\_config.py                                                        |       17 |        1 |        4 |        1 |     90% |        28 |
 | src/glossogen/server/versioned\_entry\_points.py                                                       |       43 |        0 |       16 |        0 |    100% |           |
 | src/glossogen/telemetry/\_\_init\_\_.py                                                                |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/telemetry/telemetry\_bootstrap.py                                                        |       48 |       33 |        6 |        0 |     28% |47-87, 97-101, 109-112 |
@@ -690,7 +690,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **34148** | **3929** | **9692** | **1224** | **86%** |           |
+| **TOTAL**                                                                                              | **34148** | **3928** | **9692** | **1224** | **86%** |           |
 
 
 ## Setup coverage badge
