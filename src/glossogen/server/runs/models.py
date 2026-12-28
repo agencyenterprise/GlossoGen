@@ -144,7 +144,7 @@ class RoundEnding(BaseModel):
 
     One entry per round end, across all scenarios. ``trigger`` matches the
     ``RoundEnded.trigger`` field (e.g. ``veyru_stabilized``,
-    ``all_agents_idle``, ``veyru_collapsed``, ``round_timeout``).
+    ``all_agents_waiting``, ``veyru_collapsed``, ``round_timeout``).
     """
 
     round_number: int

@@ -454,7 +454,7 @@ class VeyruWorld(RoundWorld):
         """Emit ``VEYRU HAS COLLAPSED`` for teams that didn't stabilize this round.
 
         Called by the scenario at round-end so that rounds ending via
-        ``all_agents_idle`` or ``round_timeout`` (without the budget being
+        ``all_agents_waiting`` or ``round_timeout`` (without the budget being
         exceeded) still produce a terminal world event. Skips teams that
         already received a collapse notification or that stabilized.
         """

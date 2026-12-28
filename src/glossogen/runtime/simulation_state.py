@@ -434,7 +434,9 @@ class SimulationRuntime:
                 and self._channel_router.get_message_count(channel_id=channel_id) > last_seen
             ):
                 return self._conflict_result(
-                    agent_id=agent_id, channel_id=channel_id, last_seen=last_seen
+                    agent_id=agent_id,
+                    channel_id=channel_id,
+                    shown=session.get_shown_count(channel_id=channel_id),
                 )
             message = await self._store_message(
                 session=session, channel_id=channel_id, outgoing=outgoing, token_count=token_count
@@ -470,16 +472,16 @@ class SimulationRuntime:
             drawing_charge=0,
         )
 
-    def _conflict_result(self, agent_id: str, channel_id: str, last_seen: int) -> PublishedSend:
-        """The ``conflict`` answer carrying the visible messages the sender has not seen."""
+    def _conflict_result(self, agent_id: str, channel_id: str, shown: int) -> PublishedSend:
+        """The ``conflict`` answer carrying the visible messages the sender was not shown."""
         history = self._channel_router.get_history(channel_id=channel_id)
         visible = self._channel_router.get_visible_history(channel_id=channel_id, agent_id=agent_id)
-        unseen = history[max(last_seen, len(history) - len(visible)) :]
+        unseen = history[max(shown, len(history) - len(visible)) :]
         logger.info(
-            "Agent %s send_message conflict on channel %s: last_seen=%d (%d new)",
+            "Agent %s send_message conflict on channel %s: shown=%d (%d new)",
             agent_id,
             channel_id,
-            last_seen,
+            shown,
             len(unseen),
         )
         views = channel_message_views(
@@ -511,9 +513,9 @@ class SimulationRuntime:
         so they are still delivered to it.
         """
         agent_id = session.agent_id
-        was_up_to_date = session.get_last_seen_count(
-            channel_id=channel_id
-        ) == self._channel_router.get_message_count(channel_id=channel_id)
+        count_before = self._channel_router.get_message_count(channel_id=channel_id)
+        was_up_to_date = session.get_last_seen_count(channel_id=channel_id) == count_before
+        was_shown_all = session.get_shown_count(channel_id=channel_id) == count_before
         text = outgoing.text
         if outgoing.drawing is None:
             text = self._scenario.transform_outgoing_message(
@@ -537,11 +539,10 @@ class SimulationRuntime:
                 message=message, round_number=self._current_round, token_count=token_count
             )
         )
-        if was_up_to_date:
-            session.record_channel_read(
-                channel_id=channel_id,
-                message_count=self._channel_router.get_message_count(channel_id=channel_id),
-            )
+        if was_up_to_date and was_shown_all:
+            session.record_channel_read(channel_id=channel_id, message_count=count_before + 1)
+        elif was_up_to_date:
+            session.record_channel_notice(channel_id=channel_id, message_count=count_before + 1)
         for member_id in self._channel_router.get_channel_member_ids(channel_id=channel_id):
             member_session = self._agent_sessions.get(member_id)
             if member_id != agent_id and member_session is not None:

@@ -292,19 +292,28 @@ async def test_a_default_polling_deadline_allows_recovery_after_the_quiet_period
     assert first.agent_ids == second.agent_ids == [SECOND_AGENT_ID]
 
 
-async def test_disabling_recovery_keeps_the_idle_trigger(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("second_waits_for", "expected"),
+    [
+        ("next_round", "all_agents_finished"),
+        ("message", "all_agents_waiting"),
+        ("any", "all_agents_waiting"),
+    ],
+)
+async def test_a_stall_without_recovery_records_whether_an_agent_was_still_waiting(
+    second_waits_for: str, expected: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     scenario = smoke(round_count=1)
     scenario.get_knobs().deadlock_recovery = False
     result = await run(
         scenario=scenario,
         first=[BRIEFING, wait_turn(wait_for="next_round"), SayTurn(text="done")],
-        second=[BRIEFING, wait_turn(wait_for="next_round"), SayTurn(text="done")],
+        second=[BRIEFING, wait_turn(wait_for=second_waits_for), SayTurn(text="done")],
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,
     )
-    assert round_end_triggers(result=result) == ["all_agents_idle"]
+    assert round_end_triggers(result=result) == [expected]
+    assert not result.of_type(event_type=DeadlockRecovery)
 
 
 def reasoning_smoke(round_count: int) -> SmokeScenario:

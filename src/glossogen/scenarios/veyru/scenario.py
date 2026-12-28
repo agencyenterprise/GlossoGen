@@ -445,7 +445,7 @@ class VeyruScenario(SimulationScenario):
     async def on_round_ended(self, round_number: int, trigger: str) -> None:
         """Mark any team that didn't stabilize as collapsed.
 
-        Without this hook, a round ending via ``all_agents_idle`` or
+        Without this hook, a round ending via ``all_agents_waiting`` or
         ``round_timeout`` before the character budget runs out leaves the
         Veyru in an indeterminate state: no terminal world event fires,
         and the round shows as a gap in the timeline. We treat it as a

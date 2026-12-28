@@ -1,4 +1,4 @@
-"""`round_ended_idle`: how many rounds ended because everyone stopped talking.
+"""`round_ended_idle`: how many rounds an older run ended with ``all_agents_idle``.
 
 Distinguishes a round that finished from one that ran out of wall clock. A run
 whose rounds all time out is a run whose agents were still working when the
@@ -9,20 +9,32 @@ from pathlib import Path
 
 import pytest
 
-from glossogen.testing.metric_harness import NO_OPTIONS, MetricRun, score_metrics
+from glossogen.models.round_end_trigger import RoundEndTrigger
+from glossogen.testing.metric_harness import (
+    NO_OPTIONS,
+    MetricRun,
+    isolated_run,
+    score_metrics,
+)
 from tests.metrics.conftest import METRIC_RUN_GROUP, ROUND_COUNT
 
 pytestmark = METRIC_RUN_GROUP
 
 METRIC = "round_ended_idle"
+ROUND_END_TRIGGER = f'"{RoundEndTrigger.ALL_AGENTS_WAITING}"'
+OLDER_TRIGGER = f'"{RoundEndTrigger.ALL_AGENTS_IDLE}"'
 
 
 async def test_it_counts_the_rounds_that_ended_on_idle(
     metric_run: MetricRun, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Every round here ends with both agents parked on a poll."""
+    """The clock no longer ends a main phase on idle, so the log is given the older trigger."""
+    older_run = isolated_run(run=metric_run, tmp_path=tmp_path)
+    log = older_run.log_path.read_text()
+    assert ROUND_END_TRIGGER in log
+    older_run.log_path.write_text(log.replace(ROUND_END_TRIGGER, OLDER_TRIGGER))
     scored = await score_metrics(
-        run=metric_run,
+        run=older_run,
         metric_names=[METRIC],
         judge_responses=[],
         options=NO_OPTIONS,

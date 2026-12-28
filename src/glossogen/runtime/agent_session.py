@@ -26,6 +26,7 @@ class AgentSession:
         self._queue: deque[ActivityNotification] = deque()
         self._notification_listener: Callable[[], None] | None = None
         self._last_seen_counts: dict[str, int] = {}
+        self._shown_counts: dict[str, int] = {}
         self._terminated = False
         self._done_reason = ""
         self._runner_finished = False
@@ -76,7 +77,16 @@ class AgentSession:
         return self._done_reason
 
     def record_channel_read(self, channel_id: str, message_count: int) -> None:
-        """Record that this agent has seen all messages up to the given count."""
+        """Record that this agent was shown all messages up to the given count."""
+        self._last_seen_counts[channel_id] = message_count
+        self._shown_counts[channel_id] = message_count
+
+    def record_channel_notice(self, channel_id: str, message_count: int) -> None:
+        """Record that this agent knows of all messages up to the given count.
+
+        A new-messages notice names a channel without its messages, so the ones
+        the agent has not been shown stay unshown.
+        """
         self._last_seen_counts[channel_id] = message_count
 
     def set_last_seen_count(self, channel_id: str, count: int) -> None:
@@ -86,13 +96,15 @@ class AgentSession:
         preventing the agent from receiving spurious new-message notifications.
         """
         self._last_seen_counts[channel_id] = count
+        self._shown_counts[channel_id] = count
 
     def get_last_seen_count(self, channel_id: str) -> int:
-        """Return the message count at the time of the agent's last read_channel call.
-
-        Returns 0 if the agent has never read this channel.
-        """
+        """Return the message count the agent last read or was notified of, 0 if neither."""
         return self._last_seen_counts.get(channel_id, 0)
+
+    def get_shown_count(self, channel_id: str) -> int:
+        """Return how many of the channel's messages the agent has been shown, from the first."""
+        return self._shown_counts.get(channel_id, 0)
 
     def pending_notifications(self) -> list[ActivityNotification]:
         """Return the queued notifications, oldest first, without removing them."""

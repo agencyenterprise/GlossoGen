@@ -31,7 +31,7 @@ assumption.
    `link`. The scenario's early-end trigger (`pd_round_resolved`) then closes the
    round immediately, so rounds do not wait out the clock.
 
-If a round ends without both decisions (`all_agents_idle` or `round_timeout`),
+If a round ends without both decisions (`all_agents_waiting` or `round_timeout`),
 `on_round_ended` force-settles it: **a missing decision counts as a defection**,
 so every round always has a recorded outcome for `judge_round_result` and for the
 next round's injection.

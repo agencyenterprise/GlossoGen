@@ -17,7 +17,8 @@ from glossogen.runtime.channel_message_views import channel_message_views
 from glossogen.runtime.simulation_state import SimulationRuntime
 
 READ_CHANNEL_DESCRIPTION = (
-    "Read the last N messages from a channel. Each message includes the name of the "
+    "Read the last N messages from a channel. Messages you have not read yet are always "
+    "included, even when there are more than N of them. Each message includes the name of the "
     "agent who sent it, so you can always tell who said what without them identifying "
     "themselves, and an elapsed_seconds value giving the time it was sent as seconds "
     "since the simulation began."
@@ -29,6 +30,8 @@ GET_CHANNEL_MEMBERS_DESCRIPTION = "See who is in a channel."
 def build_read_channel(runtime: SimulationRuntime) -> Callable[..., Awaitable[ReadChannelResult]]:
     """The ``read_channel`` executor: recent messages, advancing the agent's read position.
 
+    A read returns every message the agent has not been shown, even when
+    ``last_n`` is smaller, because none of them is announced again.
     A drawing among the messages is attached to the result as an image.
     """
 
@@ -39,14 +42,16 @@ def build_read_channel(runtime: SimulationRuntime) -> Callable[..., Awaitable[Re
         visible = runtime.channel_router.get_visible_history(
             channel_id=channel_id, agent_id=agent_id
         )
+        message_count = runtime.channel_router.get_message_count(channel_id=channel_id)
+        unread_count = min(
+            message_count - session.get_shown_count(channel_id=channel_id), len(visible)
+        )
         # Messages visible at read time are not flagged as new by a later
         # send_message conflict check.
-        session.record_channel_read(
-            channel_id=channel_id,
-            message_count=runtime.channel_router.get_message_count(channel_id=channel_id),
-        )
+        session.record_channel_read(channel_id=channel_id, message_count=message_count)
         views = channel_message_views(
-            messages=visible[-last_n:], simulation_start_time=runtime.simulation_start_time
+            messages=visible[-max(last_n, unread_count) :],
+            simulation_start_time=runtime.simulation_start_time,
         )
         return ReadChannelResult(
             current_round=runtime.current_round,
