@@ -1488,7 +1488,7 @@ dev = [
     { name = "black", specifier = ">=26.12.0" },
     { name = "isort", specifier = "==9.0.2" },
     { name = "modal", specifier = ">=1.7.0" },
-    { name = "pyarrow-stubs", specifier = ">=26.0.1.20261216" },
+    { name = "pyarrow-stubs", specifier = ">=26.0.1.20261224" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
@@ -4474,14 +4474,14 @@ wheels = [
 
 [[package]]
 name = "pyarrow-stubs"
-version = "26.0.1.20261216"
+version = "26.0.1.20261224"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pyarrow" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/df/01/28685accd893329c37bf15d4b9051c8811ce2440625567893aca78d30c28/pyarrow_stubs-26.0.1.20261216.tar.gz", hash = "sha256:68ca5f68514014f8f6812e293682d57635371335054c7105bc3dcc39a30130cd", size = 379497, upload-time = "2026-12-16T05:57:05.421Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d5/30/53ac67181b1bb1db6acf8894ddb02bdbcf7b5b06ef696b3d56129c02c661/pyarrow_stubs-26.0.1.20261224.tar.gz", hash = "sha256:791e4e43d5ae90a3a80e14a5f2d0d1384755b0a1fd894e5f0d698422573b9e4f", size = 390392, upload-time = "2026-12-24T03:30:17.893Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fb/14/07bad3aca13521c710c02443dbf10b7d7fbbde6680a0e6d68b8e2d2888cb/pyarrow_stubs-26.0.1.20261216-py3-none-any.whl", hash = "sha256:dcdb437a3f012472c62fb902da229ee08a30b3ef008fd018a48e2408fd5016f4", size = 247062, upload-time = "2026-12-16T05:57:04.055Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/fb/5006dd79efd447ef7959878f0953ad3b95cdcefd1fcb35dc91793da2f0b9/pyarrow_stubs-26.0.1.20261224-py3-none-any.whl", hash = "sha256:41226273ab61c43bf88f2a4a6b73224d6017362a8e2cd8d68e39e57b25a1552c", size = 253021, upload-time = "2026-12-24T03:30:16.868Z" },
 ]
 
 [[package]]
