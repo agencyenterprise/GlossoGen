@@ -299,14 +299,14 @@
 | src/glossogen/runtime/\_\_init\_\_.py                                                                  |        0 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runtime/agent\_run\_result.py                                                            |        2 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runtime/agent\_runner.py                                                                 |        7 |        0 |        0 |        0 |    100% |           |
-| src/glossogen/runtime/agent\_session.py                                                                |       61 |        0 |        6 |        0 |    100% |           |
+| src/glossogen/runtime/agent\_session.py                                                                |       68 |        0 |        6 |        0 |    100% |           |
 | src/glossogen/runtime/agent\_swap.py                                                                   |       96 |       19 |       10 |        3 |     79% |83, 86, 208-226, 262, 295-296 |
 | src/glossogen/runtime/agent\_tool\_specs.py                                                            |       28 |        0 |       10 |        0 |    100% |           |
 | src/glossogen/runtime/autonomous\_supervisor.py                                                        |      223 |       20 |       64 |        7 |     90% |122, 128, 172-177, 188-192, 239, 255, 263-264, 281, 376-\>368, 466-\>464, 552-555, 580-581 |
 | src/glossogen/runtime/canvas\_rendering.py                                                             |       29 |        0 |        6 |        0 |    100% |           |
 | src/glossogen/runtime/channel\_message\_views.py                                                       |       19 |        0 |        4 |        0 |    100% |           |
 | src/glossogen/runtime/channel\_router.py                                                               |       98 |        1 |       34 |        1 |     98% |        89 |
-| src/glossogen/runtime/communication\_tools.py                                                          |       27 |        2 |        4 |        2 |     87% |    37, 86 |
+| src/glossogen/runtime/communication\_tools.py                                                          |       29 |        2 |        4 |        2 |     88% |    40, 91 |
 | src/glossogen/runtime/event\_bus.py                                                                    |       30 |        8 |        6 |        2 |     72% |38-41, 44-45, 62-\>exit, 68-69 |
 | src/glossogen/runtime/event\_logger.py                                                                 |       45 |        0 |       10 |        1 |     98% |104-\>exit |
 | src/glossogen/runtime/game\_clock.py                                                                   |      170 |        5 |       56 |        4 |     96% |66, 71, 141, 201-\>207, 254-\>259, 314-318 |
@@ -314,9 +314,9 @@
 | src/glossogen/runtime/logging\_format.py                                                               |       21 |       10 |        2 |        0 |     48% |23-33, 45-46, 50-56 |
 | src/glossogen/runtime/port\_allocator.py                                                               |        6 |        4 |        0 |        0 |     33% |     13-16 |
 | src/glossogen/runtime/scheduler.py                                                                     |       31 |        0 |       10 |        0 |    100% |           |
-| src/glossogen/runtime/session\_notification\_inbox.py                                                  |       26 |        1 |        8 |        1 |     94% |        41 |
+| src/glossogen/runtime/session\_notification\_inbox.py                                                  |       26 |        1 |        8 |        1 |     94% |        42 |
 | src/glossogen/runtime/simulation\_server.py                                                            |       69 |       44 |        6 |        0 |     33% |48-81, 88-98, 103-106, 111-115, 129-155, 163-167 |
-| src/glossogen/runtime/simulation\_state.py                                                             |      271 |       13 |       78 |        7 |     94% |211, 266, 273, 402, 436, 475-488, 607, 693 |
+| src/glossogen/runtime/simulation\_state.py                                                             |      275 |        6 |       80 |        6 |     97% |211, 266, 273, 402, 608, 694 |
 | src/glossogen/runtime/streaming\_event.py                                                              |        6 |        0 |        0 |        0 |    100% |           |
 | src/glossogen/runtime/virtual\_clock.py                                                                |      187 |        6 |       52 |        7 |     95% |158-\>160, 163, 181, 189, 213, 224, 227 |
 | src/glossogen/runtime/wait\_registry.py                                                                |      126 |        2 |       40 |        3 |     97% |194, 233-\>235, 243 |
@@ -690,7 +690,7 @@
 | src/glossogen/thread\_export/export\_agent\_thread.py                                                  |       56 |        1 |       18 |        1 |     97% |        72 |
 | src/glossogen/thread\_export/provider\_thread\_serializer.py                                           |       96 |        0 |       64 |        4 |     98% |114-\>107, 135-\>129, 171-\>165, 207-\>202 |
 | src/glossogen/thread\_export/thread\_export\_models.py                                                 |       38 |        0 |        4 |        0 |    100% |           |
-| **TOTAL**                                                                                              | **34135** | **3936** | **9690** | **1226** | **86%** |           |
+| **TOTAL**                                                                                              | **34148** | **3929** | **9692** | **1225** | **86%** |           |
 
 
 ## Setup coverage badge
