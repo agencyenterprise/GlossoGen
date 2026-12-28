@@ -1740,8 +1740,7 @@ replayed from any round.</p>
 score as it finishes, and the report lands at
 <code>&lt;run&gt;/warehouse_robot_recovery_report.json</code>.</p>
 <p>Check <code>round_ended_timeout</code> before interpreting <code>mean_chars_per_round</code>.
-The clock may have cut a conversation short. The <code>round_ended_idle</code> metric
-counts only the <code>all_agents_idle</code> trigger. Use <code>round_ended_waiting</code> to count
+The clock may have cut a conversation short. Use <code>round_ended_waiting</code> to count
 rounds that remained stalled after
 <a href="../running-simulations/#deadlock-recovery">deadlock recovery</a>.</p>
 <p>The platform's own metrics are generic: a scenario opts into one by implementing

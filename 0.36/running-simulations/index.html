@@ -2167,7 +2167,13 @@ run's Langfuse session and its spend is in the run's <code>total_cost_usd</code>
 <h3 id="deadlock-recovery">Deadlock recovery<a class="headerlink" href="#deadlock-recovery" title="Permanent link">&para;</a></h3>
 <p>Every scenario enables <code>deadlock_recovery</code> by default. Recovery can add model
 calls and consume time within the existing round limit. Set
-<code>deadlock_recovery=false</code> to disable the platform's recovery notices.</p>
+<code>deadlock_recovery=false</code> to disable the platform's recovery notices. A round
+in which every agent goes quiet then ends at the first stall. Its trigger is
+<code>all_agents_finished</code> if every agent was waiting for the next round and
+<code>all_agents_waiting</code> if any was not.</p>
+<p>The benchmark presets turn it off. A notice tells agents something about the
+round that nobody spent characters on, and a team that stalls is a result the
+benchmark records.</p>
 <p><strong>Benchmark comparisons.</strong> Turning off notices does not reproduce earlier
 runs. Both settings use the revised tool descriptions and timer rules.
 Signal Game and Move a Box no longer have their own per-agent releases.
