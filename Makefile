@@ -100,9 +100,12 @@ test:
 # and CI runs this one. It writes .coverage, which the PR comment action reads
 # to work out how well the diff is covered. pytest-cov combines the per-worker
 # data files itself, so the parallel total matches the serial one.
+#
+# -n logical, because -n auto counts physical cores when psutil is installed, and
+# a CI runner's vCPUs are hyperthreads. Without -q, pytest prints the worker count.
 test-cov:
 	@echo "Running tests with coverage..."
-	VIRTUAL_ENV= uv run --no-sync python -m pytest tests/ -q -n auto --cov --cov-report=term-missing:skip-covered
+	VIRTUAL_ENV= uv run --no-sync python -m pytest tests/ -n logical --dist loadgroup --cov --cov-report=term-missing:skip-covered
 	@echo "Coverage complete"
 
 # Same data as test-cov, rendered as a browsable report at htmlcov/index.html.
