@@ -20,7 +20,7 @@ from glossogen.scenario_contract.parked_wait import ParkedWait
 from glossogen.scenario_contract.protocol import SimulationScenario
 from glossogen.scenario_contract.scenario_base import ScenarioRuntimeHandle
 from glossogen.scenario_contract.scenario_tool import ScenarioTool
-from glossogen.scenarios.interleaved_games.game_schedule import run_round_number, scheduled_round
+from glossogen.scenarios.interleaved_games.game_schedule import GameSchedule
 from glossogen.scenarios.interleaved_games.ids import GAME_TITLES, Game
 
 _AGENT_ID_FIELD = "agent_id"
@@ -32,10 +32,12 @@ class EmbeddedGame:
     def __init__(
         self,
         game: Game,
+        schedule: GameSchedule,
         scenario: SimulationScenario,
         seat_by_player_id: Mapping[str, str],
     ) -> None:
         self.game = game
+        self.schedule = schedule
         self.scenario = scenario
         self.world = _metered_world(scenario=scenario)
         self._seat_by_player_id = dict(seat_by_player_id)
@@ -68,7 +70,9 @@ class EmbeddedGame:
     def under_run_ids(self, event: SimulationEvent) -> SimulationEvent:
         """Return a copy of an event this game logged, with the run's round and player id."""
         update: dict[str, object] = {
-            "round_number": run_round_number(game=self.game, game_round_number=event.round_number)
+            "round_number": self.schedule.run_round_number(
+                game=self.game, game_round_number=event.round_number
+            )
         }
         if _AGENT_ID_FIELD in type(event).model_fields:
             seat = getattr(event, _AGENT_ID_FIELD)
@@ -96,6 +100,7 @@ class GameRuntime:
     """
 
     def __init__(self, embedded: EmbeddedGame, runtime: ScenarioRuntimeHandle) -> None:
+        self._schedule = embedded.schedule
         self._runtime = runtime
         self._event_log = GameEventLog(embedded=embedded, runtime=runtime)
 
@@ -107,7 +112,9 @@ class GameRuntime:
     @property
     def current_round(self) -> int:
         """The current round, by the game's own count."""
-        return scheduled_round(round_number=self._runtime.current_round).game_round_number
+        return self._schedule.scheduled_round(
+            round_number=self._runtime.current_round
+        ).game_round_number
 
     async def publish_message(
         self, agent_id: str, channel_id: str, text: str, force: bool
@@ -119,7 +126,7 @@ class GameRuntime:
     async def publish_drawing(
         self, agent_id: str, channel_id: str, drawing: CanvasDrawing, force: bool
     ) -> DrawingSendResult:
-        """Refused: both games are played in text."""
+        """Refused: every game is played in text."""
         _ = agent_id, channel_id, drawing, force
         raise _belongs_to_the_run(action="publish_drawing")
 
@@ -177,7 +184,7 @@ def _player_tool(
 
     @functools.wraps(tool.executor)
     async def executor(agent_id: str, **arguments: object) -> str | BaseModel:
-        playing = scheduled_round(round_number=runtime_of().current_round).game
+        playing = embedded.schedule.scheduled_round(round_number=runtime_of().current_round).game
         if playing != embedded.game:
             raise ValueError(
                 f"{tool.name} belongs to {GAME_TITLES[embedded.game]}, and this is a "

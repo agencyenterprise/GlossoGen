@@ -1,0 +1,17 @@
+{
+  "round_count": 15,
+  "max_round_duration_seconds": 300,
+  "postmortem_enabled": true,
+  "postmortem_disabled_at_start": false,
+  "postmortem_duration_seconds": 120,
+  "seed": 42,
+  "grid_size": 6,
+  "object_count": 8,
+  "order_count": 4,
+  "channel_noise_level": 0.0,
+  "noise_replacement_mode": "mask",
+  "model_overrides": {},
+  "replace_agent_default_channel_visibility": {
+    "postmortem": false
+  }
+}

@@ -10,9 +10,13 @@ import pytest
 from pydantic import ValidationError
 
 from glossogen.models.event import RoundResultRecorded, ToolResultReceived
+from glossogen.scenarios.arrange_the_board.board_orders import draw_round
+from glossogen.scenarios.arrange_the_board.events import BoardObjectMoved
 from glossogen.scenarios.interleaved_games.events import InterleavedRoundStarted
 from glossogen.scenarios.interleaved_games.ids import PLAYER_1_ID, PLAYER_2_ID, Game
-from glossogen.scenarios.spot_the_intersection.board_model import BoardObject
+from glossogen.scenarios.interleaved_games.knobs import InterleavedGamesKnobs
+from glossogen.scenarios.interleaved_games.scenario import InterleavedGamesScenario
+from glossogen.scenarios.spot_the_intersection.board_model import BoardObject, cell_label
 from glossogen.scenarios.spot_the_intersection.events import (
     IntersectionSubmissionRecorded,
     SpotTheIntersectionRoundStarted,
@@ -240,13 +244,84 @@ async def test_communication_rounds_carry_the_ground_truth_of_their_game(
     ]
 
 
+async def test_the_shared_concepts_preset_plays_both_board_games(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both games run on one grid, and arrange_the_board plays the rounds it would alone."""
+    answer = solo_intersection_answers()[0]
+    boards = draw_round(seed=42, round_number=1, grid_size=6, object_count=8, order_count=4)
+    scenario = build_scenario(
+        scenario_name=SCENARIO,
+        preset_name="knobs_shared_concepts",
+        overrides={**fast_round_overrides(round_count=2), "postmortem_enabled": False},
+    )
+    scripts: dict[str, list[GatedTurn]] = {
+        player_id: [
+            round_started(round_number=1),
+            submit(obj=answer),
+            round_started(round_number=2),
+            *(
+                ToolTurn(
+                    tool_name="move_object",
+                    args={
+                        "shape": order.shape,
+                        "color": order.color,
+                        "to_cell": cell_label(column=order.column, row=order.row),
+                    },
+                )
+                for order in boards[player_id].orders
+            ),
+        ]
+        for player_id in (PLAYER_1_ID, PLAYER_2_ID)
+    }
+    result = await asyncio.wait_for(
+        run_simulation(
+            scenario=scenario,
+            scripts=scripts,
+            tmp_path=tmp_path,
+            monkeypatch=monkeypatch,
+            phase_timed_out=never_times_out,
+        ),
+        timeout=GATE_TIMEOUT_SECONDS,
+    )
+
+    started = result.of_type(event_type=InterleavedRoundStarted)
+    assert [e.game for e in started] == [Game.SPOT_THE_INTERSECTION, Game.ARRANGE_THE_BOARD]
+    verdicts = result.of_type(event_type=RoundResultRecorded)
+    assert [(e.round_number, e.success) for e in verdicts] == [(1, True), (2, True)]
+    moved = result.of_type(event_type=BoardObjectMoved)
+    assert {(e.round_number, e.agent_id) for e in moved} == {(2, PLAYER_1_ID), (2, PLAYER_2_ID)}
+
+
+def test_knobs_recorded_before_games_existed_play_the_first_pair() -> None:
+    config = InterleavedGamesScenario.load_knobs_preset(preset_name=PRESET)
+    del config["games"]
+    knobs = InterleavedGamesKnobs.model_validate(config)
+    assert knobs.games == (Game.VEYRU, Game.SPOT_THE_INTERSECTION)
+
+
+def test_only_a_run_with_veyru_needs_the_judge() -> None:
+    shared = InterleavedGamesScenario.load_knobs_preset(preset_name="knobs_shared_concepts")
+    default = InterleavedGamesScenario.load_knobs_preset(preset_name=PRESET)
+    assert InterleavedGamesScenario.get_judge_models(knobs=shared) == ()
+    assert len(InterleavedGamesScenario.get_judge_models(knobs=default)) == 1
+
+
 def test_a_resume_is_refused() -> None:
     scenario = build_scenario(scenario_name=SCENARIO, preset_name=PRESET, overrides={})
     with pytest.raises(NotImplementedError, match="cannot be resumed"):
         scenario.restore_state_from_events(events=[])
 
 
-@pytest.mark.parametrize("overrides", [{"round_count": 1}, {"channel_noise_level": 0.1}])
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"round_count": 1},
+        {"channel_noise_level": 0.1},
+        {"games": ["veyru", "veyru"]},
+        {"games": ["veyru"]},
+    ],
+)
 def test_unplayable_knobs_are_refused(overrides: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         build_scenario(scenario_name=SCENARIO, preset_name=PRESET, overrides=overrides)

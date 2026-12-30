@@ -1,4 +1,4 @@
-"""Two agents who alternate rounds of veyru and spot_the_intersection in one run.
+"""Two agents who play two games in one run, taking turns round by round.
 
 Each game is its own scenario, unmodified, held in an ``EmbeddedGame``. This
 module tells the players about both games, sends each round to the game that plays
@@ -15,6 +15,7 @@ from glossogen.models.agent_config import AgentConfig, AgentRole
 from glossogen.models.channel import Channel, ChannelTemplateEntry
 from glossogen.models.event import SimulationEvent
 from glossogen.models.event_base import EventBase
+from glossogen.models.model_consumer import ModelConsumer
 from glossogen.scenario_contract.communication_round_view import CommunicationRoundView
 from glossogen.scenario_contract.protocol import SimulationScenario
 from glossogen.scenario_contract.registration import scenario
@@ -24,13 +25,13 @@ from glossogen.scenario_contract.scenario_base import (
     ScenarioRuntimeHandle,
 )
 from glossogen.scenario_contract.scenario_tool import ScenarioTool
+from glossogen.scenarios.arrange_the_board.scenario import ArrangeTheBoardScenario
 from glossogen.scenarios.interleaved_games.embedded_game import GameRuntime, player_tools
 from glossogen.scenarios.interleaved_games.events import InterleavedRoundStarted
 from glossogen.scenarios.interleaved_games.game_construction import build_games
-from glossogen.scenarios.interleaved_games.game_schedule import scheduled_round
+from glossogen.scenarios.interleaved_games.game_schedule import GameSchedule
 from glossogen.scenarios.interleaved_games.ids import (
     DESCRIPTION_TEMPLATE,
-    GAME_ORDER,
     GAME_TITLES,
     LINK_CHANNEL_ID,
     POSTMORTEM_CHANNEL_ID,
@@ -38,6 +39,7 @@ from glossogen.scenarios.interleaved_games.ids import (
     ROUND_INJECTION_TEMPLATE,
     TEAM_ID,
     WORLD_DISPLAY_NAME,
+    Game,
 )
 from glossogen.scenarios.interleaved_games.knobs import InterleavedGamesKnobs
 from glossogen.scenarios.interleaved_games.team_declaration import (
@@ -54,23 +56,32 @@ PROMPTS_DIR = Path(__file__).parent / "prompts"
 
 @scenario(name="interleaved_games")
 class InterleavedGamesScenario(SimulationScenario):
-    """One pair of agents plays veyru and spot_the_intersection in alternate rounds."""
+    """One pair of agents plays the games that ``games`` names, one round each in turn."""
 
     postmortem_channel_ids: ClassVar[frozenset[str]] = frozenset({POSTMORTEM_CHANNEL_ID})
 
     @classmethod
     def event_types(cls) -> tuple[type[EventBase], ...]:
-        """Return this scenario's event and every event the two games log."""
+        """Return this scenario's event and every event the games can log."""
         return (
             InterleavedRoundStarted,
             *VeyruScenario.event_types(),
             *SpotTheIntersectionScenario.event_types(),
+            *ArrangeTheBoardScenario.event_types(),
         )
 
     @classmethod
     def knobs_model(cls) -> type[InterleavedGamesKnobs]:
         """Return the knobs model class for this scenario."""
         return InterleavedGamesKnobs
+
+    @classmethod
+    def get_judge_models(cls, knobs: dict[str, Any] | None) -> tuple[ModelConsumer, ...]:
+        """Return the stabilization judge, or nothing for a run that does not play veyru."""
+        games = (knobs or {}).get("games")
+        if games is not None and Game.VEYRU not in games:
+            return ()
+        return super().get_judge_models(knobs=knobs)
 
     @classmethod
     def get_agent_roles(cls, knobs: dict[str, Any] | None) -> list[AgentRole]:
@@ -85,7 +96,8 @@ class InterleavedGamesScenario(SimulationScenario):
         self._knobs = knobs
         self._renderer = TemplateRenderer(prompts_dirs=[PROMPTS_DIR])
         self._holds_discussion = knobs.postmortem_enabled and not knobs.postmortem_disabled_at_start
-        self._games = build_games(knobs=knobs)
+        self._schedule = GameSchedule(games=knobs.games)
+        self._games = build_games(knobs=knobs, schedule=self._schedule)
         self._teams = (
             interleaved_team(games=self._games, holds_discussion=self._holds_discussion),
         )
@@ -95,6 +107,7 @@ class InterleavedGamesScenario(SimulationScenario):
         self._channel_display_names = team_structure.channel_display_names(teams=self._teams)
         self._world = InterleavedGamesWorld(
             games=self._games,
+            first_game=knobs.games[0],
             postmortem_channel_ids=type(self).postmortem_channel_ids,
             postmortem_globally_disabled=knobs.postmortem_disabled_at_start,
         )
@@ -111,6 +124,9 @@ class InterleavedGamesScenario(SimulationScenario):
             template_name=DESCRIPTION_TEMPLATE,
             template_variables={
                 "round_count": self._knobs.round_count,
+                "games": [
+                    {"id": game.value, "title": GAME_TITLES[game]} for game in self._schedule.games
+                ],
                 "veyru_time_budget_seconds": self._knobs.veyru_time_budget_seconds,
                 "holds_discussion": self._holds_discussion,
             },
@@ -141,7 +157,7 @@ class InterleavedGamesScenario(SimulationScenario):
                         "title": GAME_TITLES[game],
                         "rules": self._games[game].rules_for(player_id=role.agent_id),
                     }
-                    for game in GAME_ORDER
+                    for game in self._schedule.games
                 ],
                 "channels": channels,
                 "holds_discussion": self._holds_discussion,
@@ -182,7 +198,7 @@ class InterleavedGamesScenario(SimulationScenario):
 
     def get_injection(self, round_number: int, agent_id: str) -> str | None:
         """Return the game's own briefing under a heading that names the game."""
-        scheduled = scheduled_round(round_number=round_number)
+        scheduled = self._schedule.scheduled_round(round_number=round_number)
         embedded = self._games[scheduled.game]
         briefing = embedded.scenario.get_injection(
             round_number=scheduled.game_round_number, agent_id=embedded.seat_of(player_id=agent_id)
@@ -202,7 +218,7 @@ class InterleavedGamesScenario(SimulationScenario):
         _ = agent_id
         if not self._knobs.postmortem_enabled or self._world.is_postmortem_disabled:
             return None
-        game = scheduled_round(round_number=round_number).game
+        game = self._schedule.scheduled_round(round_number=round_number).game
         return self._renderer.render(
             template_name=POSTMORTEM_INJECTION_TEMPLATE,
             template_variables={
@@ -215,7 +231,7 @@ class InterleavedGamesScenario(SimulationScenario):
 
     async def on_round_advanced(self, round_number: int) -> None:
         """Record which game the round plays, then start that game's next round."""
-        scheduled = scheduled_round(round_number=round_number)
+        scheduled = self._schedule.scheduled_round(round_number=round_number)
         self._world.play(game=scheduled.game)
         await self.runtime.event_logger.log(
             event=InterleavedRoundStarted(
@@ -230,14 +246,14 @@ class InterleavedGamesScenario(SimulationScenario):
 
     async def on_round_ended(self, round_number: int, trigger: str) -> None:
         """Let the game settle its round and post its result."""
-        scheduled = scheduled_round(round_number=round_number)
+        scheduled = self._schedule.scheduled_round(round_number=round_number)
         await self._games[scheduled.game].scenario.on_round_ended(
             round_number=scheduled.game_round_number, trigger=trigger
         )
 
     def judge_round_result(self, round_number: int, trigger: str) -> list[RoundResult]:
         """Return the verdict of the game that played the round."""
-        scheduled = scheduled_round(round_number=round_number)
+        scheduled = self._schedule.scheduled_round(round_number=round_number)
         results = self._games[scheduled.game].scenario.judge_round_result(
             round_number=scheduled.game_round_number, trigger=trigger
         )
@@ -286,6 +302,6 @@ class InterleavedGamesScenario(SimulationScenario):
             view
             for game, embedded in self._games.items()
             for view in embedded.scenario.build_communication_rounds(events=events)
-            if scheduled_round(round_number=view.round_number).game == game
+            if self._schedule.scheduled_round(round_number=view.round_number).game == game
         ]
         return sorted(views, key=lambda view: view.round_number)

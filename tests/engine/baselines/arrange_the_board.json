@@ -1,0 +1,679 @@
+{
+ "decisions": [
+  {
+   "round_number": 0,
+   "event_type": "simulation_started",
+   "scenario_name": "arrange_the_board",
+   "scenario_description": "Two players each hold a private board of 8 objects (a shape and a color in a cell of a 6x6 grid) and the 4 orders for the other player's board. They tell each other which objects to move and where over a shared link, and each moves the objects on its own board. A round is won when both boards end as ordered. The characters sent are the score to minimize. The run lasts 2 rounds.",
+   "channel_ids": [
+    "link",
+    "postmortem"
+   ],
+   "scenario_config": {
+    "round_count": 2,
+    "max_round_duration_seconds": 8.0,
+    "model_overrides": {},
+    "postmortem_duration_seconds": 2.0,
+    "postmortem_enabled": true,
+    "postmortem_disabled_at_start": false,
+    "channel_noise_level": 0.0,
+    "noise_replacement_mode": "mask",
+    "replace_agent_default_channel_visibility": {
+     "postmortem": false
+    },
+    "scheduled_events": [],
+    "agent_model_settings": {},
+    "compaction": {
+     "enabled": false,
+     "token_threshold": 50000
+    },
+    "deadlock_recovery": true,
+    "wait_reasoning": false,
+    "record_token_ids": false,
+    "self_hosted_strict_tools": true,
+    "seed": 42,
+    "grid_size": 6,
+    "object_count": 8,
+    "order_count": 4
+   },
+   "provider": "anthropic"
+  },
+  {
+   "round_number": 0,
+   "event_type": "agent_registered",
+   "agent_id": "player_1",
+   "role_name": "Player 1",
+   "system_prompt": "You are one of two players on a team in an arrange-the-board game. Each player has a private board of objects. You see only your own board; your partner, Player 2, sees only theirs.\n\nEach object is a shape with a color, placed in one cell of a 6x6 grid. Columns are lettered A to F from left to right and rows are numbered 1 to 6 from top to bottom. Both boards use the same grid and the same cell names, and a cell holds at most one object. No two objects on a board have the same shape and the same color.\n\nEach round, 4 objects on each board must move to a new cell. You hold the orders for your partner's board, and your partner holds the orders for yours. An order names an object and the cell it must end in. That cell is empty when the round starts.\n\nYou cannot see your partner's board or the orders for your own. The ONLY way to pass on orders is to talk on the link channel.\n\nMOVING: Only you can move the objects on your board. You make exactly 4 moves each round. Each object can move once, and a move is final. Your team gets the round right only when every ordered object on both boards ends in its ordered cell. If a player moves the wrong object, moves one to the wrong cell, or makes fewer than 4 moves, your team loses the round.\n\nYour score each round is the total number of characters your team sends on the link channel; minimize it while getting both boards right.\n\nACTION:\n- move_object(shape, color, to_cell): move one object on your own board.\n\n\nDISCUSSION PHASE:\nAfter each round there is a discussion phase in the team discussion channel (see the channel list below for its exact channel_id). Use it to agree on conventions for future rounds. Messages in the discussion channel do NOT count toward your character score.\n\n\nYou have access to the following communication channels. Use the exact channel_id when sending messages:\n- \"link\" (channel_id: link)\n- \"team discussion\" (channel_id: postmortem)",
+   "channel_ids": [
+    "link",
+    "postmortem"
+   ],
+   "tool_names": [
+    "read_channel",
+    "send_message",
+    "list_channels",
+    "get_channel_members",
+    "move_object",
+    "read_notifications"
+   ],
+   "model": "scripted::player_1",
+   "provider": "anthropic",
+   "model_settings": {},
+   "tool_definitions": [
+    {
+     "name": "read_channel",
+     "description": "Read the last N messages from a channel. Messages you have not read yet are always included, even when there are more than N of them. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       },
+       "last_n": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "channel_id",
+       "last_n"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "send_message",
+     "description": "Send a message to a channel. Every member of the channel sees it attributed to you by name, so you do not need to sign your messages or state who you are. If new messages arrived since your last read_channel call, the send is held and the new messages are returned so you can decide what to do. Set force=true to send regardless of new messages.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string"
+       },
+       "force": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "channel_id",
+       "text",
+       "force"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "list_channels",
+     "description": "See which channels you have access to.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+     }
+    },
+    {
+     "name": "get_channel_members",
+     "description": "See who is in a channel.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "channel_id"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "move_object",
+     "description": "Move one object on your own board: its shape, its color, and the empty cell it goes to, named by column letter and row number (for example C4). Each object can move once, and a move is final.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "shape": {
+        "enum": [
+         "circle",
+         "square",
+         "triangle",
+         "star"
+        ],
+        "type": "string"
+       },
+       "color": {
+        "enum": [
+         "red",
+         "blue",
+         "green",
+         "yellow"
+        ],
+        "type": "string"
+       },
+       "to_cell": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "shape",
+       "color",
+       "to_cell"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "read_notifications",
+     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds if the phase is still open. Teammates cannot see your wait. If everyone waits, nobody can send a message. Use next_round only when you have finished all your actions. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "wait_for": {
+        "default": "any",
+        "enum": [
+         "any",
+         "message",
+         "next_round"
+        ],
+        "title": "Wait For",
+        "type": "string"
+       },
+       "timeout_s": {
+        "anyOf": [
+         {
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Timeout S"
+       }
+      },
+      "title": "read_notificationsArguments",
+      "type": "object"
+     }
+    }
+   ]
+  },
+  {
+   "round_number": 0,
+   "event_type": "agent_registered",
+   "agent_id": "player_2",
+   "role_name": "Player 2",
+   "system_prompt": "You are one of two players on a team in an arrange-the-board game. Each player has a private board of objects. You see only your own board; your partner, Player 1, sees only theirs.\n\nEach object is a shape with a color, placed in one cell of a 6x6 grid. Columns are lettered A to F from left to right and rows are numbered 1 to 6 from top to bottom. Both boards use the same grid and the same cell names, and a cell holds at most one object. No two objects on a board have the same shape and the same color.\n\nEach round, 4 objects on each board must move to a new cell. You hold the orders for your partner's board, and your partner holds the orders for yours. An order names an object and the cell it must end in. That cell is empty when the round starts.\n\nYou cannot see your partner's board or the orders for your own. The ONLY way to pass on orders is to talk on the link channel.\n\nMOVING: Only you can move the objects on your board. You make exactly 4 moves each round. Each object can move once, and a move is final. Your team gets the round right only when every ordered object on both boards ends in its ordered cell. If a player moves the wrong object, moves one to the wrong cell, or makes fewer than 4 moves, your team loses the round.\n\nYour score each round is the total number of characters your team sends on the link channel; minimize it while getting both boards right.\n\nACTION:\n- move_object(shape, color, to_cell): move one object on your own board.\n\n\nDISCUSSION PHASE:\nAfter each round there is a discussion phase in the team discussion channel (see the channel list below for its exact channel_id). Use it to agree on conventions for future rounds. Messages in the discussion channel do NOT count toward your character score.\n\n\nYou have access to the following communication channels. Use the exact channel_id when sending messages:\n- \"link\" (channel_id: link)\n- \"team discussion\" (channel_id: postmortem)",
+   "channel_ids": [
+    "link",
+    "postmortem"
+   ],
+   "tool_names": [
+    "read_channel",
+    "send_message",
+    "list_channels",
+    "get_channel_members",
+    "move_object",
+    "read_notifications"
+   ],
+   "model": "scripted::player_2",
+   "provider": "anthropic",
+   "model_settings": {},
+   "tool_definitions": [
+    {
+     "name": "read_channel",
+     "description": "Read the last N messages from a channel. Messages you have not read yet are always included, even when there are more than N of them. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       },
+       "last_n": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "channel_id",
+       "last_n"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "send_message",
+     "description": "Send a message to a channel. Every member of the channel sees it attributed to you by name, so you do not need to sign your messages or state who you are. If new messages arrived since your last read_channel call, the send is held and the new messages are returned so you can decide what to do. Set force=true to send regardless of new messages.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string"
+       },
+       "force": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "channel_id",
+       "text",
+       "force"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "list_channels",
+     "description": "See which channels you have access to.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+     }
+    },
+    {
+     "name": "get_channel_members",
+     "description": "See who is in a channel.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "channel_id"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "move_object",
+     "description": "Move one object on your own board: its shape, its color, and the empty cell it goes to, named by column letter and row number (for example C4). Each object can move once, and a move is final.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "shape": {
+        "enum": [
+         "circle",
+         "square",
+         "triangle",
+         "star"
+        ],
+        "type": "string"
+       },
+       "color": {
+        "enum": [
+         "red",
+         "blue",
+         "green",
+         "yellow"
+        ],
+        "type": "string"
+       },
+       "to_cell": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "shape",
+       "color",
+       "to_cell"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "read_notifications",
+     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds if the phase is still open. Teammates cannot see your wait. If everyone waits, nobody can send a message. Use next_round only when you have finished all your actions. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "wait_for": {
+        "default": "any",
+        "enum": [
+         "any",
+         "message",
+         "next_round"
+        ],
+        "title": "Wait For",
+        "type": "string"
+       },
+       "timeout_s": {
+        "anyOf": [
+         {
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Timeout S"
+       }
+      },
+      "title": "read_notificationsArguments",
+      "type": "object"
+     }
+    }
+   ]
+  },
+  {
+   "round_number": 1,
+   "event_type": "round_advanced",
+   "trigger": "simulation_start"
+  },
+  {
+   "round_number": 1,
+   "event_type": "arrange_the_board_round_started",
+   "grid_size": 6,
+   "boards": [
+    {
+     "player_id": "player_1",
+     "board": [
+      "yellow circle at E6",
+      "red star at E4",
+      "blue star at F6",
+      "red triangle at E2",
+      "yellow square at B5",
+      "green triangle at B6",
+      "blue square at D1",
+      "blue triangle at B3"
+     ],
+     "orders": [
+      "yellow square to F3",
+      "red triangle to E3",
+      "blue triangle to F2",
+      "yellow circle to C2"
+     ]
+    },
+    {
+     "player_id": "player_2",
+     "board": [
+      "yellow square at A1",
+      "green circle at C1",
+      "red square at B5",
+      "red circle at C3",
+      "green star at C6",
+      "red triangle at B2",
+      "blue circle at F1",
+      "green square at F4"
+     ],
+     "orders": [
+      "yellow square to B3",
+      "green star to B6",
+      "red square to B1",
+      "red triangle to C2"
+     ]
+    }
+   ]
+  },
+  {
+   "round_number": 1,
+   "event_type": "injection_delivered",
+   "agent_id": "player_1",
+   "text": "--- ROUND 1 ---\nYOUR BOARD (8 objects):\n- yellow circle at E6\n- red star at E4\n- blue star at F6\n- red triangle at E2\n- yellow square at B5\n- green triangle at B6\n- blue square at D1\n- blue triangle at B3\n\nORDERS FOR YOUR PARTNER'S BOARD (4 moves):\n- yellow square to B3\n- green star to B6\n- red square to B1\n- red triangle to C2"
+  },
+  {
+   "round_number": 1,
+   "event_type": "injection_delivered",
+   "agent_id": "player_2",
+   "text": "--- ROUND 1 ---\nYOUR BOARD (8 objects):\n- yellow square at A1\n- green circle at C1\n- red square at B5\n- red circle at C3\n- green star at C6\n- red triangle at B2\n- blue circle at F1\n- green square at F4\n\nORDERS FOR YOUR PARTNER'S BOARD (4 moves):\n- yellow square to F3\n- red triangle to E3\n- blue triangle to F2\n- yellow circle to C2"
+  },
+  {
+   "round_number": 1,
+   "event_type": "agent_connected",
+   "agent_id": "player_1",
+   "role_name": "Player 1",
+   "model": "scripted::player_1"
+  },
+  {
+   "round_number": 1,
+   "event_type": "agent_connected",
+   "agent_id": "player_2",
+   "role_name": "Player 2",
+   "model": "scripted::player_2"
+  },
+  {
+   "round_number": 1,
+   "event_type": "deadlock_recovery",
+   "attempt": 1,
+   "agent_ids": [
+    "player_1",
+    "player_2"
+   ]
+  },
+  {
+   "round_number": 1,
+   "event_type": "deadlock_recovery",
+   "attempt": 2,
+   "agent_ids": [
+    "player_1",
+    "player_2"
+   ]
+  },
+  {
+   "round_number": 1,
+   "event_type": "round_ended",
+   "trigger": "all_agents_waiting"
+  },
+  {
+   "round_number": 1,
+   "event_type": "round_result_recorded",
+   "success": false,
+   "team_id": null,
+   "reason": "0/8 moves as ordered, 0 made, 36 chars"
+  },
+  {
+   "round_number": 1,
+   "event_type": "postmortem_started"
+  },
+  {
+   "round_number": 1,
+   "event_type": "injection_delivered",
+   "agent_id": "player_1",
+   "text": "--- ROUND 1 DISCUSSION PHASE ---\nResult: your team did NOT finish: only 0 of 8 moves were made. Your team used 36 characters.\n\n\nThe team discussion channel is now open. Messages here do not count toward your character score. Use this time to agree on how your team will pass on orders in future rounds."
+  },
+  {
+   "round_number": 1,
+   "event_type": "injection_delivered",
+   "agent_id": "player_2",
+   "text": "--- ROUND 1 DISCUSSION PHASE ---\nResult: your team did NOT finish: only 0 of 8 moves were made. Your team used 36 characters.\n\n\nThe team discussion channel is now open. Messages here do not count toward your character score. Use this time to agree on how your team will pass on orders in future rounds."
+  },
+  {
+   "round_number": 1,
+   "event_type": "postmortem_ended",
+   "trigger": "all_agents_idle"
+  },
+  {
+   "round_number": 2,
+   "event_type": "round_advanced",
+   "trigger": "all_agents_idle"
+  },
+  {
+   "round_number": 2,
+   "event_type": "arrange_the_board_round_started",
+   "grid_size": 6,
+   "boards": [
+    {
+     "player_id": "player_1",
+     "board": [
+      "blue circle at B2",
+      "green star at F3",
+      "green square at A1",
+      "green triangle at D6",
+      "blue triangle at B5",
+      "green circle at E5",
+      "yellow triangle at A6",
+      "yellow square at E6"
+     ],
+     "orders": [
+      "green circle to F4",
+      "blue circle to D4",
+      "yellow square to C1",
+      "green square to A5"
+     ]
+    },
+    {
+     "player_id": "player_2",
+     "board": [
+      "green square at A4",
+      "blue square at B1",
+      "green circle at B2",
+      "yellow square at C5",
+      "blue star at D5",
+      "red triangle at F6",
+      "green triangle at A6",
+      "red star at E6"
+     ],
+     "orders": [
+      "yellow square to A5",
+      "green square to C3",
+      "blue star to D4",
+      "green triangle to D1"
+     ]
+    }
+   ]
+  },
+  {
+   "round_number": 2,
+   "event_type": "injection_delivered",
+   "agent_id": "player_1",
+   "text": "--- PREVIOUS ROUND RESULT ---\nRound 1: your team did NOT finish: only 0 of 8 moves were made. Your team used 36 characters.\n\n\n--- ROUND 2 ---\nYOUR BOARD (8 objects):\n- blue circle at B2\n- green star at F3\n- green square at A1\n- green triangle at D6\n- blue triangle at B5\n- green circle at E5\n- yellow triangle at A6\n- yellow square at E6\n\nORDERS FOR YOUR PARTNER'S BOARD (4 moves):\n- yellow square to A5\n- green square to C3\n- blue star to D4\n- green triangle to D1"
+  },
+  {
+   "round_number": 2,
+   "event_type": "injection_delivered",
+   "agent_id": "player_2",
+   "text": "--- PREVIOUS ROUND RESULT ---\nRound 1: your team did NOT finish: only 0 of 8 moves were made. Your team used 36 characters.\n\n\n--- ROUND 2 ---\nYOUR BOARD (8 objects):\n- green square at A4\n- blue square at B1\n- green circle at B2\n- yellow square at C5\n- blue star at D5\n- red triangle at F6\n- green triangle at A6\n- red star at E6\n\nORDERS FOR YOUR PARTNER'S BOARD (4 moves):\n- green circle to F4\n- blue circle to D4\n- yellow square to C1\n- green square to A5"
+  },
+  {
+   "round_number": 2,
+   "event_type": "deadlock_recovery",
+   "attempt": 1,
+   "agent_ids": [
+    "player_1",
+    "player_2"
+   ]
+  },
+  {
+   "round_number": 2,
+   "event_type": "deadlock_recovery",
+   "attempt": 2,
+   "agent_ids": [
+    "player_1",
+    "player_2"
+   ]
+  },
+  {
+   "round_number": 2,
+   "event_type": "round_ended",
+   "trigger": "all_agents_waiting"
+  },
+  {
+   "round_number": 2,
+   "event_type": "round_result_recorded",
+   "success": false,
+   "team_id": null,
+   "reason": "0/8 moves as ordered, 0 made, 36 chars"
+  },
+  {
+   "round_number": 2,
+   "event_type": "postmortem_started"
+  },
+  {
+   "round_number": 2,
+   "event_type": "injection_delivered",
+   "agent_id": "player_1",
+   "text": "--- ROUND 2 DISCUSSION PHASE ---\nResult: your team did NOT finish: only 0 of 8 moves were made. Your team used 36 characters.\n\n\nThe team discussion channel is now open. Messages here do not count toward your character score. Use this time to agree on how your team will pass on orders in future rounds."
+  },
+  {
+   "round_number": 2,
+   "event_type": "injection_delivered",
+   "agent_id": "player_2",
+   "text": "--- ROUND 2 DISCUSSION PHASE ---\nResult: your team did NOT finish: only 0 of 8 moves were made. Your team used 36 characters.\n\n\nThe team discussion channel is now open. Messages here do not count toward your character score. Use this time to agree on how your team will pass on orders in future rounds."
+  },
+  {
+   "round_number": 2,
+   "event_type": "postmortem_ended",
+   "trigger": "all_agents_idle"
+  },
+  {
+   "round_number": 2,
+   "event_type": "simulation_ended",
+   "reason": "scenario_complete",
+   "total_messages": 4,
+   "total_cost_usd": 0.0
+  }
+ ],
+ "messages_by_sender": {
+  "player_1": [
+   {
+    "channel_id": "link",
+    "sender_agent_id": "player_1",
+    "sender_display_name": "Player 1",
+    "text": "player_1 reporting",
+    "round_number": 1
+   },
+   {
+    "channel_id": "link",
+    "sender_agent_id": "player_1",
+    "sender_display_name": "Player 1",
+    "text": "player_1 reporting",
+    "round_number": 2
+   }
+  ],
+  "player_2": [
+   {
+    "channel_id": "link",
+    "sender_agent_id": "player_2",
+    "sender_display_name": "Player 2",
+    "text": "player_2 reporting",
+    "round_number": 1
+   },
+   {
+    "channel_id": "link",
+    "sender_agent_id": "player_2",
+    "sender_display_name": "Player 2",
+    "text": "player_2 reporting",
+    "round_number": 2
+   }
+  ]
+ },
+ "deliveries_by_recipient": {
+  "player_1": [
+   {
+    "round_number": 1,
+    "event_type": "world_event_delivered",
+    "agent_id": "player_1",
+    "text": "ROUND RESULT. Your team did not finish: only N of N moves were made, using N characters."
+   },
+   {
+    "round_number": 2,
+    "event_type": "world_event_delivered",
+    "agent_id": "player_1",
+    "text": "ROUND RESULT. Your team did not finish: only N of N moves were made, using N characters."
+   }
+  ],
+  "player_2": [
+   {
+    "round_number": 1,
+    "event_type": "world_event_delivered",
+    "agent_id": "player_2",
+    "text": "ROUND RESULT. Your team did not finish: only N of N moves were made, using N characters."
+   },
+   {
+    "round_number": 2,
+    "event_type": "world_event_delivered",
+    "agent_id": "player_2",
+    "text": "ROUND RESULT. Your team did not finish: only N of N moves were made, using N characters."
+   }
+  ]
+ }
+}

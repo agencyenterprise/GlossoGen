@@ -1,0 +1,12 @@
+{% if outcome is not none %}
+--- PREVIOUS ROUND RESULT ---
+Round {{ outcome.round_number }}: {% include "_outcome.jinja" %}
+
+{% endif %}
+--- ROUND {{ round_number }} ---
+YOUR BOARD ({{ board_lines | length }} objects):
+{% for line in board_lines %}- {{ line }}
+{% endfor %}
+ORDERS FOR YOUR PARTNER'S BOARD ({{ order_lines | length }} moves):
+{% for line in order_lines %}- {{ line }}
+{% endfor %}

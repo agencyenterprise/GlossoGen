@@ -9,7 +9,7 @@ from collections.abc import Mapping
 
 from glossogen.scenario_contract.scenario_world import MessageEvent, ScenarioWorld, WorldContext
 from glossogen.scenarios.interleaved_games.embedded_game import EmbeddedGame
-from glossogen.scenarios.interleaved_games.ids import GAME_ORDER, Game
+from glossogen.scenarios.interleaved_games.ids import Game
 
 
 class InterleavedGamesWorld(ScenarioWorld):
@@ -18,6 +18,7 @@ class InterleavedGamesWorld(ScenarioWorld):
     def __init__(
         self,
         games: Mapping[Game, EmbeddedGame],
+        first_game: Game,
         postmortem_channel_ids: frozenset[str],
         postmortem_globally_disabled: bool,
     ) -> None:
@@ -26,7 +27,7 @@ class InterleavedGamesWorld(ScenarioWorld):
             postmortem_globally_disabled=postmortem_globally_disabled,
         )
         self._games = games
-        self._playing = games[GAME_ORDER[0]]
+        self._playing = games[first_game]
 
     @property
     def playing(self) -> EmbeddedGame:

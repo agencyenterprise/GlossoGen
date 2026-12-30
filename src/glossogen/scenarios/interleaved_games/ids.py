@@ -8,18 +8,17 @@ from enum import StrEnum
 
 
 class Game(StrEnum):
-    """The games a run alternates between."""
+    """The games a run can alternate between."""
 
     VEYRU = "veyru"
     SPOT_THE_INTERSECTION = "spot_the_intersection"
+    ARRANGE_THE_BOARD = "arrange_the_board"
 
-
-# The order the games are played in, repeated until the run ends.
-GAME_ORDER: tuple[Game, ...] = (Game.VEYRU, Game.SPOT_THE_INTERSECTION)
 
 GAME_TITLES: dict[Game, str] = {
     Game.VEYRU: "Veyru",
     Game.SPOT_THE_INTERSECTION: "Spot the Intersection",
+    Game.ARRANGE_THE_BOARD: "Arrange the Board",
 }
 
 TEAM_ID = "solo"
@@ -30,7 +29,7 @@ PLAYER_2_ID = "player_2"
 PLAYER_1_ROLE = "Player 1"
 PLAYER_2_ROLE = "Player 2"
 
-# Both games use these channel ids, so a game's notices reach the shared link.
+# Every game uses these channel ids, so a game's notices reach the shared link.
 LINK_CHANNEL_ID = "link"
 POSTMORTEM_CHANNEL_ID = "postmortem"
 LINK_DISPLAY_NAME = "link"

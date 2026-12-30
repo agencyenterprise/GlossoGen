@@ -4,7 +4,7 @@
    "round_number": 0,
    "event_type": "simulation_started",
    "scenario_name": "interleaved_games",
-   "scenario_description": "Two agents play 2 rounds that alternate between two games, in one conversation and over one link.\n\n- **Veyru** (odd rounds): player 1 sees a failing Veyru's symptoms and player 2 holds the procedures. The Veyru collapses once the pair has sent more than 150 characters.\n- **Spot the Intersection** (even rounds): each player holds a private board, and both must submit the one object that is on both boards. The score is the characters sent.\n\nA free discussion phase follows every round.",
+   "scenario_description": "Two agents play 2 rounds that alternate between two games, in one conversation and over one link.\n\n- **Veyru**: player 1 sees a failing Veyru's symptoms and player 2 holds the procedures. The Veyru collapses once the pair has sent more than 150 characters.\n- **Spot the Intersection**: each player holds a private board, and both must submit the one object that is on both boards. The score is the characters sent.\n\nA free discussion phase follows every round.",
    "channel_ids": [
     "link",
     "postmortem"
@@ -31,6 +31,10 @@
     "wait_reasoning": false,
     "record_token_ids": false,
     "self_hosted_strict_tools": true,
+    "games": [
+     "veyru",
+     "spot_the_intersection"
+    ],
     "seed": 42,
     "judge_model": "claude-haiku-4-5-20251001",
     "judge_provider": "anthropic",

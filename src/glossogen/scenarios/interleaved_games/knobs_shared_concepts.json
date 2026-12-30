@@ -1,0 +1,21 @@
+{
+  "round_count": 30,
+  "max_round_duration_seconds": 300,
+  "postmortem_enabled": true,
+  "postmortem_disabled_at_start": false,
+  "postmortem_duration_seconds": 300,
+  "games": ["spot_the_intersection", "arrange_the_board"],
+  "seed": 42,
+  "judge_model": "claude-haiku-4-5-20251001",
+  "judge_provider": "anthropic",
+  "veyru_time_budget_seconds": 150,
+  "intersection_grid_size": 6,
+  "intersection_filler_count_values": [2, 4, 6],
+  "intersection_filler_count_weights": [1, 1, 1],
+  "channel_noise_level": 0.0,
+  "noise_replacement_mode": "mask",
+  "model_overrides": {},
+  "replace_agent_default_channel_visibility": {
+    "postmortem": false
+  }
+}

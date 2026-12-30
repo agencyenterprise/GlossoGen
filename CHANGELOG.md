@@ -12,9 +12,13 @@ the commit log.
 ## Unreleased
 
 ### Added
-- **The `interleaved_games` scenario alternates veyru and spot_the_intersection rounds.**
+- **The `arrange_the_board` scenario has two players rearrange boards on each other's
+  orders.** It uses spot_the_intersection's shapes, colors and cells. See
+  [its README](src/glossogen/scenarios/arrange_the_board/README.md).
+- **The `interleaved_games` scenario alternates rounds of two games.**
   Two agents play both games in one conversation, over one link and one discussion
-  channel. Each game runs as its own scenario, with the rounds that it generates alone.
+  channel. The `games` knob picks them: veyru and spot_the_intersection by default, or
+  spot_the_intersection and arrange_the_board with `knobs_shared_concepts`. Each game runs as its own scenario, with the rounds that it generates alone.
   See [its README](src/glossogen/scenarios/interleaved_games/README.md).
 - **The RL loop can pay only for rounds in which a player read its partner's code.**
   With `--read-judge-model` and `--read-judge-provider`, `train` and `eval` have an LLM

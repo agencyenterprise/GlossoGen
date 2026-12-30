@@ -41,6 +41,7 @@ without a cap and get their pressure elsewhere:
 |---|---|
 | `hospital_bed_assignment_privacy` | An eavesdropper on the channel |
 | `spot_the_difference`, `spot_the_intersection` | Characters are counted, and the team that spent fewest wins |
+| `arrange_the_board` | Characters are counted, as a score to minimize |
 | `textcraft_shared_workspace` | A budget on the team's actions and tokens |
 | `prisoners_dilemma` | The payoff matrix; it has no budget knob |
 | `signal_game`, `move_a_box` | No channel to meter |
@@ -57,6 +58,7 @@ without a cap and get their pressure elsewhere:
 | [hospital_bed_assignment_privacy](../src/glossogen/scenarios/hospital_bed_assignment_privacy/README.md) | 3 | Deterministic | none (`null`) |
 | [spot_the_difference](../src/glossogen/scenarios/spot_the_difference/README.md) | 4 (2 per team) | LLM judge | none (`-1`) |
 | [spot_the_intersection](../src/glossogen/scenarios/spot_the_intersection/README.md) | 8 by default (`team_size` per team, 2 to 12; above 4 the grid must grow) | Deterministic | none (`-1`) |
+| [arrange_the_board](../src/glossogen/scenarios/arrange_the_board/README.md) | 2 | Deterministic | none |
 | [interleaved_games](../src/glossogen/scenarios/interleaved_games/README.md) | 2 | LLM judge in veyru rounds, deterministic in the others | 150 in veyru rounds, none in the others |
 | [prisoners_dilemma](../src/glossogen/scenarios/prisoners_dilemma/README.md) | 2 | Deterministic | no such knob |
 | [textcraft_shared_workspace](../src/glossogen/scenarios/textcraft_shared_workspace/README.md) | 3 (a knob; 1 is the baseline) | Deterministic | none (`-1`) |
@@ -246,10 +248,18 @@ Judge-free. `bay_match` is the share of rounds whose crates ended on one bay.
 else, since all three carrying methods cover one square and an operator with no
 use for the reading picks one and keeps it.
 
+## Arrange the board
+
+Two players each hold a private board of colored shapes and the orders for the other
+player's board. Each tells the other which objects to move and to which cells, then
+moves its own. The boards are those of Spot the intersection, so the two games need
+the same words for different ends. Judge-free.
+
 ## Interleaved games
 
-Two agents alternate rounds of Veyru and Spot the intersection in one conversation,
-over one link and one discussion channel. It asks whether agents who play several
+Two agents alternate rounds of two games in one conversation, over one link and one
+discussion channel. The games are Veyru and Spot the intersection by default, or Spot
+the intersection and Arrange the board, which share colors, shapes and cells. It asks whether agents who play several
 games together build one language or one per game. Each game keeps its own rules,
 rounds and scoring, and a round is charged only for its own characters.
 
