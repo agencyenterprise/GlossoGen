@@ -57,6 +57,7 @@ without a cap and get their pressure elsewhere:
 | [hospital_bed_assignment_privacy](../src/glossogen/scenarios/hospital_bed_assignment_privacy/README.md) | 3 | Deterministic | none (`null`) |
 | [spot_the_difference](../src/glossogen/scenarios/spot_the_difference/README.md) | 4 (2 per team) | LLM judge | none (`-1`) |
 | [spot_the_intersection](../src/glossogen/scenarios/spot_the_intersection/README.md) | 8 by default (`team_size` per team, 2 to 12; above 4 the grid must grow) | Deterministic | none (`-1`) |
+| [interleaved_games](../src/glossogen/scenarios/interleaved_games/README.md) | 2 | LLM judge in veyru rounds, deterministic in the others | 150 in veyru rounds, none in the others |
 | [prisoners_dilemma](../src/glossogen/scenarios/prisoners_dilemma/README.md) | 2 | Deterministic | no such knob |
 | [textcraft_shared_workspace](../src/glossogen/scenarios/textcraft_shared_workspace/README.md) | 3 (a knob; 1 is the baseline) | Deterministic | none (`-1`) |
 | [signal_game](../src/glossogen/scenarios/signal_game/README.md) | 2 | Deterministic | no channel |
@@ -244,6 +245,13 @@ Judge-free. `bay_match` is the share of rounds whose crates ended on one bay.
 `thermal_excess` counts the actions that moved a crate's reading and nothing
 else, since all three carrying methods cover one square and an operator with no
 use for the reading picks one and keeps it.
+
+## Interleaved games
+
+Two agents alternate rounds of Veyru and Spot the intersection in one conversation,
+over one link and one discussion channel. It asks whether agents who play several
+games together build one language or one per game. Each game keeps its own rules,
+rounds and scoring, and a round is charged only for its own characters.
 
 ## Working with scenarios
 

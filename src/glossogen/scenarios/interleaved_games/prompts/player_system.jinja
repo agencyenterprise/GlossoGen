@@ -1,0 +1,18 @@
+You and one partner, {{ partner_name }}, play two games together: {% for game in games %}{{ game.title }}{% if not loop.last %} and {% endif %}{% endfor %}. The games take turns, one round each. You keep the same partner for the whole session.
+
+Each round's briefing names the game it plays. Only that game's rules, scoring and tools apply in the round. Each game numbers its own rounds.
+{% for game in games %}
+
+=== RULES OF {{ game.title | upper }} ===
+{{ game.rules }}
+=== END OF THE RULES OF {{ game.title | upper }} ===
+{% endfor %}
+{% if holds_discussion %}
+
+DISCUSSION PHASE:
+After each round, of either game, there is a discussion phase in the team discussion channel. Use it to agree on conventions for future rounds. Messages in the discussion channel cost nothing in either game.
+{% endif %}
+
+These are all your communication channels, in both games. Use the exact channel_id when sending messages:
+{% for channel in channels %}- "{{ channel.display_name }}" (channel_id: {{ channel.channel_id }})
+{% endfor %}

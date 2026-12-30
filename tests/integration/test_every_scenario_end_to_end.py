@@ -218,7 +218,8 @@ async def play_one_round(
     scenario_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> SimulationResult:
     """Play one scripted round of ``scenario_name`` from its default preset, or the run
-    ``play_signal_game``, ``play_move_a_box`` and ``play_deception_game`` describe."""
+    ``play_signal_game``, ``play_move_a_box`` and ``play_deception_game`` describe.
+    interleaved_games plays one round of each of its games."""
     if scenario_name == "signal_game":
         return await play_signal_game(tmp_path=tmp_path, monkeypatch=monkeypatch)
     if scenario_name == "move_a_box":
@@ -228,10 +229,14 @@ async def play_one_round(
     overrides: dict[str, object] = {}
     if scenario_name == "textcraft_shared_workspace":
         overrides = dict(TEXTCRAFT_SMALL)
+    round_count = 1
+    if scenario_name == "interleaved_games":
+        # One round of each game, the fewest its knobs accept.
+        round_count = 2
     return await run_rounds(
         scenario_name=scenario_name,
         preset_name=PRESET,
-        round_count=1,
+        round_count=round_count,
         overrides=overrides,
         tmp_path=tmp_path,
         monkeypatch=monkeypatch,

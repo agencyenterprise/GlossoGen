@@ -1,0 +1,6 @@
+Two agents play {{ round_count }} rounds that alternate between two games, in one conversation and over one link.
+
+- **Veyru** (odd rounds): player 1 sees a failing Veyru's symptoms and player 2 holds the procedures. The Veyru collapses once the pair has sent more than {{ veyru_time_budget_seconds }} characters.
+- **Spot the Intersection** (even rounds): each player holds a private board, and both must submit the one object that is on both boards. The score is the characters sent.
+
+{% if holds_discussion %}A free discussion phase follows every round.{% else %}There is no discussion phase.{% endif %}
