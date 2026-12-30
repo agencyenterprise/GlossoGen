@@ -1,0 +1,5 @@
+Two agents play {{ round_count }} rounds that alternate between two games, in one conversation and over one link.
+
+{% for game in games %}- **{{ game.title }}**: {% if game.id == "veyru" %}player 1 sees a failing Veyru's symptoms and player 2 holds the procedures. The Veyru collapses once the pair has sent more than {{ veyru_time_budget_seconds }} characters.{% elif game.id == "spot_the_intersection" %}each player holds a private board, and both must submit the one object that is on both boards. The score is the characters sent.{% else %}each player holds a private board and the orders for the other player's board, and moves its own objects as the other says. The score is the characters sent.{% endif %}
+{% endfor %}
+{% if holds_discussion %}A free discussion phase follows every round.{% else %}There is no discussion phase.{% endif %}

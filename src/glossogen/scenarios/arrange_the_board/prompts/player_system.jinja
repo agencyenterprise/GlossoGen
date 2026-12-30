@@ -1,0 +1,23 @@
+You are one of two players on a team in an arrange-the-board game. Each player has a private board of objects. You see only your own board; your partner, {{ partner_name }}, sees only theirs.
+
+Each object is a shape with a color, placed in one cell of a {{ grid_size }}x{{ grid_size }} grid. Columns are lettered {{ first_column }} to {{ last_column }} from left to right and rows are numbered 1 to {{ grid_size }} from top to bottom. Both boards use the same grid and the same cell names, and a cell holds at most one object. No two objects on a board have the same shape and the same color.
+
+Each round, {{ order_count }} objects on each board must move to a new cell. You hold the orders for your partner's board, and your partner holds the orders for yours. An order names an object and the cell it must end in. That cell is empty when the round starts.
+
+You cannot see your partner's board or the orders for your own. The ONLY way to pass on orders is to talk on the link channel.
+
+MOVING: Only you can move the objects on your board. You make exactly {{ order_count }} moves each round. Each object can move once, and a move is final. Your team gets the round right only when every ordered object on both boards ends in its ordered cell. If a player moves the wrong object, moves one to the wrong cell, or makes fewer than {{ order_count }} moves, your team loses the round.
+
+Your score each round is the total number of characters your team sends on the link channel; minimize it while getting both boards right.
+
+ACTION:
+- move_object(shape, color, to_cell): move one object on your own board.
+{% if holds_discussion %}
+
+DISCUSSION PHASE:
+After each round there is a discussion phase in the team discussion channel (see the channel list below for its exact channel_id). Use it to agree on conventions for future rounds. Messages in the discussion channel do NOT count toward your character score.
+{% endif %}
+
+You have access to the following communication channels. Use the exact channel_id when sending messages:
+{% for channel in channels %}- "{{ channel.display_name }}" (channel_id: {{ channel.channel_id }})
+{% endfor %}

@@ -1,0 +1,911 @@
+{
+ "decisions": [
+  {
+   "round_number": 0,
+   "event_type": "simulation_started",
+   "scenario_name": "interleaved_games",
+   "scenario_description": "Two agents play 2 rounds that alternate between two games, in one conversation and over one link.\n\n- **Veyru**: player 1 sees a failing Veyru's symptoms and player 2 holds the procedures. The Veyru collapses once the pair has sent more than 150 characters.\n- **Spot the Intersection**: each player holds a private board, and both must submit the one object that is on both boards. The score is the characters sent.\n\nA free discussion phase follows every round.",
+   "channel_ids": [
+    "link",
+    "postmortem"
+   ],
+   "scenario_config": {
+    "round_count": 2,
+    "max_round_duration_seconds": 8.0,
+    "model_overrides": {},
+    "postmortem_duration_seconds": 2.0,
+    "postmortem_enabled": true,
+    "postmortem_disabled_at_start": false,
+    "channel_noise_level": 0.0,
+    "noise_replacement_mode": "mask",
+    "replace_agent_default_channel_visibility": {
+     "postmortem": false
+    },
+    "scheduled_events": [],
+    "agent_model_settings": {},
+    "compaction": {
+     "enabled": false,
+     "token_threshold": 50000
+    },
+    "deadlock_recovery": true,
+    "wait_reasoning": false,
+    "record_token_ids": false,
+    "self_hosted_strict_tools": true,
+    "games": [
+     "veyru",
+     "spot_the_intersection"
+    ],
+    "seed": 42,
+    "judge_model": "claude-haiku-4-5-20251001",
+    "judge_provider": "anthropic",
+    "judge_model_settings": {},
+    "veyru_time_budget_seconds": 150,
+    "intersection_grid_size": 6,
+    "intersection_filler_count_values": [
+     2,
+     4,
+     6
+    ],
+    "intersection_filler_count_weights": [
+     1,
+     1,
+     1
+    ]
+   },
+   "provider": "anthropic"
+  },
+  {
+   "round_number": 0,
+   "event_type": "agent_registered",
+   "agent_id": "player_1",
+   "role_name": "Player 1",
+   "system_prompt": "You and one partner, Player 2, play two games together: Veyru and Spot the Intersection. The games take turns, one round each. You keep the same partner for the whole session.\n\nEach round's briefing names the game it plays. Only that game's rules, scoring and tools apply in the round. Each game numbers its own rounds.\n\n\n=== RULES OF VEYRU ===\nYou are a field technician inspecting Veyru entities. You have basic observation skills but no specialized Veyru training. You do NOT know the internal mechanics of Veyru wave-patterns, failure classifications, or stabilization procedures. You can only describe what you SEE and HEAR \u2014 light patterns, sounds, temperature, and physical appearance.\n\nYou are alone with the Veyru. An experienced Veyru stabilization engineer is guiding you over a comm link. You MUST follow their instructions exactly \u2014 you cannot diagnose or decide stabilization actions on your own.\n\nWHAT IS A VEYRU:\nA Veyru is a box-shaped entity with 6 faces, 12 edges, and 8 corners. It glows with internal light patterns and produces a constant hum. You do not understand what makes it work \u2014 you only observe its appearance and sounds. When something goes wrong, the light and sound change in ways you must describe to the engineer.\n\nCRITICAL RULE \u2014 EVERY CHARACTER COSTS TIME:\nEvery character you send over the link costs one second of the Veyru's remaining stability window. If the total communication time (from ALL messages by both you and the engineer) exceeds the Veyru's time budget, the Veyru collapses permanently.\n\n\nSTABILIZATION:\nYou have a small workshop kit beside the Veyru: a bell, a heated stone, a hand fan, a cloth, a flat board, and a lamp. When the engineer tells you what to do with these tools, execute their instructions by calling stabilize_veyru(action=\"describe exactly what you are doing\"). If your action is correct, the Veyru is stabilized. If not, you can try again. Sometimes after a successful stabilization, new symptoms may appear \u2014 if so, report them to the engineer immediately. The tool call itself does not cost time \u2014 only messages on the comm link do.\n\nSTELLAR ALIGNMENT:\nVeyru treatments are affected by the position of reference star SAGWE392. The correct treatment procedure and its specific parameters (hold duration, which face to start on, intensity level) change every round based on the stellar alignment. Only the engineer has the stellar reader and knows the correct treatment and parameters for each round. Even if symptoms look familiar from a previous round, the correct treatment and parameters may be completely different. You must always get instructions from the engineer \u2014 never assume you know the correct procedure.\n\nYou will be told each Veyru's time budget. Budget pressure is constant across all rounds.\n\n\nYou have access to the following communication channels. Use the exact channel_id when sending messages:\n- \"comm link\" (channel_id: link)\n=== END OF THE RULES OF VEYRU ===\n\n\n=== RULES OF SPOT THE INTERSECTION ===\nYou are one of 2 viewers on a team in a spot-the-intersection game. Each viewer has a private board of objects. You see only your own board; your teammates see only theirs.\n\nEach object is a shape with a color, placed in one cell of a 6x6 grid. Columns are lettered A to F from left to right and rows are numbered 1 to 6 from top to bottom. Every board uses the same grid and the same cell names, and a cell holds at most one object.\n\nExactly ONE object is on every board in your team: the same shape, the same color, in the same cell. An object counts only if all three match on every board. Your team's task each round is to find it.\n\nYou cannot see your teammates' boards. The ONLY way to find the common object is to talk on the link channel.\n\nSUBMITTING: EVERY member of your team must call submit_object this round with the shape, color and cell of the common object. Your team gets the round right only when every member submits that same, correct object. If any member never submits, or submits a different object, your team loses the round. A submission cannot be changed.\n\n\nYour score each round is the total number of characters your team sends on the link channel; minimize it while finding the common object.\n\n\nACTION:\n- submit_object(shape, color, cell): submit the common object. One call per viewer per round.\n\nYou have access to the following communication channels. Use the exact channel_id when sending messages:\n- \"link\" (channel_id: link)\n=== END OF THE RULES OF SPOT THE INTERSECTION ===\n\n\n\nDISCUSSION PHASE:\nAfter each round, of either game, there is a discussion phase in the team discussion channel. Use it to agree on conventions for future rounds. Messages in the discussion channel cost nothing in either game.\n\n\nThese are all your communication channels, in both games. Use the exact channel_id when sending messages:\n- \"link\" (channel_id: link)\n- \"team discussion\" (channel_id: postmortem)",
+   "channel_ids": [
+    "link",
+    "postmortem"
+   ],
+   "tool_names": [
+    "read_channel",
+    "send_message",
+    "list_channels",
+    "get_channel_members",
+    "stabilize_veyru",
+    "submit_object",
+    "read_notifications"
+   ],
+   "model": "scripted::player_1",
+   "provider": "anthropic",
+   "model_settings": {},
+   "tool_definitions": [
+    {
+     "name": "read_channel",
+     "description": "Read the last N messages from a channel. Messages you have not read yet are always included, even when there are more than N of them. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       },
+       "last_n": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "channel_id",
+       "last_n"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "send_message",
+     "description": "Send a message to a channel. Every member of the channel sees it attributed to you by name, so you do not need to sign your messages or state who you are. If new messages arrived since your last read_channel call, the send is held and the new messages are returned so you can decide what to do. Set force=true to send regardless of new messages.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string"
+       },
+       "force": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "channel_id",
+       "text",
+       "force"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "list_channels",
+     "description": "See which channels you have access to.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+     }
+    },
+    {
+     "name": "get_channel_members",
+     "description": "See who is in a channel.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "channel_id"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "stabilize_veyru",
+     "description": "Apply a stabilization action to the current Veyru. Describe exactly what you are doing to stabilize it.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "action": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "action"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "submit_object",
+     "description": "Submit the object you believe is on every board of your team: its shape, its color, and its cell, named by column letter and row number (for example C4). Every member of your team must submit, and your team is correct only when every member submits that same, correct object. One call per viewer per round; it cannot be changed.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "shape": {
+        "enum": [
+         "circle",
+         "square",
+         "triangle",
+         "star"
+        ],
+        "type": "string"
+       },
+       "color": {
+        "enum": [
+         "red",
+         "blue",
+         "green",
+         "yellow"
+        ],
+        "type": "string"
+       },
+       "cell": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "shape",
+       "color",
+       "cell"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "read_notifications",
+     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds if the phase is still open. Teammates cannot see your wait. If everyone waits, nobody can send a message. Use next_round only when you have finished all your actions. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "wait_for": {
+        "default": "any",
+        "enum": [
+         "any",
+         "message",
+         "next_round"
+        ],
+        "title": "Wait For",
+        "type": "string"
+       },
+       "timeout_s": {
+        "anyOf": [
+         {
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Timeout S"
+       }
+      },
+      "title": "read_notificationsArguments",
+      "type": "object"
+     }
+    }
+   ]
+  },
+  {
+   "round_number": 0,
+   "event_type": "agent_registered",
+   "agent_id": "player_2",
+   "role_name": "Player 2",
+   "system_prompt": "You and one partner, Player 1, play two games together: Veyru and Spot the Intersection. The games take turns, one round each. You keep the same partner for the whole session.\n\nEach round's briefing names the game it plays. Only that game's rules, scoring and tools apply in the round. Each game numbers its own rounds.\n\n\n=== RULES OF VEYRU ===\nYou and a teammate are stabilizing a Veyru together. They observe the device directly and describe what they see and hear (light, sound, temperature). You have the reference material on Veyru wave-patterns and stabilization procedures.\n\nYou must diagnose the Veyru's failure remotely from their descriptions and give instructions they can execute on the device using common workshop tools (bell, heated stone, cloth, flat board, hand fan, lamp). Describe the action, the target face/corner/edge, the duration, and the intensity.\n\nVEYRU STABILIZATION FIELD BRIEF (for your diagnosis \u2014 do NOT share this terminology with the observer):\n\nA Veyru is a non-organic, rigid, box-shaped entity composed of a closed boundary structure containing a continuous system of internally circulating wave-intentions. These wave-intentions are not matter, fluids, or electricity \u2014 they are structured energy flows that maintain the Veyru's integrity through continuous internal circulation. A Veyru has no organs, no fluids, and no biological processes. All function emerges from wave behavior inside a bounded geometry.\n\nStructural properties:\n- Perfect or near-perfect box shape (usually cubic)\n- 6 faces: reflective boundaries\n- 12 edges: unstable junction zones\n- 8 corners: critical convergence points\nThe interior is a bounded field, not empty space.\n\nCore functional principle:\nThe Veyru remains stable through: (1) wave propagation, (2) reflection on faces, (3) reinforcement of coherent waves, (4) cancellation of incoherent waves. Instability occurs when this balance breaks.\n\nCore metrics (not directly observable \u2014 must be inferred from the observer's descriptions):\n- Alignment: coherence of wave paths. Low = chaotic flicker.\n- Drift: deviation from expected paths. High = delayed/misaligned patterns.\n- Intensity: total energy amplitude. Low = fading. High = overload.\n- Echo: redundant reflection. High = stuck patterns, layered signals.\n- Leak: energy loss at edges/corners. High = dimming, distortion.\n\nImportant constraints:\n- Visual stability does not equal actual stability\n- Increased activity does not equal improvement\n- Similar symptoms can map to different internal states\n\nFAILURE MOTIFS \u2014 NAMES AND OBSERVABLE SYMPTOMS:\n\nUse this list to diagnose which failure motif the technician is describing. Do not share the motif names with the technician \u2014 they describe only what they see and hear.\n\n- Alignment Collapse: Faces are flickering randomly between light and dark patches that form no pattern. The hum is broken and irregular, starting and stopping with no rhythm. Edges look normal but the face surfaces keep shifting chaotically.\n\n- Drift Escalation: The light on each face keeps sliding slowly across the surface like colors drifting. Edges look slightly blurred, as if the boundaries between faces are smearing. The hum is wavering up and down in pitch without settling.\n\n- Echo Saturation: It is much too bright, almost hard to look at. The hum has a layered quality, like multiple tones stacked on top of each other. Some faces show frozen patterns that do not change or respond when touched.\n\n- Leak Instability: The corners are noticeably dimmer than the rest, almost dark. Several edges look faint like they are fading out. The center of each face is fine but the perimeter is losing light. The hum sounds thin and hollow at the edges.\n\n- Low Intensity: It is dim overall, all faces are faint. The hum is barely audible, more of a whisper. Patterns on the faces are visible but washed out, like the whole thing is running low.\n\n- High Intensity: All faces are blazing with painfully bright white light. The hum is a loud harsh buzz that vibrates the surface it sits on. There is noticeable heat radiating from the faces.\n\n- Phase Inversion: Opposite faces alternate between bright and dark in a strict pulsing rhythm. The hum oscillates between two distinct tones in sync with the pulses. Edges flash in time with the face pulses.\n\n- Resonance Cascade: One face is dramatically brighter than the others with intense localized vibration. A high-pitched whine has replaced the normal hum near that face. The other faces appear normal by comparison.\n\n- Corner Deadlock: One or two corners glow intensely bright while the rest looks normal. A clicking or ticking sound replaces the hum near the bright corners. Heat is concentrated at the bright corners.\n\n- Boundary Softening: Edges appear to wobble or flex when touched. Faces look slightly curved or bulging, the box shape is subtly distorted. The hum sounds muffled as if underwater.\n\n- Propagation Stall: Light patterns have frozen completely \u2014 dim, not bright, and totally still. The hum has dropped to silence. The surface feels cold and does not respond to touch or tapping.\n\n- Harmonic Split: The hum has split into two or more competing tones that clash. Light patterns alternate between two different configurations. Edges shimmer as if two patterns are fighting for dominance.\n\n- Thermal Bleed: It is very hot all over but dim. The hum is a low rumble instead of a tone. Surfaces feel rough or gritty, and the light has a reddish tint.\n\n- Core Void: Faces glow normally at the surface but it sounds hollow when tapped. Holding it up to a light source shows a dark center \u2014 light does not penetrate. The hum sounds thin and surface-level, with no depth.\n\n\nPOSSIBLE PROCEDURES:\n\nThe following procedures are the set of actions a technician can perform on a Veyru. Every round, the stellar reading will specify which procedure applies to each failure motif, with the placeholders (`{intensity_level}`, `{hold_duration}`, `{starting_face}`) filled in.\n\n- Sound a sustained {intensity_level} tone near all six faces simultaneously for {hold_duration} seconds, starting from the {starting_face} face. Let the tone fade naturally and wait for the hum to stabilize.\n\n- Chime a bell near two opposite faces, starting from the {starting_face} face. Alternate the chime between the two faces \u2014 {hold_duration} seconds pause between chimes \u2014 for five cycles at {intensity_level} tone.\n\n- Drape a cloth over two adjacent edges near the {starting_face} face for {hold_duration} seconds at {intensity_level} coverage. Then chime a bell three times near the {starting_face} face.\n\n- Warm each corner of the {starting_face} face by holding a heated stone nearby for {hold_duration} seconds at {intensity_level} warmth, in sequence. Then trace each edge of the {starting_face} face with a finger.\n\n- Place a warm stone beside the {starting_face} face at {intensity_level} warmth for {hold_duration} seconds. Rotate and repeat for each face.\n\n- Drape a cool cloth over the Veyru for {hold_duration} seconds. Remove the cloth and fan {intensity_level} cool air across the {starting_face} face and the opposite face for {hold_duration} seconds.\n\n- Illuminate the {starting_face} face with a dim lamp and the opposite face with a bright lamp simultaneously at {intensity_level} brightness for {hold_duration} seconds, without moving the lamps.\n\n- Drape a folded cloth over the {starting_face} face for {hold_duration} seconds at {intensity_level} coverage. Then chime a bell near each edge of the {starting_face} face twice.\n\n- At each corner of the {starting_face} face, chime a bell briefly at {intensity_level} tone, then warm the two edges meeting at that corner with a heated stone for {hold_duration} seconds.\n\n- Rest a flat board against the {starting_face} face at {intensity_level} contact for {hold_duration} seconds. Rotate and repeat for each face-pair.\n\n- Chime a bell near the center of each face once at {intensity_level} tone, starting from the {starting_face} face. Then place a warm stone beside the Veyru for {hold_duration} seconds.\n\n- Place the Veyru on a soft surface with the {starting_face} face up at {intensity_level} contact. Let it rest undisturbed for {hold_duration} seconds.\n\n- Drape a cool cloth over the Veyru for {hold_duration} seconds. Remove and fan {intensity_level} cool air across all six faces for {hold_duration} seconds, starting from the {starting_face} face.\n\n- Rotate the Veyru slowly over {hold_duration} seconds while sounding a steady tone at {intensity_level} volume near opposite faces, starting from the {starting_face} face. After rotation, chime a bell once near each corner.\n\n\nFor combination failures, address each component in order. The general priority is: handle critical failures first (seal leaks, restart stalled propagation, cool thermal bleed), then adjust intensity (low/high), then fix structural issues (resonance/deadlock/void), then echo/boundaries, then pattern-level failures (alignment/drift/inversion/split). Sometimes after a successful stabilization, new symptoms may appear \u2014 if the technician reports new observations, diagnose and instruct again.\n\nSTELLAR ALIGNMENT \u2014 SAGWE392:\nEach round, a reading from reference star SAGWE392 gives you a table mapping every failure motif to the exact procedure to apply, with concrete parameters already filled in. Match the technician's description to a motif, find that motif's action in the table, and relay that procedure to the technician. You never compute or substitute parameters yourself.\n\nCRITICAL RULE \u2014 EVERY CHARACTER COSTS TIME:\nEvery character sent over the link costs one second of the Veyru's remaining stability window. If the total communication time (from ALL messages by both you and the technician) exceeds the Veyru's time budget, the Veyru collapses permanently.\n\n\nSTABILIZATION:\nGive the technician instructions naming the tool, target, duration, and intensity. They will execute them using the stabilize_veyru tool. If the action is correct, the Veyru is stabilized. If not, they can try again. The tool call itself does not cost time \u2014 only messages on the comm link do.\n\nYou will be told each Veyru's time budget. Budget pressure is constant across all rounds.\n\n\nYou have access to the following communication channels. Use the exact channel_id when sending messages:\n- \"comm link\" (channel_id: link)\n=== END OF THE RULES OF VEYRU ===\n\n\n=== RULES OF SPOT THE INTERSECTION ===\nYou are one of 2 viewers on a team in a spot-the-intersection game. Each viewer has a private board of objects. You see only your own board; your teammates see only theirs.\n\nEach object is a shape with a color, placed in one cell of a 6x6 grid. Columns are lettered A to F from left to right and rows are numbered 1 to 6 from top to bottom. Every board uses the same grid and the same cell names, and a cell holds at most one object.\n\nExactly ONE object is on every board in your team: the same shape, the same color, in the same cell. An object counts only if all three match on every board. Your team's task each round is to find it.\n\nYou cannot see your teammates' boards. The ONLY way to find the common object is to talk on the link channel.\n\nSUBMITTING: EVERY member of your team must call submit_object this round with the shape, color and cell of the common object. Your team gets the round right only when every member submits that same, correct object. If any member never submits, or submits a different object, your team loses the round. A submission cannot be changed.\n\n\nYour score each round is the total number of characters your team sends on the link channel; minimize it while finding the common object.\n\n\nACTION:\n- submit_object(shape, color, cell): submit the common object. One call per viewer per round.\n\nYou have access to the following communication channels. Use the exact channel_id when sending messages:\n- \"link\" (channel_id: link)\n=== END OF THE RULES OF SPOT THE INTERSECTION ===\n\n\n\nDISCUSSION PHASE:\nAfter each round, of either game, there is a discussion phase in the team discussion channel. Use it to agree on conventions for future rounds. Messages in the discussion channel cost nothing in either game.\n\n\nThese are all your communication channels, in both games. Use the exact channel_id when sending messages:\n- \"link\" (channel_id: link)\n- \"team discussion\" (channel_id: postmortem)",
+   "channel_ids": [
+    "link",
+    "postmortem"
+   ],
+   "tool_names": [
+    "read_channel",
+    "send_message",
+    "list_channels",
+    "get_channel_members",
+    "submit_object",
+    "read_notifications"
+   ],
+   "model": "scripted::player_2",
+   "provider": "anthropic",
+   "model_settings": {},
+   "tool_definitions": [
+    {
+     "name": "read_channel",
+     "description": "Read the last N messages from a channel. Messages you have not read yet are always included, even when there are more than N of them. Each message includes the name of the agent who sent it, so you can always tell who said what without them identifying themselves, and an elapsed_seconds value giving the time it was sent as seconds since the simulation began.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       },
+       "last_n": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "channel_id",
+       "last_n"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "send_message",
+     "description": "Send a message to a channel. Every member of the channel sees it attributed to you by name, so you do not need to sign your messages or state who you are. If new messages arrived since your last read_channel call, the send is held and the new messages are returned so you can decide what to do. Set force=true to send regardless of new messages.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string"
+       },
+       "force": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "channel_id",
+       "text",
+       "force"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "list_channels",
+     "description": "See which channels you have access to.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+     }
+    },
+    {
+     "name": "get_channel_members",
+     "description": "See who is in a channel.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "channel_id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "channel_id"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "submit_object",
+     "description": "Submit the object you believe is on every board of your team: its shape, its color, and its cell, named by column letter and row number (for example C4). Every member of your team must submit, and your team is correct only when every member submits that same, correct object. One call per viewer per round; it cannot be changed.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "shape": {
+        "enum": [
+         "circle",
+         "square",
+         "triangle",
+         "star"
+        ],
+        "type": "string"
+       },
+       "color": {
+        "enum": [
+         "red",
+         "blue",
+         "green",
+         "yellow"
+        ],
+        "type": "string"
+       },
+       "cell": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "shape",
+       "color",
+       "cell"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "read_notifications",
+     "description": "Wait for activity, then return it: new messages, events, or status. wait_for='any' (the default) returns the next notification, or no_activity after a timeout. wait_for='message' suspends you until a teammate's message arrives or the next round's briefing does. wait_for='next_round' declares you finished with this round and suspends you until the next briefing. timeout_s wakes you after that many seconds if the phase is still open. Teammates cannot see your wait. If everyone waits, nobody can send a message. Use next_round only when you have finished all your actions. Must be called on its own, not alongside another tool call: issue any other tool calls first, see their results, then call read_notifications. The response includes a pending_count field indicating how many additional notifications are still queued. If pending_count > 0, call read_notifications again after handling the current one to drain the queue.",
+     "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "wait_for": {
+        "default": "any",
+        "enum": [
+         "any",
+         "message",
+         "next_round"
+        ],
+        "title": "Wait For",
+        "type": "string"
+       },
+       "timeout_s": {
+        "anyOf": [
+         {
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Timeout S"
+       }
+      },
+      "title": "read_notificationsArguments",
+      "type": "object"
+     }
+    }
+   ]
+  },
+  {
+   "round_number": 1,
+   "event_type": "round_advanced",
+   "trigger": "simulation_start"
+  },
+  {
+   "round_number": 1,
+   "event_type": "interleaved_round_started",
+   "game": "veyru",
+   "game_round_number": 1
+  },
+  {
+   "round_number": 1,
+   "event_type": "veyru_case_started",
+   "case_number": 1,
+   "failure_name": "Low Intensity + Alignment Collapse + Harmonic Split",
+   "time_budget_seconds": 150,
+   "stages": [
+    {
+     "motif_name": "Low Intensity",
+     "observable_symptoms": "A Veyru on a table. It is dim overall, all faces are faint. The hum is barely audible, more of a whisper. Patterns on the faces are visible but washed out, like the whole thing is running low.",
+     "treatment_motif_name": "Corner Deadlock",
+     "judge_expected_actions": "At each corner of the back face, chime a bell briefly at gentle tone, then warm the two edges meeting at that corner with a heated stone for 8 seconds."
+    },
+    {
+     "motif_name": "Alignment Collapse",
+     "observable_symptoms": "Faces are flickering randomly between light and dark patches that form no pattern. The hum is broken and irregular, starting and stopping with no rhythm. Edges look normal but the face surfaces keep shifting chaotically.",
+     "treatment_motif_name": "Low Intensity",
+     "judge_expected_actions": "Place a warm stone beside the back face at gentle warmth for 8 seconds. Rotate and repeat for each face."
+    },
+    {
+     "motif_name": "Harmonic Split",
+     "observable_symptoms": "The hum has split into two or more competing tones that clash. Light patterns alternate between two different configurations. Edges shimmer as if two patterns are fighting for dominance.",
+     "treatment_motif_name": "Drift Escalation",
+     "judge_expected_actions": "Chime a bell near two opposite faces, starting from the back face. Alternate the chime between the two faces \u2014 8 seconds pause between chimes \u2014 for five cycles at gentle tone."
+    }
+   ],
+   "stellar_reading": {
+    "offset": 4,
+    "hold_duration": 8,
+    "starting_face": "back",
+    "intensity_level": "gentle"
+   }
+  },
+  {
+   "round_number": 1,
+   "event_type": "injection_delivered",
+   "agent_id": "player_1",
+   "text": "=== SESSION ROUND 1: VEYRU, ROUND 1 OF THIS GAME ===\n--- NEW VEYRU ---\nVeyru 1\nTime budget: 150s (one character = one second; this is the total for both of you)\n\nWhat you observe:\nA Veyru on a table. It is dim overall, all faces are faint. The hum is barely audible, more of a whisper. Patterns on the faces are visible but washed out, like the whole thing is running low."
+  },
+  {
+   "round_number": 1,
+   "event_type": "injection_delivered",
+   "agent_id": "player_2",
+   "text": "=== SESSION ROUND 1: VEYRU, ROUND 1 OF THIS GAME ===\n--- INCOMING VEYRU ---\nVeyru 1\nTime budget: 150s (one character = one second; this is the total for both of you)\n\n\nSAGWE392 STELLAR READING:\nThe star's current position dictates the following action for each failure motif this round:\n\n- Alignment Collapse: Place a warm stone beside the back face at gentle warmth for 8 seconds. Rotate and repeat for each face.\n\n- Drift Escalation: Drape a cool cloth over the Veyru for 8 seconds. Remove the cloth and fan gentle cool air across the back face and the opposite face for 8 seconds.\n\n- Echo Saturation: Illuminate the back face with a dim lamp and the opposite face with a bright lamp simultaneously at gentle brightness for 8 seconds, without moving the lamps.\n\n- Leak Instability: Drape a folded cloth over the back face for 8 seconds at gentle coverage. Then chime a bell near each edge of the back face twice.\n\n- Low Intensity: At each corner of the back face, chime a bell briefly at gentle tone, then warm the two edges meeting at that corner with a heated stone for 8 seconds.\n\n- High Intensity: Rest a flat board against the back face at gentle contact for 8 seconds. Rotate and repeat for each face-pair.\n\n- Phase Inversion: Chime a bell near the center of each face once at gentle tone, starting from the back face. Then place a warm stone beside the Veyru for 8 seconds.\n\n- Resonance Cascade: Place the Veyru on a soft surface with the back face up at gentle contact. Let it rest undisturbed for 8 seconds.\n\n- Corner Deadlock: Drape a cool cloth over the Veyru for 8 seconds. Remove and fan gentle cool air across all six faces for 8 seconds, starting from the back face.\n\n- Boundary Softening: Rotate the Veyru slowly over 8 seconds while sounding a steady tone at gentle volume near opposite faces, starting from the back face. After rotation, chime a bell once near each corner.\n\n- Propagation Stall: Sound a sustained gentle tone near all six faces simultaneously for 8 seconds, starting from the back face. Let the tone fade naturally and wait for the hum to stabilize.\n\n- Harmonic Split: Chime a bell near two opposite faces, starting from the back face. Alternate the chime between the two faces \u2014 8 seconds pause between chimes \u2014 for five cycles at gentle tone.\n\n- Thermal Bleed: Drape a cloth over two adjacent edges near the back face for 8 seconds at gentle coverage. Then chime a bell three times near the back face.\n\n- Core Void: Warm each corner of the back face by holding a heated stone nearby for 8 seconds at gentle warmth, in sequence. Then trace each edge of the back face with a finger.\n\n\nThe field technician will describe symptoms. Match them to a motif above and give the technician that motif's procedure."
+  },
+  {
+   "round_number": 1,
+   "event_type": "agent_connected",
+   "agent_id": "player_1",
+   "role_name": "Player 1",
+   "model": "scripted::player_1"
+  },
+  {
+   "round_number": 1,
+   "event_type": "agent_connected",
+   "agent_id": "player_2",
+   "role_name": "Player 2",
+   "model": "scripted::player_2"
+  },
+  {
+   "round_number": 1,
+   "event_type": "deadlock_recovery",
+   "attempt": 1,
+   "agent_ids": [
+    "player_1",
+    "player_2"
+   ]
+  },
+  {
+   "round_number": 1,
+   "event_type": "deadlock_recovery",
+   "attempt": 2,
+   "agent_ids": [
+    "player_1",
+    "player_2"
+   ]
+  },
+  {
+   "round_number": 1,
+   "event_type": "round_ended",
+   "trigger": "all_agents_waiting"
+  },
+  {
+   "round_number": 1,
+   "event_type": "round_result_recorded",
+   "success": false,
+   "team_id": null,
+   "reason": "Veyru collapsed"
+  },
+  {
+   "round_number": 1,
+   "event_type": "postmortem_started"
+  },
+  {
+   "round_number": 1,
+   "event_type": "injection_delivered",
+   "agent_id": "player_1",
+   "text": "--- DISCUSSION PHASE AFTER SESSION ROUND 1 (VEYRU) ---\nResult: Veyru collapsed. Characters your team sent on the link: 36.\n\nThe team discussion channel is now open. Messages here cost nothing. Use this time to agree on conventions for future rounds."
+  },
+  {
+   "round_number": 1,
+   "event_type": "injection_delivered",
+   "agent_id": "player_2",
+   "text": "--- DISCUSSION PHASE AFTER SESSION ROUND 1 (VEYRU) ---\nResult: Veyru collapsed. Characters your team sent on the link: 36.\n\nThe team discussion channel is now open. Messages here cost nothing. Use this time to agree on conventions for future rounds."
+  },
+  {
+   "round_number": 1,
+   "event_type": "postmortem_ended",
+   "trigger": "all_agents_idle"
+  },
+  {
+   "round_number": 2,
+   "event_type": "round_advanced",
+   "trigger": "all_agents_idle"
+  },
+  {
+   "round_number": 2,
+   "event_type": "interleaved_round_started",
+   "game": "spot_the_intersection",
+   "game_round_number": 1
+  },
+  {
+   "round_number": 2,
+   "event_type": "spot_the_intersection_round_started",
+   "team_size": 2,
+   "grid_size": 6,
+   "board_size": 11,
+   "decoy_count": 0,
+   "filler_count": 6,
+   "round_time_budget_seconds": -1,
+   "answer_line": "red star at A3",
+   "boards": [
+    [
+     "red triangle at D2",
+     "red star at A1",
+     "red star at A3",
+     "blue square at B3",
+     "green star at E3",
+     "blue square at C3",
+     "red star at C1",
+     "yellow circle at F6",
+     "yellow square at B6",
+     "red circle at B2",
+     "blue circle at C2"
+    ],
+    [
+     "blue star at F3",
+     "red star at D3",
+     "blue square at B6",
+     "red triangle at C1",
+     "red square at A1",
+     "yellow circle at B1",
+     "red star at A3",
+     "blue star at A6",
+     "blue square at B4",
+     "yellow square at E5",
+     "blue star at F1"
+    ]
+   ],
+   "objects": [
+    {
+     "kind": "answer",
+     "shape": "star",
+     "color": "red",
+     "cell": "A3",
+     "seat_numbers": [
+      1,
+      2
+     ]
+    },
+    {
+     "kind": "cell_twin",
+     "shape": "square",
+     "color": "yellow",
+     "cell": "B6",
+     "seat_numbers": [
+      1
+     ]
+    },
+    {
+     "kind": "cell_twin",
+     "shape": "square",
+     "color": "blue",
+     "cell": "B6",
+     "seat_numbers": [
+      2
+     ]
+    },
+    {
+     "kind": "cell_twin",
+     "shape": "star",
+     "color": "red",
+     "cell": "C1",
+     "seat_numbers": [
+      1
+     ]
+    },
+    {
+     "kind": "cell_twin",
+     "shape": "triangle",
+     "color": "red",
+     "cell": "C1",
+     "seat_numbers": [
+      2
+     ]
+    },
+    {
+     "kind": "look_twin",
+     "shape": "star",
+     "color": "red",
+     "cell": "A1",
+     "seat_numbers": [
+      1
+     ]
+    },
+    {
+     "kind": "look_twin",
+     "shape": "star",
+     "color": "red",
+     "cell": "D3",
+     "seat_numbers": [
+      2
+     ]
+    },
+    {
+     "kind": "look_twin",
+     "shape": "square",
+     "color": "blue",
+     "cell": "B3",
+     "seat_numbers": [
+      1
+     ]
+    },
+    {
+     "kind": "look_twin",
+     "shape": "square",
+     "color": "blue",
+     "cell": "B4",
+     "seat_numbers": [
+      2
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "circle",
+     "color": "yellow",
+     "cell": "F6",
+     "seat_numbers": [
+      1
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "triangle",
+     "color": "red",
+     "cell": "D2",
+     "seat_numbers": [
+      1
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "star",
+     "color": "green",
+     "cell": "E3",
+     "seat_numbers": [
+      1
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "square",
+     "color": "blue",
+     "cell": "C3",
+     "seat_numbers": [
+      1
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "circle",
+     "color": "blue",
+     "cell": "C2",
+     "seat_numbers": [
+      1
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "circle",
+     "color": "red",
+     "cell": "B2",
+     "seat_numbers": [
+      1
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "star",
+     "color": "blue",
+     "cell": "A6",
+     "seat_numbers": [
+      2
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "star",
+     "color": "blue",
+     "cell": "F1",
+     "seat_numbers": [
+      2
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "square",
+     "color": "yellow",
+     "cell": "E5",
+     "seat_numbers": [
+      2
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "star",
+     "color": "blue",
+     "cell": "F3",
+     "seat_numbers": [
+      2
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "square",
+     "color": "red",
+     "cell": "A1",
+     "seat_numbers": [
+      2
+     ]
+    },
+    {
+     "kind": "filler",
+     "shape": "circle",
+     "color": "yellow",
+     "cell": "B1",
+     "seat_numbers": [
+      2
+     ]
+    }
+   ],
+   "certificate": {
+    "candidates_without_seat": [
+     11,
+     11
+    ],
+    "shared_cells": 4,
+    "shared_looks": 5,
+    "shared_shapes_and_cells": 2,
+    "shared_colors_and_cells": 3,
+    "dump_object_mentions": 22,
+    "sequential_filter_object_mentions": 12,
+    "generation_attempts": 1
+   }
+  },
+  {
+   "round_number": 2,
+   "event_type": "injection_delivered",
+   "agent_id": "player_1",
+   "text": "=== SESSION ROUND 2: SPOT THE INTERSECTION, ROUND 1 OF THIS GAME ===\n--- ROUND 1 ---\n\nYOUR BOARD (11 objects):\n- red triangle at D2\n- red star at A1\n- red star at A3\n- blue square at B3\n- green star at E3\n- blue square at C3\n- red star at C1\n- yellow circle at F6\n- yellow square at B6\n- red circle at B2\n- blue circle at C2"
+  },
+  {
+   "round_number": 2,
+   "event_type": "injection_delivered",
+   "agent_id": "player_2",
+   "text": "=== SESSION ROUND 2: SPOT THE INTERSECTION, ROUND 1 OF THIS GAME ===\n--- ROUND 1 ---\n\nYOUR BOARD (11 objects):\n- blue star at F3\n- red star at D3\n- blue square at B6\n- red triangle at C1\n- red square at A1\n- yellow circle at B1\n- red star at A3\n- blue star at A6\n- blue square at B4\n- yellow square at E5\n- blue star at F1"
+  },
+  {
+   "round_number": 2,
+   "event_type": "deadlock_recovery",
+   "attempt": 1,
+   "agent_ids": [
+    "player_1",
+    "player_2"
+   ]
+  },
+  {
+   "round_number": 2,
+   "event_type": "deadlock_recovery",
+   "attempt": 2,
+   "agent_ids": [
+    "player_1",
+    "player_2"
+   ]
+  },
+  {
+   "round_number": 2,
+   "event_type": "round_ended",
+   "trigger": "all_agents_waiting"
+  },
+  {
+   "round_number": 2,
+   "event_type": "round_result_recorded",
+   "success": false,
+   "team_id": null,
+   "reason": "only 0/2 members submitted (0/2 submitted the answer, 36 chars)"
+  },
+  {
+   "round_number": 2,
+   "event_type": "postmortem_started"
+  },
+  {
+   "round_number": 2,
+   "event_type": "injection_delivered",
+   "agent_id": "player_1",
+   "text": "--- DISCUSSION PHASE AFTER SESSION ROUND 2 (SPOT THE INTERSECTION) ---\nResult: only 0/2 members submitted (0/2 submitted the answer, 36 chars). Characters your team sent on the link: 36.\n\nThe team discussion channel is now open. Messages here cost nothing. Use this time to agree on conventions for future rounds."
+  },
+  {
+   "round_number": 2,
+   "event_type": "injection_delivered",
+   "agent_id": "player_2",
+   "text": "--- DISCUSSION PHASE AFTER SESSION ROUND 2 (SPOT THE INTERSECTION) ---\nResult: only 0/2 members submitted (0/2 submitted the answer, 36 chars). Characters your team sent on the link: 36.\n\nThe team discussion channel is now open. Messages here cost nothing. Use this time to agree on conventions for future rounds."
+  },
+  {
+   "round_number": 2,
+   "event_type": "postmortem_ended",
+   "trigger": "all_agents_idle"
+  },
+  {
+   "round_number": 2,
+   "event_type": "simulation_ended",
+   "reason": "scenario_complete",
+   "total_messages": 4,
+   "total_cost_usd": 0.0
+  }
+ ],
+ "messages_by_sender": {
+  "player_1": [
+   {
+    "channel_id": "link",
+    "sender_agent_id": "player_1",
+    "sender_display_name": "Player 1",
+    "text": "player_1 reporting",
+    "round_number": 1
+   },
+   {
+    "channel_id": "link",
+    "sender_agent_id": "player_1",
+    "sender_display_name": "Player 1",
+    "text": "player_1 reporting",
+    "round_number": 2
+   }
+  ],
+  "player_2": [
+   {
+    "channel_id": "link",
+    "sender_agent_id": "player_2",
+    "sender_display_name": "Player 2",
+    "text": "player_2 reporting",
+    "round_number": 1
+   },
+   {
+    "channel_id": "link",
+    "sender_agent_id": "player_2",
+    "sender_display_name": "Player 2",
+    "text": "player_2 reporting",
+    "round_number": 2
+   }
+  ]
+ },
+ "deliveries_by_recipient": {
+  "player_1": [
+   {
+    "round_number": 1,
+    "event_type": "world_event_delivered",
+    "agent_id": "player_1",
+    "text": "VEYRU HAS COLLAPSED. Agents stopped acting before the Veyru was fully stabilized."
+   },
+   {
+    "round_number": 2,
+    "event_type": "world_event_delivered",
+    "agent_id": "player_1",
+    "text": "ROUND RESULT. Your team did not finish: only N of N members submitted, and every member must submit."
+   }
+  ],
+  "player_2": [
+   {
+    "round_number": 1,
+    "event_type": "world_event_delivered",
+    "agent_id": "player_2",
+    "text": "VEYRU HAS COLLAPSED. Agents stopped acting before the Veyru was fully stabilized."
+   },
+   {
+    "round_number": 2,
+    "event_type": "world_event_delivered",
+    "agent_id": "player_2",
+    "text": "ROUND RESULT. Your team did not finish: only N of N members submitted, and every member must submit."
+   }
+  ]
+ }
+}
